@@ -206,7 +206,7 @@ fn a_large_folder_stays_quick() {
 }
 
 /// What a folder of photos took. Holds counts and times only, never a name.
-struct Measured { photos: usize, screen: Option<Duration>, read: (usize, Duration), steps: Vec<Step> }
+struct Measured { photos: usize, screen: Option<Duration>, on_screen: usize, read: (usize, Duration), steps: Vec<Step> }
 /// `sharp` is None if the next step came first.
 struct Step { sharp: Option<Duration>, blank_frames: usize }
 
@@ -226,10 +226,10 @@ fn measure_folder(folder: &Path, steps: usize, pace: Duration, most_waiting: Dur
 
     let start = Instant::now();
     let mut b = open(&s.ctx, folder, &home);
-    let (mut screen, mut read) = (None, None);
+    let (mut screen, mut on_screen, mut read) = (None, 0, None);
     while (screen.is_none() || read.is_none()) && start.elapsed() < most_reading {
         let began = frame(&mut b, vec![]);
-        if screen.is_none() && matches!(b.thumbs.asked_for(), (1.., 0)) { screen = Some(start.elapsed()) }
+        if screen.is_none() { if let (n @ 1.., 0) = b.thumbs.asked_for() { (screen, on_screen) = (Some(start.elapsed()), n) } }
         if read.is_none() && !b.files.entries.is_empty() && b.files.entries.iter().all(|e| e.kind == Kind::Folder || is_read(&b, &e.path)) { read = Some(start.elapsed()) }
         rest(began);
     }
@@ -244,7 +244,7 @@ fn measure_folder(folder: &Path, steps: usize, pace: Duration, most_waiting: Dur
         b.act(Act::Review(true));
         let path = b.files.current().expect("the first photo is picked").path.clone();
         let waiting = Instant::now();
-        while !b.thumbs.state_of(&path).0 && waiting.elapsed() < Duration::from_secs(20) { let began = frame(&mut b, vec![]); rest(began); }
+        while !b.thumbs.state_of(&path, b.look.thumb).0 && waiting.elapsed() < Duration::from_secs(20) { let began = frame(&mut b, vec![]); rest(began); }
 
         let right = egui::Event::Key { key: egui::Key::ArrowRight, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
         // The step in progress: when its press frame began, and its photo.
@@ -265,7 +265,7 @@ fn measure_folder(folder: &Path, steps: usize, pace: Duration, most_waiting: Dur
                 on = b.files.current().filter(|e| can_show(e.kind)).map(|e| (began, e.path.clone(), Step { sharp: None, blank_frames: 0 }));
             }
             if let Some((pressed, path, step)) = &mut on {
-                let (sharp, any) = b.thumbs.state_of(path);
+                let (sharp, any) = b.thumbs.state_of(path, b.look.thumb);
                 if sharp && step.sharp.is_none() { step.sharp = Some(pressed.elapsed()) }
                 // The press frame still drew the photo before.
                 if !press && !any { step.blank_frames += 1 }
@@ -273,7 +273,7 @@ fn measure_folder(folder: &Path, steps: usize, pace: Duration, most_waiting: Dur
             rest(began);
         }
     }
-    Measured { photos, screen, read: (files_read, read_in), steps: made }
+    Measured { photos, screen, on_screen, read: (files_read, read_in), steps: made }
 }
 
 /// The figures of one run on the owner's photos. Prints counts and times, never a name.
@@ -288,6 +288,7 @@ fn real_photos_keep_up() {
     assert!(m.photos > STEPS, "the folder has {} photos, and {} are needed", m.photos, STEPS + 1);
     println!("photos: {}", m.photos);
     println!("first screen: {:?}", m.screen);
+    println!("pictures on the first screen: {}", m.on_screen);
     println!("files read: {} in {:?}", m.read.0, m.read.1);
     println!("steps: {}", m.steps.len());
     for ms in [7, 16, 50, 100] {
@@ -313,6 +314,7 @@ fn a_folder_of_photos_can_be_measured() {
     let m = measure_folder(&d, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
     assert_eq!(m.photos, 8, "photos found");
     assert_eq!(m.read.0, 8, "photos read");
+    assert!(m.on_screen > 0, "pictures on the first screen");
     assert_eq!(m.steps.len(), 5, "steps recorded");
     assert!(m.steps.iter().all(|s| s.sharp.is_some()), "every step became sharp");
     assert!(m.steps.iter().all(|s| s.blank_frames == 0), "no step was blank");

@@ -116,12 +116,16 @@ impl Thumbs {
         (asked.count() - loading, loading)
     }
 
-    /// Whether this photo's large picture is ready, and whether there is any picture of it at all.
+    /// Whether this photo's large picture is ready, and whether something of it is on screen: the large
+    /// or the `small` picture, or the icon drawn once both have failed.
     /// Neither this nor `asked_for` asks for a picture or marks one as used.
     #[cfg(test)]
-    pub fn state_of(&self, path: &Path) -> (bool, bool) {
-        let ready = |side| self.slots.get(&(path.to_path_buf(), Want::Picture(side))).is_some_and(|s| matches!(s.pic, Pic::Ready(_)));
-        (ready(PREVIEW), [PREVIEW, SHARP, THUMB].into_iter().any(ready))
+    pub fn state_of(&self, path: &Path, small: u32) -> (bool, bool) {
+        let pic = |side| self.slots.get(&(path.to_path_buf(), Want::Picture(side))).map(|s| &s.pic);
+        let (large, small) = (pic(PREVIEW), pic(small));
+        let ready = |p: Option<&Pic>| matches!(p, Some(Pic::Ready(_)));
+        let failed = |p: Option<&Pic>| matches!(p, Some(Pic::Failed));
+        (ready(large), ready(large) || ready(small) || failed(large) && failed(small))
     }
 
     /// The icon the system uses for a file.
@@ -281,6 +285,28 @@ fn next(worker: Worker, queue: &(Mutex<Jobs>, Condvar)) -> (Job, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_photo_that_cannot_be_decoded_counts_as_shown() {
+        let ctx = egui::Context::default();
+        let mut t = Thumbs::new(&ctx, None);
+        let ready = Pic::Ready(ctx.load_texture("t", ColorImage::new([1, 1], vec![egui::Color32::BLACK]), TextureOptions::LINEAR));
+        let path = Path::new("a.jpg");
+        let mut state = |large: Option<&Pic>, small: Option<&Pic>, other: Option<&Pic>| {
+            t.slots.clear();
+            for (side, pic) in [(PREVIEW, large), (SHARP, small), (THUMB, other)] {
+                if let Some(pic) = pic { t.slots.insert((path.into(), Want::Picture(side)), Slot { pic: pic.clone(), used: 0, request: 0 }); }
+            }
+            t.state_of(path, SHARP)
+        };
+        let (failed, loading) = (Pic::Failed, Pic::Loading);
+        assert_eq!(state(Some(&failed), Some(&failed), None), (false, true), "an icon is drawn");
+        assert_eq!(state(Some(&loading), None, Some(&ready)), (false, false), "a size the app isn't using");
+        assert_eq!(state(Some(&loading), Some(&ready), None), (false, true));
+        assert_eq!(state(Some(&failed), Some(&loading), None), (false, false));
+        assert_eq!(state(Some(&ready), None, None), (true, true));
+        assert_eq!(state(None, None, None), (false, false));
+    }
     #[test]
     fn one_worker_never_waits_for_the_system() {
         let job = |n: &str| ((n.into(), Want::Picture(THUMB)), n.into(), 0);
