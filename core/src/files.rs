@@ -91,12 +91,25 @@ pub fn open(path: &Path) -> io::Result<File> {
     // Asked first, because opening a device can already do something.
     check(about(path)?)?;
     let f = attributes::open_at_once(path)?;
+    #[cfg(test)]
+    opened::note(path);
     // Asked again, now that nothing else can take its place.
     let m = f.metadata()?;
     let online = attributes::is_online_only(&m);
     check((m, online))?;
     attributes::may_wait(&f)?;
     Ok(f)
+}
+
+/// Which files `open` opened on this thread, for tests that count.
+#[cfg(test)]
+pub(crate) mod opened {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+    thread_local! { static ALL: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) } }
+    pub fn note(path: &Path) { ALL.with_borrow_mut(|all| all.push(path.into())) }
+    /// Those since the last call.
+    pub fn take() -> Vec<PathBuf> { ALL.take() }
 }
 
 /// All of a file, or an error if there is more than `most`.

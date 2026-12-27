@@ -5,7 +5,7 @@
 //! TIFF 6.0 specification, section 2 for the layout and "Orientation" for the numbers.
 //! EXIF, in JPEG and PNG, is a small TIFF file of its own.
 use crate::words::t;
-use super::{here, jpeg, png, sidecar, sidecar_text, stamps, Refused, Stamps};
+use super::{here, jpeg, png, sidecar, sidecar_text, stamps, Opened, Refused, Stamps};
 use crate::entry::{ext_of, is_raw};
 use crate::{background, facts, files, fsutil, xmp};
 use std::io::Cursor;
@@ -165,9 +165,22 @@ fn only_turned(old: &[u8], new: &[u8], o: u16) -> bool {
 
 /// How many quarter turns to the right a RAW photo's `.xmp` file asks for, beyond what the camera said.
 pub fn beside(path: &Path) -> u8 {
-    if !is_raw(&ext_of(path)) || files::is_online_only(&sidecar(path)) { return 0 }
+    if !can_be_asked(path) { return 0 }
     let Some(asked) = sidecar_text(path).ok().flatten().and_then(|s| xmp::orientation(&s)) else { return 0 };
-    let Some(own) = facts::orientation(path) else { return 0 };
+    facts::orientation(path).map_or(0, |own| beyond(own, asked))
+}
+
+/// The same for a file that is open already, with what its camera said, if that could be read.
+pub(crate) fn beside_open(o: &mut Opened, own: Option<u16>) -> u8 {
+    if !can_be_asked(o.path) { return 0 }
+    let Some(asked) = o.sidecar().ok().flatten().and_then(xmp::orientation) else { return 0 };
+    own.map_or(0, |own| beyond(own, asked))
+}
+
+fn can_be_asked(path: &Path) -> bool { is_raw(&ext_of(path)) && !files::is_online_only(&sidecar(path)) }
+
+/// Quarter turns to the right from the camera's orientation to the one asked for.
+fn beyond(own: u16, asked: u16) -> u8 {
     let ((m, a), (n, b)) = (place(own), place(asked));
     if m == n { ((b + 4 - a) % 4) as u8 } else { 0 }
 }

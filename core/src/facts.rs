@@ -6,9 +6,10 @@
 //! (ICC.1) and the Photoshop file header (Adobe's published format).
 use crate::entry::{ext_of, Kind};
 use crate::geo::{self, Spot};
+use crate::meta::Opened;
 use crate::{files, meta};
 use exif::{Exif, In, Tag, Value};
-use std::io::{BufReader, Read, Seek};
+use std::io::{BufRead, BufReader, Cursor, Read, Seek};
 use std::path::Path;
 
 pub const CM_PER_INCH: f64 = 2.54;
@@ -54,49 +55,64 @@ impl Facts {
     }
 }
 
-pub fn read(path: &Path) -> Facts { read_and_place(path, true) }
+pub fn read(path: &Path) -> Facts { of(&mut Opened::at(path)) }
+
+/// The same from a file that other things are read from too.
+pub fn of(o: &mut Opened) -> Facts { read_and_place(o, true) }
 
 /// The same, but for the place it doesn't look at all, so that not even the time this
 /// takes depends on whether there is one.
-pub fn read_without_place(path: &Path) -> Facts { Facts { spot: None, ..read_and_place(path, false) } }
+pub fn read_without_place(path: &Path) -> Facts { Facts { spot: None, ..read_and_place(&mut Opened::at(path), false) } }
 
 /// Which way up a RAW photo was taken, 1 to 8. None if there is no telling.
 pub(crate) fn orientation(raw: &Path) -> Option<u16> {
-    let e = tiff(BufReader::new(files::open(raw).ok()?))?;
-    Some(number(&e, Tag::Orientation).map(|o| o as u16).filter(|o| (1..=8).contains(o)).unwrap_or(1))
+    Some(camera_orientation(&tiff(BufReader::new(files::open(raw).ok()?))?))
 }
 
-fn read_and_place(path: &Path, place: bool) -> Facts {
-    let kind = Kind::of(path);
+fn camera_orientation(e: &Exif) -> u16 { number(e, Tag::Orientation).map(|o| o as u16).filter(|o| (1..=8).contains(o)).unwrap_or(1) }
+
+fn read_and_place(o: &mut Opened, place: bool) -> Facts {
+    let path = o.path;
+    let (kind, ext) = (Kind::of(path), ext_of(path));
     let mut f = Facts::default();
     let mut exif = None;
     if matches!(kind, Kind::Image | Kind::Raw | Kind::Layered) {
-        if let Ok(file) = files::open(path) {
-            let r = BufReader::new(file);
-            exif = match ext_of(path).as_str() {
-                "jpg" | "jpeg" => jpeg(r, &mut f),
-                "png" => png(r, &mut f),
-                "psd" | "psb" => photoshop(r, &mut f),
-                "heic" | "avif" | "webp" => exif::Reader::new().read_from_container(&mut r.take(LARGEST)).ok(),
-                "tif" | "tiff" => tiff(r),
-                _ if kind == Kind::Raw => tiff(r),
-                _ => None,
-            };
-        }
-        if f.size.is_none() && kind != Kind::Raw {
-            f.size = files::open(path).ok().and_then(|r| imagesize::reader_size(BufReader::new(r)).ok()).and_then(|s| Some([s.width.try_into().ok()?, s.height.try_into().ok()?]));
+        // A JPEG's facts are all in the header that its tags are read from.
+        if matches!(ext.as_str(), "jpg" | "jpeg") {
+            if let Ok(header) = o.header() {
+                exif = jpeg(Cursor::new(header), &mut f);
+                if f.size.is_none() { f.size = image_size(Cursor::new(header)) }
+            }
+        } else {
+            if let Ok(file) = o.file() {
+                let r = BufReader::new(file);
+                exif = match ext.as_str() {
+                    "png" => png(r, &mut f),
+                    "psd" | "psb" => photoshop(r, &mut f),
+                    "heic" | "avif" | "webp" => exif::Reader::new().read_from_container(&mut r.take(LARGEST)).ok(),
+                    "tif" | "tiff" => tiff(r),
+                    _ if kind == Kind::Raw => tiff(r),
+                    _ => None,
+                };
+            }
+            if f.size.is_none() && kind != Kind::Raw { f.size = o.file().ok().and_then(|r| image_size(BufReader::new(r))) }
         }
     }
     if let Some(e) = &exif { from_exif(e, kind, &ext_of(path), &mut f) }
-    f.turn = meta::turn::beside(path);
+    f.turn = meta::turn::beside_open(o, exif.as_ref().map(camera_orientation));
     if f.turn % 2 == 1 { if let Some(s) = &mut f.size { s.reverse() } }
-    let (credits, spot) = meta::credits_and_spot(path, place && f.spot.is_none());
+    let (credits, spot) = meta::credits_and_spot(o, place && f.spot.is_none());
     f.spot = f.spot.or(spot);
     for (name, value) in credits {
         match f.credits.iter_mut().find(|c| c.0 == name) { Some(c) => c.1 = value, None => f.credits.push((name, value)) }
     }
     f.credits.sort_by_key(|c| crate::xmp::CREDITS.iter().position(|x| x.1 == c.0));
     f
+}
+
+fn image_size(r: impl BufRead + Seek) -> Option<[u32; 2]> {
+    let s = imagesize::reader_size(r).ok()?;
+    Some([s.width.try_into().ok()?, s.height.try_into().ok()?])
 }
 
 /// The largest header block worth reading. A damaged length can't ask for more.
@@ -347,6 +363,48 @@ mod tests {
         assert_eq!(profile_name(&icc(old)).as_deref(), Some("sRGB"));
         assert_eq!(profile_name(&icc(new)).as_deref(), Some("P3"));
         for n in 0..160 { profile_name(&vec![0xFF; n]); }
+    }
+    #[test]
+    fn a_file_is_opened_once_for_all_that_is_read() {
+        use crate::files::opened;
+        use crate::meta::{sidecar, turn, write, Opened};
+        use crate::xmp::{self, Change};
+        let d = tempfile::tempdir().unwrap();
+        let at = |name: &str| d.path().join(name);
+        let rating = |r| Change { rating: Some(r), ..Default::default() };
+        let beside = |r| xmp::edit(xmp::EMPTY, &rating(r)).unwrap();
+        let picture = image::RgbImage::new(6, 4);
+        picture.save(at("inside.jpg")).unwrap();
+        write(&at("inside.jpg"), &rating(3)).unwrap();
+        picture.save(at("beside.jpg")).unwrap();
+        std::fs::write(at("beside.jpg.xmp"), beside(2)).unwrap();
+        picture.save(at("older.png")).unwrap();
+        std::fs::write(at("older.png.xmp"), beside(1)).unwrap();
+        std::fs::write(at("turned.nef"), turn::alone(6)).unwrap();
+        std::fs::write(at("turned.xmp"), xmp::with_orientation(&beside(4), 3).unwrap()).unwrap();
+        std::fs::write(at("letter.docx"), b"never opened").unwrap();
+        std::fs::write(at("letter.docx.xmp"), beside(5)).unwrap();
+        // Online only, as far as a test can make one.
+        picture.save(at("away.jpg")).unwrap();
+        std::fs::write(at("away.jpg.xmp"), xmp::edit(xmp::EMPTY, &rating(2)).unwrap()).unwrap();
+        std::fs::write(at(".away.jpg.online"), b"").unwrap();
+
+        for (name, stars, file, side) in [("inside.jpg", Some(3), 1, 0), ("beside.jpg", Some(2), 1, 1), ("older.png", Some(1), 1, 1),
+                                          ("turned.nef", Some(4), 1, 1), ("letter.docx", Some(5), 0, 1), ("away.jpg", None, 0, 1)] {
+            let p = at(name);
+            opened::take();
+            let mut o = Opened::at(&p);
+            let (tags, facts) = (o.tags(), of(&mut o));
+            let all = opened::take();
+            let count = |path: &std::path::Path| all.iter().filter(|x| *x == path).count();
+            assert_eq!((count(&p), count(&sidecar(&p))), (file, side), "{name}: opens of the file and of its sidecar");
+            assert_eq!(all.len(), file + side, "{name}");
+            assert_eq!(tags.as_ref().ok().map(|t| t.rating), stars, "{name}");
+            assert_eq!(tags, crate::meta::read(&p), "{name}");
+            assert_eq!(facts, read(&p), "{name}");
+        }
+        assert_eq!(read(&at("turned.nef")).turn, 1);
+        assert_eq!(read(&at("inside.jpg")).size, Some([6, 4]));
     }
     #[test]
     fn shapes() {

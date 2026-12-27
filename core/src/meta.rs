@@ -11,7 +11,7 @@ use crate::xmp::{self, Change, Tags};
 use crate::{background, disk as fs, files, fsutil};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
-use std::io::{BufReader, Cursor, Read};
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::io;
 
@@ -54,11 +54,11 @@ fn is_png(path: &Path) -> bool { ext_of(path) == "png" }
 
 /// Earlier versions kept PNG tags in a sidecar. Those are what the person last
 /// chose, so they come before the file's own until a save moves them inside.
-fn read_png(path: &Path) -> Result<Tags, String> {
-    let file = BufReader::new(files::open(path).map_err(|e| e.to_string())?);
+fn read_png(o: &mut Opened) -> Result<Tags, String> {
+    let file = BufReader::new(o.file()?);
     let inside = png::find(file, false).and_then(|p| p.map_or(Ok(Change::default()), |p| xmp::present(&p.text)));
-    match sidecar_text(path)? {
-        Some(s) => Ok(xmp::present(&s)?.or(inside.unwrap_or_default()).into()),
+    match o.sidecar()? {
+        Some(s) => Ok(xmp::present(s)?.or(inside.unwrap_or_default()).into()),
         None => inside.map(Tags::from),
     }
 }
@@ -100,35 +100,76 @@ fn packet(path: &Path, bytes: Option<&[u8]>) -> Result<Option<String>, String> {
 }
 
 /// Title, description, creator and copyright. A file that can't be read has none.
-pub fn credits(path: &Path) -> Vec<(&'static str, String)> { credits_and_spot(path, false).0 }
+pub fn credits(path: &Path) -> Vec<(&'static str, String)> { credits_and_spot(&mut Opened::at(path), false).0 }
 
 /// The same, and where the picture was taken if that is asked for. What the file
 /// itself says comes before its sidecar.
-pub(crate) fn credits_and_spot(path: &Path, ask: bool) -> (Vec<(&'static str, String)>, Option<Spot>) {
-    let inside = if is_jpeg(path) { jpeg_header(path).ok().and_then(|b| jpeg::xmp(&b).ok().flatten()) }
-        else if is_png(path) { files::open(path).ok().and_then(|f| png::find(BufReader::new(f), false).ok().flatten()).map(|p| p.text) }
+pub(crate) fn credits_and_spot(o: &mut Opened, ask: bool) -> (Vec<(&'static str, String)>, Option<Spot>) {
+    let inside = if is_jpeg(o.path) { o.header().ok().and_then(|b| jpeg::xmp(b).ok().flatten()) }
+        else if is_png(o.path) { o.file().ok().and_then(|f| png::find(BufReader::new(f), false).ok().flatten()).map(|p| p.text) }
         else { None };
     let mut spot = inside.as_deref().filter(|_| ask).and_then(xmp::spot);
-    let side = if inside.is_none() || (ask && spot.is_none()) { sidecar_text(path).ok().flatten() } else { None };
-    spot = spot.or_else(|| side.as_deref().filter(|_| ask).and_then(xmp::spot));
-    (inside.or(side).and_then(|s| xmp::credits(&s).ok()).unwrap_or_default(), spot)
+    let side = if inside.is_none() || (ask && spot.is_none()) { o.sidecar().ok().flatten() } else { None };
+    spot = spot.or_else(|| side.filter(|_| ask).and_then(xmp::spot));
+    (inside.as_deref().or(side).and_then(|s| xmp::credits(s).ok()).unwrap_or_default(), spot)
 }
 
 /// Enough of a JPEG to hold its header. Most are short; none is over the second limit.
-fn jpeg_header(path: &Path) -> io::Result<Vec<u8>> {
+fn header_of(mut f: impl Read) -> io::Result<Vec<u8>> {
     const HEADER: u64 = 512 * 1024;
     const LONGEST: u64 = 32 * 1024 * 1024;
-    let (mut f, mut b) = (files::open(path)?, Vec::new());
+    let mut b = Vec::new();
     f.by_ref().take(HEADER).read_to_end(&mut b)?;
     if jpeg::xmp(&b).is_err() { f.take(LONGEST - HEADER).read_to_end(&mut b)?; }
     Ok(b)
 }
 
-pub fn read(path: &Path) -> Result<Tags, String> {
-    if is_png(path) { return read_png(path) }
-    let bytes = if is_jpeg(path) { Some(jpeg_header(path).map_err(|e| e.to_string())?) } else { None };
-    packet(path, bytes.as_deref())?.map_or(Ok(Tags::default()), |s| xmp::read(&s))
+#[cfg(test)]
+fn jpeg_header(path: &Path) -> io::Result<Vec<u8>> { header_of(files::open(path)?) }
+
+/// A file and its sidecar while tags and facts are read from them. Each is opened when it is
+/// first needed, and only once. What went wrong is kept, to be said again.
+pub struct Opened<'a> {
+    pub(crate) path: &'a Path,
+    file: Option<Result<fs::File, String>>,
+    header: Option<Result<Vec<u8>, String>>,
+    sidecar: Option<Result<Option<String>, String>>,
 }
+
+impl<'a> Opened<'a> {
+    /// Opens nothing yet.
+    pub fn at(path: &'a Path) -> Self { Opened { path, file: None, header: None, sidecar: None } }
+
+    pub fn tags(&mut self) -> Result<Tags, String> {
+        if is_png(self.path) { return read_png(self) }
+        let inside = if is_jpeg(self.path) { jpeg::xmp(self.header()?)? } else { None };
+        match inside.as_deref() {
+            Some(s) => xmp::read(s),
+            None => self.sidecar()?.map_or(Ok(Tags::default()), xmp::read),
+        }
+    }
+
+    /// The file, back at its start: a reading that panicked can have left it anywhere.
+    pub(crate) fn file(&mut self) -> Result<&mut fs::File, String> {
+        let file = self.file.get_or_insert_with(|| files::open(self.path).map_err(|e| e.to_string())).as_mut().map_err(|e| e.clone())?;
+        file.rewind().map_err(|e| e.to_string())?;
+        Ok(file)
+    }
+
+    pub(crate) fn header(&mut self) -> Result<&[u8], String> {
+        let header = match self.header.take() {
+            Some(h) => h,
+            None => self.file().and_then(|f| header_of(f).map_err(|e| e.to_string())),
+        };
+        self.header.insert(header).as_deref().map_err(|e| e.clone())
+    }
+
+    pub(crate) fn sidecar(&mut self) -> Result<Option<&str>, String> {
+        self.sidecar.get_or_insert_with(|| sidecar_text(self.path)).as_ref().map(Option::as_deref).map_err(|e| e.clone())
+    }
+}
+
+pub fn read(path: &Path) -> Result<Tags, String> { Opened::at(path).tags() }
 
 pub fn write(path: &Path, change: &Change) -> Result<(), String> { save(path, change, stamps(path)).map_err(|e| e.to_string()) }
 
