@@ -180,8 +180,8 @@ mod tests {
 
     #[test]
     fn a_panic_becomes_an_error() {
-        assert_eq!(guarded(|| Ok(1)), Ok(1));
-        assert!(guarded(|| -> Result<(), String> { panic!("on purpose, for a test") }).is_err());
+        assert_eq!(super::guarded(|| Ok(1)), Ok(1));
+        assert!(super::guarded(|| -> Result<(), String> { panic!("on purpose, for a test") }).is_err());
     }
 
     fn tagger() -> Tagger { Tagger::new(&egui::Context::default()) }
@@ -212,9 +212,10 @@ mod tests {
     #[test]
     fn tags_never_arrive_before_the_facts() {
         let mut t = tagger();
-        t.share(files("a", 40), 4, |_| Ok(Tags::default()), |_| Facts::default());
+        // So many, since the two reports of one file are only a moment apart.
+        t.share(files("a", 20_000), 4, |_| Ok(Tags::default()), |_| Facts::default());
         let mut facts = std::collections::HashMap::new();
-        for _ in 0..40 {
+        for _ in 0..20_000 {
             let d = reports_of(&t, 1).remove(0);
             facts.extend(t.facts.try_iter().map(|(p, ticket, _)| (p, ticket)));
             assert_eq!(facts.get(&d.path), Some(&d.ticket), "the facts of {:?}", d.path);
