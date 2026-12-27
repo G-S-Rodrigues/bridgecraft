@@ -632,7 +632,8 @@ mod tests {
         let files = claiming(dir.path(), 30);
         let ctx = egui::Context::default();
         let mut t = Thumbs::new(&ctx, None);
-        wait_for("all of them fail", || files.iter().fold(true, |all, p| failed(&mut t, &ctx, p) && all));
+        // Each one is asked for in every turn, also while an earlier one is still loading.
+        wait_for("all of them fail", || files.iter().filter(|p| failed(&mut t, &ctx, p)).count() == files.len());
         assert_eq!(t.queue.0.lock().unwrap().in_use, 0);
     }
 
