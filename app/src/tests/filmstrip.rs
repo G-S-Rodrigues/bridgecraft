@@ -171,3 +171,78 @@ fn it_is_the_photo_that_was_pressed_even_at_the_end_of_the_row() {
     drag(&s, &mut b, &[(x + 40.0, 700.0), (x + 200.0, 700.0), (x + 420.0, 700.0), (x + 420.0, 400.0)], false);
     assert_eq!((picked(&b), b.look.drag.is_some()), (vec![name.as_str()], true));
 }
+
+/// Twenty photos, with what else is named among them.
+fn folder(extra: &[&str]) -> (Scratch, Scratch, Screen, Bridge) {
+    let (d, home) = (scratch(), scratch());
+    for n in 0..20 { picture(&d.join(format!("p{n:03}.png"))) }
+    for n in extra { fs::write(d.join(n), "words").unwrap() }
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &d, &home);
+    settle_files(&mut b);
+    (d, home, s, b)
+}
+
+fn all_loaded(s: &Screen, b: &mut Bridge) {
+    until(b, "all loaded", |b| { s.frame(b, vec![]); matches!(b.thumbs.asked_for(), (1.., 0)) });
+}
+
+/// The files whose large picture is ready.
+fn ready(b: &Bridge) -> Vec<&str> {
+    names(b).into_iter().enumerate().filter(|&(i, _)| b.thumbs.state_of(&b.files.at(i).unwrap().path, b.look.thumb).0).map(|(_, n)| n).collect()
+}
+
+fn pick(b: &mut Bridge, name: &str) {
+    let at = names(b).iter().position(|n| *n == name).expect("the file is there");
+    b.act(Act::Pick(at));
+}
+
+const TEXT: &str = "p010.txt";
+/// What is ready with the cursor on p006: three before, itself and eight after, the text file being one of them.
+const AT_6: [&str; 11] = ["p003.png", "p004.png", "p005.png", "p006.png", "p007.png", "p008.png", "p009.png", "p010.png", "p011.png", "p012.png", "p013.png"];
+const AT_7: [&str; 11] = ["p004.png", "p005.png", "p006.png", "p007.png", "p008.png", "p009.png", "p010.png", "p011.png", "p012.png", "p013.png", "p014.png"];
+
+#[test]
+fn eight_after_and_three_before_are_ready() {
+    for filmstrip in [false, true] {
+        let (_d, _home, s, mut b) = folder(&[TEXT]);
+        if filmstrip { b.act(Act::View(View::Filmstrip)) }
+        pick(&mut b, "p006.png");
+        if !filmstrip {
+            s.press(&mut b, keys_of(Command::Review));
+            assert!(b.review);
+        }
+        all_loaded(&s, &mut b);
+        assert_eq!(ready(&b), AT_6, "filmstrip: {filmstrip}");
+
+        s.press(&mut b, plain(Key::ArrowRight));
+        all_loaded(&s, &mut b);
+        let now = ready(&b);
+        assert!(AT_7.iter().all(|n| now.contains(n)), "after a step, filmstrip: {filmstrip}: {now:?}");
+
+        // At both ends there is only one side.
+        for (at, want) in [("p000.png", ["p000.png", "p001.png", "p008.png"]), ("p019.png", ["p016.png", "p018.png", "p019.png"])] {
+            pick(&mut b, at);
+            all_loaded(&s, &mut b);
+            let now = ready(&b);
+            assert!(want.iter().all(|n| now.contains(n)), "at {at}, filmstrip: {filmstrip}: {now:?}");
+        }
+    }
+}
+
+#[test]
+fn coming_back_to_a_photo_finds_twelve_ready() {
+    let (_d, _home, s, mut b) = folder(&[]);
+    pick(&mut b, "p006.png");
+    s.press(&mut b, keys_of(Command::Review));
+    assert!(b.review);
+    all_loaded(&s, &mut b);
+    s.press(&mut b, plain(Key::ArrowRight));
+    all_loaded(&s, &mut b);
+    s.press(&mut b, keys_of(Command::Review));
+    assert!(!b.review);
+    for _ in 0..10 { s.frame(&mut b, vec![]); }
+    let now = ready(&b);
+    let want: Vec<String> = (4..=15).map(|n| format!("p{n:03}.png")).collect();
+    assert!(want.iter().all(|n| now.contains(&n.as_str())), "{now:?}");
+}
