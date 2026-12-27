@@ -324,6 +324,12 @@ Mappen lezen: tot nu toe {n} bestand. | Mappen lezen: tot nu toe {n} bestanden.
 Saving {n} tags…
 {n} tag opslaan… | {n} tags opslaan…
 
+{read} of {total} read
+{read} van {total} gelezen
+
+Tags of {n} files can't be read
+Tags van {n} bestand kunnen niet worden gelezen | Tags van {n} bestanden kunnen niet worden gelezen
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Volledig: assistenten die je koppelt kunnen precies zien waar je foto's zijn genomen, en sturen dat misschien door naar het bedrijf dat ze draait.
 

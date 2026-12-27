@@ -1,7 +1,7 @@
 //! The Filter tab, and the filter rows that the filter button shows too.
 use crate::app::Bridge;
 use crate::draw::{self, Icon};
-use crate::lang::{t, tn};
+use crate::lang::{spaced, t, tn, tn_spaced};
 use crate::text::facet_text;
 use crate::theme::{color, label_color};
 use crate::widgets::outlined;
@@ -37,7 +37,7 @@ impl Bridge {
     /// Says how many photos the counts don't have yet.
     pub fn left_to_read(&self, ui: &mut Ui) {
         let n = self.files.photos_left;
-        if n > 0 { ui.weak(tn("{n} photo left to read.", "{n} photos left to read.", n)); }
+        if n > 0 { ui.weak(tn_spaced("{n} photo left to read.", "{n} photos left to read.", n)); }
     }
 
     /// For each value: a checkbox, its name, and the count in brackets.
@@ -53,7 +53,7 @@ impl Bridge {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 let mut on = self.files.filter.has(f, value);
-                let count = format!("({n}{more})");
+                let count = format!("({}{more})", spaced(*n));
                 let font = FontId::proportional(13.0);
                 let after = ui.painter().layout_no_wrap(count.clone(), font, color::MUTED).size().x + DOT;
                 ui.scope(|ui| {

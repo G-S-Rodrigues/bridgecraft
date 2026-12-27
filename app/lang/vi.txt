@@ -324,6 +324,12 @@ Reading folders: {n} files so far.
 Saving {n} tags…
 Đang lưu {n} thẻ…
 
+{read} of {total} read
+Đã đọc {read} trên {total}
+
+Tags of {n} files can't be read
+Không đọc được thẻ của {n} tệp
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Đầy đủ: trợ lý bạn kết nối có thể thấy chính xác nơi ảnh của bạn được chụp, và có thể gửi thông tin đó cho công ty vận hành chúng.
 

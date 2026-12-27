@@ -324,6 +324,12 @@ Reading folders: {n} files so far.
 Saving {n} tags…
 กำลังบันทึก {n} แท็ก…
 
+{read} of {total} read
+อ่านแล้ว {read} จาก {total}
+
+Tags of {n} files can't be read
+อ่านแท็กของ {n} ไฟล์ไม่ได้
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 เต็ม: ผู้ช่วยที่คุณเชื่อมต่อจะเห็นว่าถ่ายภาพที่ไหนอย่างแม่นยำ และอาจส่งข้อมูลนั้นให้บริษัทที่ให้บริการผู้ช่วย
 

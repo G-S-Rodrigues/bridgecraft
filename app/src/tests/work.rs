@@ -581,6 +581,7 @@ fn half_read_says_so_in_the_status_and_the_filter() {
     assert_eq!(counts(&b, Facet::Rating), owned(&[("1", 2), ("0", 1)]));
     assert_eq!(counts(&b, Facet::Mode), owned(&[("RGB", 3)]));
     assert_eq!(counts(&b, Facet::Type)[0].1, 6);
+    assert!(b.status_text().contains("6 items. 3 of 6 read"), "{}", b.status_text());
     let t = said(&mut b);
     for count in ["(2+)", "(1+)", "(6)"] { assert!(t.iter().any(|t| t == count), "{count} of {t:?}") }
     assert!(t.iter().any(|t| t == "3 photos left to read."), "{t:?}");
@@ -596,9 +597,35 @@ fn half_read_says_so_in_the_status_and_the_filter() {
     for i in 3..6 { read(&mut b, i, 0) }
     b.files.refilter();
     assert_eq!(counts(&b, Facet::Rating), owned(&[("1", 2), ("0", 4)]));
+    assert_eq!(b.status_text(), "6 items");
     let t = said(&mut b);
     assert!(t.iter().any(|t| t == "(4)") && !t.iter().any(|t| t.ends_with("+)") || t.contains("left to read")), "{t:?}");
     b.files.filter.toggle(Facet::Rating, "0");
     b.files.refilter();
     assert_eq!(b.files.shown.len(), 4);
+}
+
+#[test]
+fn the_status_line_spaces_its_numbers() {
+    let ctx = egui::Context::default();
+    let (_empty, files, _home, mut b) = handed(&ctx, ["a.png".to_owned()].into_iter());
+    let one = b.files.entries[0].clone();
+    b.files.replace((0..1000).map(|i| Entry { path: files.join(format!("{i}.png")), ..one.clone() }).collect());
+    assert_eq!(b.status_text(), "1\u{a0}000 items. 0 of 1\u{a0}000 read");
+}
+
+#[test]
+fn unreadable_tags_count_as_read_and_are_named() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.png"));
+    picture(&d.join("b.png"));
+    fs::write(d.join("a.psd"), "8BPS").unwrap();
+    fs::write(d.join("a.psd.xmp"), "<oops").unwrap();
+    let ctx = egui::Context::default();
+    let mut b = open(&ctx, &d, &home);
+    until(&mut b, "all read", |b| !b.files.entries.is_empty() && b.is_all_read());
+    assert_eq!(b.files.progress.failed, 1);
+    assert!(b.status_text().ends_with(". Tags of 1 file can't be read"), "{}", b.status_text());
+    fs::write(d.join("a.psd.xmp"), bridgecraft_core::xmp::EMPTY).unwrap();
+    until(&mut b, "repaired", |b| !b.status_text().contains("can't be read"));
 }

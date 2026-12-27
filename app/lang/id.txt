@@ -324,6 +324,12 @@ Membaca folder: sejauh ini {n} berkas.
 Saving {n} tags…
 Menyimpan {n} tag…
 
+{read} of {total} read
+{read} dari {total} dibaca
+
+Tags of {n} files can't be read
+Tag {n} berkas tidak bisa dibaca
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Penuh: asisten yang Anda hubungkan bisa melihat persis di mana foto Anda diambil, dan bisa mengirimkannya ke perusahaan yang menjalankannya.
 

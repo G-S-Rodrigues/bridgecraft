@@ -324,6 +324,12 @@ Ordner werden gelesen: bisher {n} Datei. | Ordner werden gelesen: bisher {n} Dat
 Saving {n} tags…
 {n} Tag wird gespeichert… | {n} Tags werden gespeichert…
 
+{read} of {total} read
+{read} von {total} gelesen
+
+Tags of {n} files can't be read
+Tags von {n} Datei lassen sich nicht lesen | Tags von {n} Dateien lassen sich nicht lesen
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Vollständig: Assistenten, die Sie verbinden, sehen genau, wo Ihre Fotos aufgenommen wurden, und senden das womöglich an die Firma, die sie betreibt.
 

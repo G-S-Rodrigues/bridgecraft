@@ -2,7 +2,7 @@
 use crate::act::Act;
 use crate::app::{Bridge, Dialog, View};
 use crate::commands::{Command, digit_act, DIGITS, item};
-use crate::lang::{self, t, tn};
+use crate::lang::{self, spaced, t, tn_spaced};
 use crate::tr;
 use crate::draw::{icon, Icon, icon_button};
 use crate::streets::report;
@@ -383,20 +383,23 @@ impl Bridge {
         // What matters most comes first, so that a narrow window doesn't cut it off.
         let mut text = if self.remote.is_on() { format!("{} ", t("Assistants allowed.")) } else { String::new() };
         if let Some(t) = self.download_text() { text += &format!("{t} ") }
-        if let Some(n) = self.open.walked() { text += &format!("{} ", tn("Reading folders: {n} file so far.", "Reading folders: {n} files so far.", n)) }
+        if let Some(n) = self.open.walked() { text += &format!("{} ", tn_spaced("Reading folders: {n} file so far.", "Reading folders: {n} files so far.", n)) }
         if let Some(t) = self.moving.text() { text += &format!("{t} ") }
         if !self.said().is_empty() { text += &format!("{}. ", self.message.trim_end_matches('.')) }
-        text += &tn("{n} item", "{n} items", f.shown.len());
-        if f.left_out > 0 { text += &format!(", {}", tn("{n} not on the timeline", "{n} not on the timeline", f.left_out)) }
+        text += &tn_spaced("{n} item", "{n} items", f.shown.len());
+        if f.left_out > 0 { text += &format!(", {}", tn_spaced("{n} not on the timeline", "{n} not on the timeline", f.left_out)) }
         let hidden = f.entries.len() - f.shown.len() - f.left_out;
-        if hidden > 0 { text += &format!(", {}", tn("{n} hidden by filters", "{n} hidden by filters", hidden)) }
+        if hidden > 0 { text += &format!(", {}", tn_spaced("{n} hidden by filters", "{n} hidden by filters", hidden)) }
         if !f.selected.is_empty() {
-            text += &format!(", {}", tn("{n} selected", "{n} selected", f.selected.len()));
+            text += &format!(", {}", tn_spaced("{n} selected", "{n} selected", f.selected.len()));
             let size: u64 = f.selection().filter(|e| e.kind != Kind::Folder).map(|e| e.size).sum();
             if size > 0 { text += &format!(" ({})", size_words(size)) }
         }
+        let p = f.progress;
+        if p.read < p.total { text += &format!(". {}", tr!("{read} of {total} read", read = spaced(p.read), total = spaced(p.total))) }
+        if p.failed > 0 { text += &format!(". {}", tn_spaced("Tags of {n} file can't be read", "Tags of {n} files can't be read", p.failed)) }
         text += &self.update_words();
-        if self.tagger.pending > 0 { text += &format!(". {}", tn("Saving {n} tag…", "Saving {n} tags…", self.tagger.pending)) }
+        if self.tagger.pending > 0 { text += &format!(". {}", tn_spaced("Saving {n} tag…", "Saving {n} tags…", self.tagger.pending)) }
         text
     }
 }

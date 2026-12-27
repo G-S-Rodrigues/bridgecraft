@@ -324,6 +324,12 @@ Reading folders: {n} files so far.
 Saving {n} tags…
 {n} 個のタグを保存中…
 
+{read} of {total} read
+{total} 個のうち {read} 個を読み込み済み
+
+Tags of {n} files can't be read
+{n} 個のファイルのタグを読み込めません
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 すべて: 接続したアシスタントは写真の撮影場所を正確に見ることができ、その情報を運営会社に送る場合があります。
 

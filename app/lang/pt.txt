@@ -324,6 +324,12 @@ Lendo pastas: {n} arquivo até agora | Lendo pastas: {n} arquivos até agora
 Saving {n} tags…
 Salvando {n} tag… | Salvando {n} tags…
 
+{read} of {total} read
+{read} de {total} lidos
+
+Tags of {n} files can't be read
+Não foi possível ler as tags de {n} arquivo | Não foi possível ler as tags de {n} arquivos
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Completo: os assistentes que você conectar podem ver exatamente onde suas fotos foram tiradas e talvez enviem isso à empresa que os opera.
 

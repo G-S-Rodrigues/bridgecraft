@@ -324,6 +324,12 @@ Lettura delle cartelle: {n} file finora | Lettura delle cartelle: {n} file finor
 Saving {n} tags…
 Salvataggio di {n} tag… | Salvataggio di {n} tag…
 
+{read} of {total} read
+{read} di {total} letti
+
+Tags of {n} files can't be read
+Impossibile leggere i tag di {n} file | Impossibile leggere i tag di {n} file
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Completa: gli assistenti che colleghi possono vedere esattamente dove sono state scattate le tue foto e potrebbero inviarlo all'azienda che li gestisce.
 

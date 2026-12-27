@@ -324,6 +324,12 @@ Reading folders: {n} files so far.
 Saving {n} tags…
 正在保存 {n} 个标记…
 
+{read} of {total} read
+已读取 {read} / {total}
+
+Tags of {n} files can't be read
+无法读取 {n} 个文件的标记
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 完整：你连接的助手可以看到你的照片是在哪里拍的，并可能把这些信息发送给运营它们的公司。
 

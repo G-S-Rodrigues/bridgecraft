@@ -324,6 +324,12 @@ Reading folders: {n} files so far.
 Saving {n} tags…
 ກຳລັງບັນທຶກ {n} ແທັກ…
 
+{read} of {total} read
+ອ່ານແລ້ວ {read} ຈາກ {total}
+
+Tags of {n} files can't be read
+ອ່ານແທັກຂອງ {n} ໄຟລບໍ່ໄດ້
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 ເຕັມ: ຜູ້ຊ່ວຍທີ່ທ່ານເຊື່ອມຕໍ່ຈະເຫັນຢ່າງແນ່ນອນວ່າຖ່າຍຮູບຢູ່ໃສ ແລະ ອາດສົ່ງຂໍ້ມູນນັ້ນໃຫ້ບໍລິສັດທີ່ໃຫ້ບໍລິການຜູ້ຊ່ວຍ
 

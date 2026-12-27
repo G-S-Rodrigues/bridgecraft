@@ -324,6 +324,12 @@ Czytanie folderów: dotąd {n} plik. | Czytanie folderów: dotąd {n} pliki. | C
 Saving {n} tags…
 Zapisywanie {n} tagu… | Zapisywanie {n} tagów… | Zapisywanie {n} tagów…
 
+{read} of {total} read
+Odczytano {read} z {total}
+
+Tags of {n} files can't be read
+Nie można odczytać tagów {n} pliku | Nie można odczytać tagów {n} plików | Nie można odczytać tagów {n} plików
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Pełne: podłączeni asystenci widzą dokładnie, gdzie zrobiono Twoje zdjęcia, i mogą to przesłać firmie, która je prowadzi.
 
