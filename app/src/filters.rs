@@ -26,13 +26,18 @@ impl Bridge {
                 ui.horizontal(|ui| {
                     ui.add_space(INDENT);
                     ui.vertical(|ui| {
-                        if self.files.counts.get(&f).is_none_or(Vec::is_empty) { ui.weak(t("None here")); }
+                        // Not yet, if it takes files that are still unread to say so.
+                        if self.files.counts.get(&f).is_none_or(Vec::is_empty) && !(f.is_inside() && self.is_unfinished()) { ui.weak(t("None here")); }
                         self.facet_rows(ui, f);
                     });
                 });
             });
         }
     }
+
+    /// Whether the counts leave out files that are still to be read. Not the same as `is_all_read`,
+    /// which also waits while a folder is listed again.
+    fn is_unfinished(&self) -> bool { self.files.progress.read < self.files.progress.total }
 
     /// Says how many photos the counts don't have yet.
     pub fn left_to_read(&self, ui: &mut Ui) {
@@ -45,7 +50,7 @@ impl Bridge {
         const DOT: f32 = 20.0;
         let mut flip = None;
         // What is inside the files is counted as they are read, so there may be more.
-        let more = if f.is_inside() && !self.is_all_read() { "+" } else { "" };
+        let more = if f.is_inside() && self.is_unfinished() { "+" } else { "" };
         let all = self.files.counts.get(&f).map_or(&[][..], Vec::as_slice);
         // What is ticked stays in sight, so that it can be unticked.
         let shown = all.iter().enumerate().filter(|(i, (value, _))| *i < MOST_ROWS || self.files.filter.has(f, value)).map(|(_, row)| row);

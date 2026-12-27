@@ -576,6 +576,10 @@ fn half_read_says_so_in_the_status_and_the_filter() {
     let said = |b: &mut Bridge| -> Vec<String> { s.rest(b).into_iter().map(|t| t.text).collect() };
     let owned = |rows: &[(&str, usize)]| -> Vec<(String, usize)> { rows.iter().map(|(v, n)| (v.to_string(), *n)).collect() };
 
+    // Nothing is read yet, so no group can say that it has nothing.
+    let t = said(&mut b);
+    assert!(t.iter().any(|t| t == "6 photos left to read.") && !t.iter().any(|t| t == "None here"), "{t:?}");
+
     for (i, rating) in [(0, 1), (1, 1), (2, 0)] { read(&mut b, i, rating) }
     b.files.refilter();
     assert_eq!(counts(&b, Facet::Rating), owned(&[("1", 2), ("0", 1)]));
@@ -628,4 +632,21 @@ fn unreadable_tags_count_as_read_and_are_named() {
     assert!(b.status_text().ends_with(". Tags of 1 file can't be read"), "{}", b.status_text());
     fs::write(d.join("a.psd.xmp"), bridgecraft_core::xmp::EMPTY).unwrap();
     until(&mut b, "repaired", |b| !b.status_text().contains("can't be read"));
+}
+
+#[test]
+fn complete_counts_get_no_plus_during_a_refresh() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.png"));
+    let ctx = egui::Context::default();
+    let mut b = open(&ctx, &d, &home);
+    until(&mut b, "all read", |b| !b.files.entries.is_empty() && b.is_all_read());
+    b.patience.files = Duration::ZERO;
+    b.act(Act::Refresh);
+    assert!(!b.is_all_read(), "the folder is being listed again");
+    // Only the rows: a whole frame could take in the new list.
+    let mut out = ctx.run_ui(Default::default(), |ui| b.facet_rows(ui, Facet::Rating));
+    out.textures_delta.clear();
+    let said: Vec<&str> = out.shapes.iter().filter_map(|s| match &s.shape { egui::Shape::Text(t) => Some(t.galley.text()), _ => None }).collect();
+    assert!(said.contains(&"(1)") && !said.contains(&"(1+)"), "{said:?}");
 }
