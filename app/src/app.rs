@@ -226,6 +226,9 @@ impl Bridge {
         if let Err(e) = self.library.collect(wait) { self.message = tr!("Couldn't save favorites and collections yet: {why}", why = e) }
     }
 
+    /// Whether what is in the place is all read. Whatever needs every file's tags and facts asks this.
+    pub fn is_all_read(&self) -> bool { self.open.opening.is_none() && self.files.progress.read == self.files.progress.total }
+
     /// Takes in tags that finished reading or saving in the background.
     pub fn collect_tags(&mut self) {
         let mut changed = false;
@@ -242,7 +245,7 @@ impl Bridge {
                 }
                 Err(e) if d.did == Did::Turned => self.message = tr!("Couldn't rotate {name}: {why}", name = fsutil::name_of(&d.path), why = e),
                 Err(e) if d.did == Did::Tagged => self.message = tr!("Couldn't tag {name}: {why}", name = fsutil::name_of(&d.path), why = e),
-                Err(e) => self.files.take_problem(d.path, d.ticket, e),
+                Err(e) => changed |= self.files.take_problem(d.path, d.ticket, e),
             }
         }
         while let Ok((p, ticket, f)) = self.tagger.facts.try_recv() {

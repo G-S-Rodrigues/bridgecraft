@@ -1,5 +1,6 @@
 //! What the actions do to real files.
 use super::*;
+use bridgecraft_core::entry::Entry;
 use std::sync::{mpsc, Arc, Mutex};
 #[cfg(target_os = "macos")]
 use std::process::Command;
@@ -498,4 +499,21 @@ fn stars_set_while_the_folder_is_read_stay() {
     go.send(()).unwrap();
     throughout(&mut b, "the stars stay", |b| b.files.tags_of(&p).rating == 4);
     assert_eq!(meta::read(&p).unwrap().rating, 4);
+}
+
+#[test]
+fn not_all_is_read_while_the_folder_still_opens() {
+    let (d, e, home) = (scratch(), scratch(), scratch());
+    picture(&e.join("a.png"));
+    let ctx = egui::Context::default();
+    let mut b = open(&ctx, &d, &home);
+    until(&mut b, "an empty folder is all read", |b| b.is_all_read());
+    b.patience.files = Duration::ZERO;
+    b.act(Act::Go(Place::Folder(e.to_path_buf())));
+    assert!(!b.is_all_read(), "nothing is known of the folder yet");
+    until(&mut b, "all read", |b| !b.files.entries.is_empty() && b.is_all_read());
+    let mut all = b.files.entries.clone();
+    all.push(Entry { path: e.join("b.png"), name: "b.png".into(), ..all[0].clone() });
+    b.files.replace(all);
+    assert!(!b.is_all_read(), "one more file to read");
 }

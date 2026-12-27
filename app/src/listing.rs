@@ -46,6 +46,29 @@ impl Refilter {
     pub fn just_ran(&mut self, took: Duration) { self.filtered = (Instant::now(), took) }
 }
 
+/// How far the reading of the files' tags and facts has come.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Progress { pub read: usize, pub total: usize, /** Read, but their tags can't be. */ pub failed: usize }
+
+/// Whether its tags and facts are to be read. An online-only file would be downloaded by that.
+pub fn to_read(e: &Entry) -> bool { e.kind != Kind::Folder && !e.online_only }
+
+/// A file is read when its facts are there, and its tags or why they can't be.
+fn is_read(path: &Path, tags: &HashMap<PathBuf, Tags>, facts: &HashMap<PathBuf, Facts>, problems: &HashMap<PathBuf, String>) -> bool {
+    facts.contains_key(path) && (tags.contains_key(path) || problems.contains_key(path))
+}
+
+fn progress(entries: &[Entry], tags: &HashMap<PathBuf, Tags>, facts: &HashMap<PathBuf, Facts>, problems: &HashMap<PathBuf, String>) -> Progress {
+    let mut p = Progress::default();
+    for e in entries.iter().filter(|e| to_read(e)) {
+        p.total += 1;
+        if !is_read(&e.path, tags, facts, problems) { continue }
+        p.read += 1;
+        p.failed += usize::from(problems.contains_key(&e.path));
+    }
+    p
+}
+
 #[derive(Default)]
 pub struct Listing {
     pub entries: Vec<Entry>,
@@ -82,6 +105,8 @@ pub struct Listing {
     pub left_out: usize,
     pub filter: Filter,
     pub counts: Counts,
+    /// As of when the files were last counted.
+    pub progress: Progress,
     /// Keeps the filter when the folder changes.
     pub keep_filter: bool,
 }
@@ -96,6 +121,7 @@ impl Listing {
         let t = self.tags_of(p);
         Tags { rating: t.rating, label: t.label.clone(), keywords: t.keywords.iter().take(MOST_ROWS).cloned().collect() }
     }
+    pub fn is_unread(&self, e: &Entry) -> bool { to_read(e) && !is_read(&e.path, &self.tags, &self.facts, &self.problems) }
     /// The entry at a place in the view.
     pub fn at(&self, i: usize) -> Option<&Entry> { self.shown.get(i).map(|&e| &self.entries[e]) }
     /// Where a file is among those shown.
@@ -254,11 +280,13 @@ impl Listing {
     /// These say whether anything changed. A reading older than the last one is ignored.
     pub fn take_tags(&mut self, path: PathBuf, ticket: Ticket, tags: Tags) -> bool {
         if !newer(&mut self.newest_tags, &path, ticket) { return false }
-        self.problems.remove(&path);
-        self.tags.insert(path, tags.clone()) != Some(tags)
+        // A file that was repaired is news too, with the same tags as before the damage.
+        let repaired = self.problems.remove(&path).is_some();
+        let changed = self.tags.insert(path, tags.clone()) != Some(tags);
+        repaired || changed
     }
-    pub fn take_problem(&mut self, path: PathBuf, ticket: Ticket, why: String) {
-        if newer(&mut self.newest_tags, &path, ticket) { self.problems.insert(path, why); }
+    pub fn take_problem(&mut self, path: PathBuf, ticket: Ticket, why: String) -> bool {
+        newer(&mut self.newest_tags, &path, ticket) && self.problems.insert(path, why.clone()) != Some(why)
     }
     pub fn take_facts(&mut self, path: PathBuf, ticket: Ticket, facts: Facts) -> bool {
         if !newer(&mut self.newest_facts, &path, ticket) { return false }
@@ -295,6 +323,7 @@ impl Listing {
         let visible: HashSet<&PathBuf> = self.shown.iter().map(|&i| &self.entries[i].path).collect();
         self.selected.retain(|p| visible.contains(p));
         self.counts = self.filter.count(&self.entries, &self.tags, &self.facts);
+        self.progress = progress(&self.entries, &self.tags, &self.facts, &self.problems);
         let [cursor, anchor] = marks.map(|p| p.and_then(|p| self.position(&p)));
         let last = self.shown.len().saturating_sub(1);
         // If its file is gone, the cursor goes to the one that took its place.
@@ -310,4 +339,43 @@ fn newer(newest: &mut HashMap<PathBuf, Ticket>, path: &Path, ticket: Ticket) -> 
     if newest.get(path).is_some_and(|t| *t > ticket) { return false }
     newest.insert(path.to_path_buf(), ticket);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `names` as files of a folder that is gone again afterwards: only the listing is used.
+    fn files(names: &[&str]) -> Vec<Entry> {
+        let d = tempfile::tempdir().unwrap();
+        names.iter().map(|n| {
+            let p = d.path().join(n);
+            std::fs::write(&p, b"x").unwrap();
+            entry::load(&p).unwrap()
+        }).collect()
+    }
+
+    #[test]
+    fn progress_counts_what_is_read() {
+        let mut all = files(&["whole.jpg", "tags.jpg", "facts.jpg", "broken.jpg", "broke_since.jpg", "new.jpg", "away.jpg"]);
+        all[6].online_only = true;
+        let d = tempfile::tempdir().unwrap();
+        all.push(entry::load(d.path()).unwrap());
+        let path = |n: usize| all[n].path.clone();
+        let tags = HashMap::from([0, 1, 4].map(|n| (path(n), Tags::default())));
+        let facts = HashMap::from([0, 2, 3, 4].map(|n| (path(n), Facts::default())));
+        let problems = HashMap::from([3, 4].map(|n| (path(n), "why".to_owned())));
+        assert_eq!(progress(&all, &tags, &facts, &problems), Progress { read: 3, total: 6, failed: 2 });
+        assert_eq!(progress(&[], &tags, &facts, &problems), Progress::default());
+    }
+
+    #[test]
+    fn a_problem_that_goes_away_is_news() {
+        let mut l = Listing::default();
+        let p = PathBuf::from("a.jpg");
+        assert!(l.take_tags(p.clone(), 1, Tags::default()));
+        assert!(l.take_problem(p.clone(), 2, "damaged".into()));
+        assert!(!l.take_problem(p.clone(), 3, "damaged".into()));
+        assert!(l.take_tags(p, 4, Tags::default()), "the same tags as before the damage");
+    }
 }
