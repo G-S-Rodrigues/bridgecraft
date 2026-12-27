@@ -107,6 +107,23 @@ impl Thumbs {
         if let Pic::Ready(t) = &slot.pic { Some(t) } else { None }
     }
 
+    /// Of the pictures (not icons) asked for in the last frame: how many are done, and how many are
+    /// still loading. One that failed is done, or a damaged photo would be waited for without end.
+    #[cfg(test)]
+    pub fn asked_for(&self) -> (usize, usize) {
+        let asked = self.slots.iter().filter(|(k, s)| k.1 != Want::Icon && s.used == self.clock);
+        let loading = asked.clone().filter(|(_, s)| matches!(s.pic, Pic::Loading)).count();
+        (asked.count() - loading, loading)
+    }
+
+    /// Whether this photo's large picture is ready, and whether there is any picture of it at all.
+    /// Neither this nor `asked_for` asks for a picture or marks one as used.
+    #[cfg(test)]
+    pub fn state_of(&self, path: &Path) -> (bool, bool) {
+        let ready = |side| self.slots.get(&(path.to_path_buf(), Want::Picture(side))).is_some_and(|s| matches!(s.pic, Pic::Ready(_)));
+        (ready(PREVIEW), [PREVIEW, SHARP, THUMB].into_iter().any(ready))
+    }
+
     /// The icon the system uses for a file.
     pub fn icon(&mut self, path: &Path, kind: Kind) -> Option<egui::TextureId> {
         let name = if has_own_icon(path, kind) { path.to_path_buf() } else { format!("*.{}", ext_of(path)).into() };

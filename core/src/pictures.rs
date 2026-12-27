@@ -458,4 +458,60 @@ mod tests {
         draw("yellow");
         assert!(shows(), "it is another file now");
     }
+
+    /// One way of reading a JPG, which says whether it could.
+    type Way<'a> = &'a (dyn Fn(&[u8]) -> bool + Sync);
+
+    /// Milliseconds per photo, as the time passed divided by the photos, and how many `way` refused.
+    fn time_reading(threads: usize, photos: &[Vec<u8>], way: Way) -> (f64, usize) {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let (next, refused) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let start = std::time::Instant::now();
+        std::thread::scope(|s| for _ in 0..threads {
+            s.spawn(|| while let Some(p) = photos.get(next.fetch_add(1, SeqCst)) { if !way(p) { refused.fetch_add(1, SeqCst); } });
+        });
+        (start.elapsed().as_secs_f64() * 1000.0 / photos.len() as f64, refused.load(SeqCst))
+    }
+
+    /// `image` in full and then shrunk, as today, against `zune-jpeg` at a reduced size, on the
+    /// owner's photos. Prints figures only, never a name.
+    #[test]
+    #[ignore = "set BRIDGECRAFT_PHOTOS to a folder of photos"]
+    fn decoders_compared() {
+        use zune_jpeg::{zune_core::bytestream::ZCursor, JpegDecoder, JpegScale};
+        const PHOTOS: usize = 42;
+        let folder = std::env::var_os("BRIDGECRAFT_PHOTOS").expect("set BRIDGECRAFT_PHOTOS to a folder of photos");
+        let mut all: Vec<_> = std::fs::read_dir(folder).expect("the folder can't be read").filter_map(|e| Some(e.ok()?.path()))
+            .filter(|p| matches!(ext_of(p).as_str(), "jpg" | "jpeg")).collect();
+        all.sort();
+        assert!(all.len() >= PHOTOS, "the folder has {} JPGs, and {PHOTOS} are needed", all.len());
+        // Spread evenly, and read first so that the disk is not measured.
+        let photos: Vec<Vec<u8>> = (0..PHOTOS).map(|i| std::fs::read(&all[i * all.len() / PHOTOS]).expect("a photo can't be read")).collect();
+        println!("{PHOTOS} photos of {} JPGs, {} MB", all.len(), photos.iter().map(Vec::len).sum::<usize>() / 1_000_000);
+
+        let mut d = JpegDecoder::new(ZCursor::new(&photos[0]));
+        d.decode_headers().expect("the first photo's headers");
+        println!("first photo: {:?}, at 2/8 {:?}, at 1/8 {:?}", d.dimensions(), d.scaled_dimensions(JpegScale::Quarter), d.scaled_dimensions(JpegScale::Eighth));
+
+        let reduced = |bytes: &[u8], scale| -> Option<()> {
+            let mut d = JpegDecoder::new(ZCursor::new(bytes));
+            d.decode_headers().ok()?;
+            let mut out = vec![0; d.scaled_output_buffer_size(scale)?];
+            d.decode_scaled_into(scale, &mut out).ok()?;
+            std::hint::black_box(out);
+            Some(())
+        };
+        let full = |b: &[u8]| image::load_from_memory(b).map(|img| std::hint::black_box(sized(img, 1800))).is_ok();
+        let quarter = |b: &[u8]| reduced(b, JpegScale::Quarter).is_some();
+        let eighth = |b: &[u8]| reduced(b, JpegScale::Eighth).is_some();
+        for threads in [1, 8, 14] {
+            let ways: [(&str, Way, usize); 3] =
+                [("image in full", &full, if threads == 1 { 14 } else { PHOTOS }), ("zune-jpeg 2/8", &quarter, PHOTOS), ("zune-jpeg 1/8", &eighth, PHOTOS)];
+            for (name, way, count) in ways {
+                time_reading(threads, &photos[..3], way);
+                let (ms, refused) = time_reading(threads, &photos[..count], way);
+                println!("{threads:2} threads, {name}: {ms:.1} ms per photo, {count} photos, {refused} refused");
+            }
+        }
+    }
 }
