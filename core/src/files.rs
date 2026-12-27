@@ -101,17 +101,6 @@ pub fn open(path: &Path) -> io::Result<File> {
     Ok(f)
 }
 
-/// Which files `open` opened on this thread, for tests that count.
-#[cfg(test)]
-pub(crate) mod opened {
-    use std::cell::RefCell;
-    use std::path::{Path, PathBuf};
-    thread_local! { static ALL: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) } }
-    pub fn note(path: &Path) { ALL.with_borrow_mut(|all| all.push(path.into())) }
-    /// Those since the last call.
-    pub fn take() -> Vec<PathBuf> { ALL.take() }
-}
-
 /// All of a file, or an error if there is more than `most`.
 pub fn read(path: &Path, most: u64) -> io::Result<Vec<u8>> {
     let f = open(path)?;
@@ -132,6 +121,17 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<u64> {
 
 pub fn text(path: &Path, most: u64) -> io::Result<String> {
     String::from_utf8(read(path, most)?).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, t("it is not readable text")))
+}
+
+/// Which files `open` opened on this thread, for tests that count.
+#[cfg(test)]
+pub(crate) mod opened {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+    thread_local! { static ALL: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) } }
+    pub fn note(path: &Path) { ALL.with_borrow_mut(|all| all.push(path.into())) }
+    /// Those since the last call.
+    pub fn take() -> Vec<PathBuf> { ALL.take() }
 }
 
 #[cfg(all(test, target_os = "linux"))]
