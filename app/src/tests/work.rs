@@ -1,7 +1,7 @@
 //! What the actions do to real files.
 use super::*;
 use bridgecraft_core::entry::Entry;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
 #[cfg(target_os = "macos")]
 use std::process::Command;
 
@@ -634,13 +634,26 @@ fn unreadable_tags_count_as_read_and_are_named() {
     until(&mut b, "repaired", |b| !b.status_text().contains("can't be read"));
 }
 
+/// A folder that is a drive, which can stop answering. Its listing then waits until it is let go.
+struct Held { root: PathBuf, stuck: Mutex<bool>, freed: Condvar }
+impl bridgecraft_core::drives::Source for Held {
+    fn roots(&self) -> Vec<PathBuf> { vec![self.root.clone()] }
+    fn about(&self, _: &Path) -> Option<bridgecraft_core::drives::About> {
+        drop(self.freed.wait_timeout_while(self.stuck.lock().unwrap(), WAIT, |stuck| *stuck).unwrap());
+        Some(bridgecraft_core::drives::About { name: "Card".into(), kind: "Drive" })
+    }
+}
+
 #[test]
 fn complete_counts_get_no_plus_during_a_refresh() {
     let (d, home) = (scratch(), scratch());
     picture(&d.join("a.png"));
     let ctx = egui::Context::default();
-    let mut b = open(&ctx, &d, &home);
-    until(&mut b, "all read", |b| !b.files.entries.is_empty() && b.is_all_read());
+    let drive = Arc::new(Held { root: d.to_path_buf(), stuck: Default::default(), freed: Default::default() });
+    let mut b = Bridge::new(&ctx, Setup { start: Some(d.to_path_buf()), home: home.to_path_buf(), config: home.join("config"), thumbnails: None, web: no_web(), drives: drive.clone(), updates: updates::none() });
+    until(&mut b, "all read", |b| !b.files.entries.is_empty() && b.is_all_read() && b.sidebar.drives.get(&d).is_some());
+    // So the new list can't arrive before the checks are done.
+    *drive.stuck.lock().unwrap() = true;
     b.patience.files = Duration::ZERO;
     b.act(Act::Refresh);
     assert!(!b.is_all_read(), "the folder is being listed again");
@@ -649,4 +662,6 @@ fn complete_counts_get_no_plus_during_a_refresh() {
     out.textures_delta.clear();
     let said: Vec<&str> = out.shapes.iter().filter_map(|s| match &s.shape { egui::Shape::Text(t) => Some(t.galley.text()), _ => None }).collect();
     assert!(said.contains(&"(1)") && !said.contains(&"(1+)"), "{said:?}");
+    *drive.stuck.lock().unwrap() = false;
+    drive.freed.notify_all();
 }
