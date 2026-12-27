@@ -179,7 +179,7 @@ impl Bridge {
             selected: paths(&mut f.selection()), current: f.unhidden_current().filter(told).map(|e| e.path.clone()),
             // Not when a hidden file is under review. A filter could be used to find out its name.
             filter: f.filter.clone(), sort: f.sort, view: self.look.view, on_map: self.on_map(), review: self.review && f.unhidden_current().is_some(),
-            reading: self.tagger.pending > 0 || f.entries.iter().filter(told).any(|e| e.kind != bridgecraft_core::entry::Kind::Folder && !e.online_only && !f.tags.contains_key(&e.path) && !f.problems.contains_key(&e.path)),
+            reading: self.tagger.pending > 0 || f.entries.iter().filter(told).any(|e| f.is_unread(e)),
             used: self.remote.used.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
         }
     }

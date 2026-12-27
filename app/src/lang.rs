@@ -66,9 +66,21 @@ pub fn t(english: &'static str) -> &'static str { list().get(english).copied().u
 /// Between the forms of a word for different numbers.
 pub const FORMS: &str = " | ";
 /// `tn("{n} file", "{n} files", 3)`. A list has the second one, with as many forms as `form` knows.
-pub fn tn(one: &'static str, many: &'static str, n: usize) -> String {
-    let words = match list().get(many) { Some(w) => w.split(FORMS).nth(form(now().code, n)).or_else(|| w.split(FORMS).last()).unwrap_or(many), None if n == 1 => one, None => many };
-    fill(words, &[("n", &n.to_string())])
+pub fn tn(one: &'static str, many: &'static str, n: usize) -> String { fill(words_for(one, many, n), &[("n", &n.to_string())]) }
+/// Like `tn`, with the number as `spaced` writes it. The form of the word still goes by the number itself.
+pub fn tn_spaced(one: &'static str, many: &'static str, n: usize) -> String { fill(words_for(one, many, n), &[("n", &spaced(n))]) }
+fn words_for(one: &'static str, many: &'static str, n: usize) -> &'static str {
+    match list().get(many) { Some(w) => w.split(FORMS).nth(form(now().code, n)).or_else(|| w.split(FORMS).last()).unwrap_or(many), None if n == 1 => one, None => many }
+}
+/// 10000 as "10 000", with spaces at which no line breaks.
+pub fn spaced(n: usize) -> String {
+    let digits = n.to_string();
+    let mut s = String::new();
+    for (i, d) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) { s.push('\u{a0}') }
+        s.push(d);
+    }
+    s
 }
 /// Which form a number takes, after the plural rules of the Unicode CLDR.
 fn form(code: &str, n: usize) -> usize {
@@ -139,7 +151,7 @@ mod tests {
     fn words_in(code: &str) -> Vec<String> {
         let code = code.split("#[cfg(test)]\nmod tests").next().unwrap();
         let mut out = vec![];
-        for (start, all) in [("t(\"", 1), ("t('", 1), ("tr!(\"", 1), ("tn(\"", 2)] {
+        for (start, all) in [("t(\"", 1), ("t('", 1), ("tr!(\"", 1), ("tn(\"", 2), ("tn_spaced(\"", 2)] {
             for (at, _) in code.match_indices(start) {
                 if code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.') { continue }
                 let mut rest = &code[at + start.len() - 1..];
@@ -161,6 +173,12 @@ mod tests {
     }
     const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     fn holes(words: &str) -> BTreeSet<&str> { words.split('{').skip(1).filter_map(|p| p.split_once('}')).map(|p| p.0).collect() }
+
+    #[test]
+    fn numbers_have_a_space_every_three_digits() {
+        let said = [0, 999, 1000, 10_000, 1_234_567].map(spaced);
+        assert_eq!(said, ["0", "999", "1\u{a0}000", "10\u{a0}000", "1\u{a0}234\u{a0}567"]);
+    }
 
     #[test]
     fn every_language_has_every_word() {

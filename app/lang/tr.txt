@@ -324,6 +324,12 @@ Klasörler okunuyor: şimdiye kadar {n} dosya. | Klasörler okunuyor: şimdiye k
 Saving {n} tags…
 {n} işaret kaydediliyor… | {n} işaret kaydediliyor…
 
+{read} of {total} read
+{total} dosyadan {read} tanesi okundu
+
+Tags of {n} files can't be read
+{n} dosyanın işaretleri okunamıyor | {n} dosyanın işaretleri okunamıyor
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Tam: bağladığınız asistanlar fotoğraflarınızın tam olarak nerede çekildiğini görebilir ve bunu onları çalıştıran şirkete gönderebilir.
 

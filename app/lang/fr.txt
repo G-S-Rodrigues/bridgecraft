@@ -324,6 +324,12 @@ Lecture des dossiers : {n} fichier pour l'instant. | Lecture des dossiers : {n} 
 Saving {n} tags…
 Enregistrement de {n} tag… | Enregistrement de {n} tags…
 
+{read} of {total} read
+{read} sur {total} lus
+
+Tags of {n} files can't be read
+Tags illisibles pour {n} fichier | Tags illisibles pour {n} fichiers
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Complet : les assistants que vous connectez peuvent voir exactement où vos photos ont été prises, et peuvent le transmettre à l'entreprise qui les exploite.
 

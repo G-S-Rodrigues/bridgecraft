@@ -324,6 +324,12 @@ Leyendo carpetas: {n} archivo hasta ahora | Leyendo carpetas: {n} archivos hasta
 Saving {n} tags…
 Guardando {n} marca… | Guardando {n} marcas…
 
+{read} of {total} read
+{read} de {total} leídos
+
+Tags of {n} files can't be read
+No se pueden leer las marcas de {n} archivo | No se pueden leer las marcas de {n} archivos
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 Completa: los asistentes que conectes pueden ver exactamente dónde se tomaron tus fotos, y es posible que lo envíen a la empresa que los gestiona.
 

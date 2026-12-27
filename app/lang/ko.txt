@@ -324,6 +324,12 @@ Reading folders: {n} files so far.
 Saving {n} tags…
 태그 {n}개 저장 중…
 
+{read} of {total} read
+{total}개 중 {read}개 읽음
+
+Tags of {n} files can't be read
+파일 {n}개의 태그를 읽을 수 없어요
+
 Full: assistants you connect can see exactly where your photos were taken, and may send that to the company that runs them.
 전체: 연결한 어시스턴트가 사진을 정확히 어디에서 찍었는지 볼 수 있고, 그 정보를 어시스턴트를 운영하는 회사로 보낼 수도 있어요.
 

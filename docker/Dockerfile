@@ -5,7 +5,7 @@ FROM rust:1.99.1-trixie@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871
 # mingw-w64: `ring` compiles C, and the `windows` crates need dlltool. CI installs poppler-utils as well.
 RUN apt-get update -q && apt-get install -yq --no-install-recommends mingw-w64 poppler-utils \
     && rm -rf /var/lib/apt/lists/*
-RUN rustup component add clippy && rustup target add x86_64-pc-windows-gnu
+RUN rustup component add clippy && rustup target add x86_64-pc-windows-gnu wasm32-unknown-unknown
 
 # The version CI's cargo-deny action uses.
 RUN set -eu; name=cargo-deny-0.22.2-x86_64-unknown-linux-musl; cd /tmp; \

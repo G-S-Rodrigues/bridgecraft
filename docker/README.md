@@ -11,6 +11,7 @@ Run from WSL, in the main checkout or in a worktree:
 | `docker/run.sh gate` | Clippy, tests and `cargo deny check` on the whole workspace. The last line names the commit, and says if files differ from it |
 | `docker/run.sh cargo <args>` | any cargo command, such as `cargo test --locked -p bridgecraft` |
 | `docker/run.sh windows` | a release and a debug `.exe` and the release test programs, in `target/windows/` |
+| `docker/run.sh web` | Clippy on the browser version (wasm32), as CI does it. Not part of `gate` |
 
 The Windows programs are built with MinGW. They have no icon or version text.
 

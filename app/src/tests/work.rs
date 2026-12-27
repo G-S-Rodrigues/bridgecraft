@@ -1,5 +1,7 @@
 //! What the actions do to real files.
 use super::*;
+use bridgecraft_core::entry::Entry;
+use std::sync::{mpsc, Arc, Mutex};
 #[cfg(target_os = "macos")]
 use std::process::Command;
 
@@ -466,4 +468,185 @@ fn a_font_shows_its_letters_and_a_preset_a_card() {
     // They aren't photos, so there is nothing to review or to zoom.
     b.act(Act::Pick(1));
     assert!(!b.can_review());
+}
+
+/// A star that is saved while a reading of the folder has the file open and the old stars in
+/// hand. The reading arrives later, and must not undo it.
+#[test]
+fn stars_set_while_the_folder_is_read_stay() {
+    let (d, home) = (scratch(), scratch());
+    let p = d.join("a.jpg");
+    picture(&p);
+    let ctx = egui::Context::default();
+    let mut b = open(&ctx, &d, &home);
+    settle(&mut b);
+
+    let ((taken, has_taken), (go, told)) = (mpsc::channel(), mpsc::channel::<()>());
+    let told = Arc::new(Mutex::new(told));
+    b.tagger.share(vec![p.clone()], 1, move |o| {
+        let old = o.tags();
+        let open = fs::File::open(o.path()).unwrap();
+        let _ = taken.send(());
+        let _ = told.lock().unwrap().recv_timeout(WAIT);
+        drop(open);
+        old
+    }, bridgecraft_core::facts::of);
+    has_taken.recv_timeout(WAIT).unwrap();
+
+    b.act(Act::Pick(0));
+    b.act(Act::Tag(Edit::Rating(4)));
+    until(&mut b, "saved, with the file still open", |b| b.tagger.pending == 0);
+    go.send(()).unwrap();
+    throughout(&mut b, "the stars stay", |b| b.files.tags_of(&p).rating == 4);
+    assert_eq!(meta::read(&p).unwrap().rating, 4);
+}
+
+#[test]
+fn not_all_is_read_while_the_folder_still_opens() {
+    let (d, e, home) = (scratch(), scratch(), scratch());
+    picture(&e.join("a.png"));
+    let ctx = egui::Context::default();
+    let mut b = open(&ctx, &d, &home);
+    until(&mut b, "an empty folder is all read", |b| b.is_all_read());
+    b.patience.files = Duration::ZERO;
+    b.act(Act::Go(Place::Folder(e.to_path_buf())));
+    assert!(!b.is_all_read(), "nothing is known of the folder yet");
+    until(&mut b, "all read", |b| !b.files.entries.is_empty() && b.is_all_read());
+    let mut all = b.files.entries.clone();
+    all.push(Entry { path: e.join("b.png"), name: "b.png".into(), ..all[0].clone() });
+    b.files.replace(all);
+    assert!(!b.is_all_read(), "one more file to read");
+}
+
+/// An empty folder is opened, and then handed `names` as if they were in it, so that the test
+/// says itself what is read and when.
+fn handed(ctx: &egui::Context, names: impl Iterator<Item = String>) -> (Scratch, Scratch, Scratch, Bridge) {
+    let (empty, files, home) = (scratch(), scratch(), scratch());
+    let entries = names.map(|n| {
+        fs::write(files.join(&n), "x").unwrap();
+        bridgecraft_core::entry::load(&files.join(&n)).unwrap()
+    }).collect();
+    let mut b = open(ctx, &empty, &home);
+    until(&mut b, "listed", |b| b.is_all_read());
+    b.files.replace(entries);
+    (empty, files, home, b)
+}
+
+#[test]
+fn scrolling_changes_what_is_read_next() {
+    for view in [View::Thumbnails, View::List] {
+        let s = Screen::new(vec2(1360.0, 860.0));
+        let (_empty, _files, _home, mut b) = handed(&s.ctx, (0..300).map(|i| format!("{i:03}.png")));
+        let all: Vec<PathBuf> = b.files.entries.iter().map(|e| e.path.clone()).collect();
+        let ((taken, has_taken), (go, told)) = (mpsc::channel(), mpsc::channel::<()>());
+        let told = Arc::new(Mutex::new(told));
+        b.tagger.share(all.clone(), 1, move |_| {
+            let _ = taken.send(());
+            // Only the first waits: after that nobody is left to say anything.
+            let _ = told.lock().unwrap().recv_timeout(WAIT);
+            Ok(Default::default())
+        }, |_| Default::default());
+        has_taken.recv_timeout(WAIT).unwrap();
+
+        b.look.view = view;
+        b.act(Act::Pick(250));
+        b.look.reveal = true;
+        for _ in 0..2 { s.frame(&mut b, vec![]); }
+        drop(go);
+        let order: Vec<usize> = all.iter().map(|_| {
+            let done = b.tagger.done.recv_timeout(WAIT).unwrap();
+            all.iter().position(|p| *p == done.path).unwrap()
+        }).collect();
+        let turn = |i| order.iter().position(|x| *x == i).unwrap();
+        assert!(order[1] > 150, "{view:?}: after the file in hand came {}", order[1]);
+        for i in [249, 250, 251] { assert!(turn(i) < turn(1), "{view:?}: {i} was read after file 1") }
+    }
+}
+
+#[test]
+fn half_read_says_so_in_the_status_and_the_filter() {
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let (_empty, _files, _home, mut b) = handed(&s.ctx, (0..6).map(|i| format!("{i}.png")));
+    let all = b.files.entries.clone();
+    let read = |b: &mut Bridge, i: usize, rating: i8| {
+        b.files.take_tags(all[i].path.clone(), 1, bridgecraft_core::xmp::Tags { rating, ..Default::default() });
+        b.files.take_facts(all[i].path.clone(), 1, bridgecraft_core::facts::Facts { mode: Some("RGB"), ..Default::default() });
+    };
+    let counts = |b: &Bridge, f: Facet| -> Vec<(String, usize)> { b.files.counts[&f].clone() };
+    let said = |b: &mut Bridge| -> Vec<String> { s.rest(b).into_iter().map(|t| t.text).collect() };
+    let owned = |rows: &[(&str, usize)]| -> Vec<(String, usize)> { rows.iter().map(|(v, n)| (v.to_string(), *n)).collect() };
+
+    // Nothing is read yet, so no group can say that it has nothing.
+    let t = said(&mut b);
+    assert!(t.iter().any(|t| t == "6 photos left to read.") && !t.iter().any(|t| t == "None here"), "{t:?}");
+
+    for (i, rating) in [(0, 1), (1, 1), (2, 0)] { read(&mut b, i, rating) }
+    b.files.refilter();
+    assert_eq!(counts(&b, Facet::Rating), owned(&[("1", 2), ("0", 1)]));
+    assert_eq!(counts(&b, Facet::Mode), owned(&[("RGB", 3)]));
+    assert_eq!(counts(&b, Facet::Type)[0].1, 6);
+    assert!(b.status_text().contains("6 items. 3 of 6 read"), "{}", b.status_text());
+    let t = said(&mut b);
+    for count in ["(2+)", "(1+)", "(6)"] { assert!(t.iter().any(|t| t == count), "{count} of {t:?}") }
+    assert!(t.iter().any(|t| t == "3 photos left to read."), "{t:?}");
+    b.files.filter.toggle(Facet::Rating, "0");
+    b.files.refilter();
+    assert_eq!(b.files.shown.len(), 1, "an unread file is not known to have no stars");
+    b.files.filter.toggle(Facet::Rating, "0");
+    b.files.filter.toggle(Facet::Type, &all[0].type_name);
+    b.files.refilter();
+    assert_eq!(b.files.shown.len(), 6, "the kind is known without reading");
+    b.files.filter.toggle(Facet::Type, &all[0].type_name);
+
+    for i in 3..6 { read(&mut b, i, 0) }
+    b.files.refilter();
+    assert_eq!(counts(&b, Facet::Rating), owned(&[("1", 2), ("0", 4)]));
+    assert_eq!(b.status_text(), "6 items");
+    let t = said(&mut b);
+    assert!(t.iter().any(|t| t == "(4)") && !t.iter().any(|t| t.ends_with("+)") || t.contains("left to read")), "{t:?}");
+    b.files.filter.toggle(Facet::Rating, "0");
+    b.files.refilter();
+    assert_eq!(b.files.shown.len(), 4);
+}
+
+#[test]
+fn the_status_line_spaces_its_numbers() {
+    let ctx = egui::Context::default();
+    let (_empty, files, _home, mut b) = handed(&ctx, ["a.png".to_owned()].into_iter());
+    let one = b.files.entries[0].clone();
+    b.files.replace((0..1000).map(|i| Entry { path: files.join(format!("{i}.png")), ..one.clone() }).collect());
+    assert_eq!(b.status_text(), "1\u{a0}000 items. 0 of 1\u{a0}000 read");
+}
+
+#[test]
+fn unreadable_tags_count_as_read_and_are_named() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.png"));
+    picture(&d.join("b.png"));
+    fs::write(d.join("a.psd"), "8BPS").unwrap();
+    fs::write(d.join("a.psd.xmp"), "<oops").unwrap();
+    let ctx = egui::Context::default();
+    let mut b = open(&ctx, &d, &home);
+    until(&mut b, "all read", |b| !b.files.entries.is_empty() && b.is_all_read());
+    assert_eq!(b.files.progress.failed, 1);
+    assert!(b.status_text().ends_with(". Tags of 1 file can't be read"), "{}", b.status_text());
+    fs::write(d.join("a.psd.xmp"), bridgecraft_core::xmp::EMPTY).unwrap();
+    until(&mut b, "repaired", |b| !b.status_text().contains("can't be read"));
+}
+
+#[test]
+fn complete_counts_get_no_plus_during_a_refresh() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.png"));
+    let ctx = egui::Context::default();
+    let mut b = open(&ctx, &d, &home);
+    until(&mut b, "all read", |b| !b.files.entries.is_empty() && b.is_all_read());
+    b.patience.files = Duration::ZERO;
+    b.act(Act::Refresh);
+    assert!(!b.is_all_read(), "the folder is being listed again");
+    // Only the rows: a whole frame could take in the new list.
+    let mut out = ctx.run_ui(Default::default(), |ui| b.facet_rows(ui, Facet::Rating));
+    out.textures_delta.clear();
+    let said: Vec<&str> = out.shapes.iter().filter_map(|s| match &s.shape { egui::Shape::Text(t) => Some(t.galley.text()), _ => None }).collect();
+    assert!(said.contains(&"(1)") && !said.contains(&"(1+)"), "{said:?}");
 }

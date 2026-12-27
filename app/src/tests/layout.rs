@@ -10,6 +10,7 @@ fn panels_sit_where_people_look_for_them() {
     for n in ["a.png", "b.png", "c.png"] { picture(&d.join(n)) }
     let s = Screen::new(vec2(1920.0, 1040.0));
     let mut b = open(&s.ctx, &d, &home);
+    settle(&mut b);
     let t = s.rest(&mut b);
     let find = |name: &str| t.iter().find(|t| t.text == name).unwrap_or_else(|| panic!("{name} is missing")).at.min;
     let folder = d.file_name().unwrap().to_str().unwrap();

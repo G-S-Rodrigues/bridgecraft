@@ -3,12 +3,13 @@
 use crate::app::Bridge;
 use crate::draw::Icon;
 use crate::lang::t;
+use crate::listing::to_read;
 use crate::tr;
 use crate::text::{computer_name, drive_label, place_name, short};
 use bridgecraft_core::{arranged, background, deep, disk};
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::drives::{self, Drives};
-use bridgecraft_core::entry::{self, Entry, Kind};
+use bridgecraft_core::entry::{self, Entry};
 use bridgecraft_core::library::{Place, Source};
 use bridgecraft_core::rename::CutOff;
 use eframe::egui;
@@ -205,7 +206,7 @@ impl Bridge {
         // Watching would bring the rest after all.
         if stopped { self.watcher.rest(); self.message = t("Stopped. Refresh reads all folders").into() }
         else { self.watcher.watch(source, with_hidden, self.files.entries.clone()) }
-        self.tagger.read(self.files.entries.iter().filter(|e| e.kind != Kind::Folder && !e.online_only).map(|e| e.path.clone()).collect());
+        self.tagger.read(self.files.entries.iter().filter(|e| to_read(e)).map(|e| e.path.clone()).collect());
         self.pick_dropped();
     }
 

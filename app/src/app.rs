@@ -69,6 +69,8 @@ pub struct Look {
     pub thumb: u32,
     /// Scroll to the current file in the next frame.
     pub reveal: bool,
+    /// The files drawn in this frame that aren't read yet, to be read before the others.
+    pub on_screen: Vec<PathBuf>,
     /// Files are being dragged, and to which place if there is one under the pointer.
     pub drag: Option<Option<usize>>,
     /// The folder in the sidebar that they are held over.
@@ -86,7 +88,7 @@ pub struct Look {
 impl Default for Look {
     fn default() -> Look {
         Look {
-            view: View::Thumbnails, cell: 170.0, columns: 1, captions: true, grid_lines: false, thumb: SHARP, reveal: false, drag: None, drag_to: None,
+            view: View::Thumbnails, cell: 170.0, columns: 1, captions: true, grid_lines: false, thumb: SHARP, reveal: false, on_screen: vec![], drag: None, drag_to: None,
             hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
         }
     }
@@ -226,6 +228,9 @@ impl Bridge {
         if let Err(e) = self.library.collect(wait) { self.message = tr!("Couldn't save favorites and collections yet: {why}", why = e) }
     }
 
+    /// Whether what is in the place is all read. Whatever needs every file's tags and facts asks this.
+    pub fn is_all_read(&self) -> bool { self.open.opening.is_none() && self.files.progress.read == self.files.progress.total }
+
     /// Takes in tags that finished reading or saving in the background.
     pub fn collect_tags(&mut self) {
         let mut changed = false;
@@ -242,7 +247,7 @@ impl Bridge {
                 }
                 Err(e) if d.did == Did::Turned => self.message = tr!("Couldn't rotate {name}: {why}", name = fsutil::name_of(&d.path), why = e),
                 Err(e) if d.did == Did::Tagged => self.message = tr!("Couldn't tag {name}: {why}", name = fsutil::name_of(&d.path), why = e),
-                Err(e) => self.files.take_problem(d.path, d.ticket, e),
+                Err(e) => changed |= self.files.take_problem(d.path, d.ticket, e),
             }
         }
         while let Ok((p, ticket, f)) = self.tagger.facts.try_recv() {
@@ -411,6 +416,8 @@ impl Bridge {
         if !self.in_room() { self.drops(&ctx, &mut acts) }
         self.dialogs(&ctx, &mut acts);
         self.guard_pictures(&ctx);
+        let on_screen = std::mem::take(&mut self.look.on_screen);
+        if !self.is_all_read() { self.tagger.read_first(on_screen) }
         for a in acts { self.act(a) }
     }
 }
