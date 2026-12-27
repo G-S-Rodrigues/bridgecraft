@@ -34,20 +34,22 @@ in_box() {
 }
 
 # Clippy and the tests share one target folder, which cargo locks, so they take turns.
-# cargo deny needs none and runs beside them. All three always report.
+# cargo deny needs none and runs beside them. All four always report.
 gate() {
-  local clippy=0 tests=0 deny=0 deny_log deny_run tested
+  local clippy=0 windows_clippy=0 tests=0 deny=0 deny_log deny_run tested
   # What is tested is the files as they are, which need not be what was committed.
   tested=$(git -C "$top" rev-parse --short HEAD)
   [ -z "$(git -C "$top" status --porcelain)" ] || tested+=" with uncommitted changes"
   deny_log=$(mktemp)
   in_box cargo deny --locked --all-features check > "$deny_log" 2>&1 & deny_run=$!
   in_box cargo clippy --locked --all-targets -- -D warnings || clippy=$?
+  # Some findings show only for Windows, where CI runs Clippy too.
+  in_box cargo clippy --locked --all-targets --target x86_64-pc-windows-gnu -- -D warnings || windows_clippy=$?
   in_box cargo test --locked || tests=$?
   wait "$deny_run" || deny=$?
   cat "$deny_log"; rm -f "$deny_log"
-  echo "gate: clippy exit $clippy, tests exit $tests, deny exit $deny, on $tested"
-  [ "$clippy" = 0 ] && [ "$tests" = 0 ] && [ "$deny" = 0 ]
+  echo "gate: clippy exit $clippy, windows clippy exit $windows_clippy, tests exit $tests, deny exit $deny, on $tested"
+  [ "$clippy" = 0 ] && [ "$windows_clippy" = 0 ] && [ "$tests" = 0 ] && [ "$deny" = 0 ]
 }
 
 windows() {
