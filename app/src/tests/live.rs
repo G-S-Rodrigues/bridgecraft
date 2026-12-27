@@ -1,5 +1,6 @@
 //! Changes made outside the app.
 use super::*;
+use bridgecraft_core::pictures::can_show;
 
 #[test]
 fn changes_by_other_apps_show_up_by_themselves() {
@@ -202,4 +203,117 @@ fn a_large_folder_stays_quick() {
     time("a frame with many selected", 1_000, &mut || { s.frame(&mut b, vec![]); });
     b.act(Act::Ask(Dialog::Rename));
     time("a frame of the rename window", 1_000, &mut || { s.frame(&mut b, vec![]); });
+}
+
+/// What a folder of photos took. Holds counts and times only, never a name.
+struct Measured { photos: usize, screen: Option<Duration>, read: (usize, Duration), steps: Vec<Step> }
+/// `sharp` is None if the next step came first.
+struct Step { sharp: Option<Duration>, blank_frames: usize }
+
+/// One frame at 143 Hz.
+const FRAME: Duration = Duration::from_millis(7);
+
+/// Opens `folder` in a window of 1920 by 1080, reads it, and goes through its photos in review,
+/// one every `pace`. A step waits up to `most_waiting` for its photo to be sharp: the next press
+/// is held back only if that is longer than the pace. Only reads the folder.
+fn measure_folder(folder: &Path, steps: usize, pace: Duration, most_waiting: Duration, most_reading: Duration) -> Measured {
+    let home = scratch();
+    let s = Screen::new(vec2(1920.0, 1080.0));
+    // A frame, or a wait for the next one. A slow frame is followed at once.
+    let frame = |b: &mut Bridge, events: Vec<egui::Event>| { let began = Instant::now(); s.shapes(b, events); began };
+    let rest = |began: Instant| std::thread::sleep(FRAME.saturating_sub(began.elapsed()));
+    let is_read = |b: &Bridge, p: &Path| (b.files.tags.contains_key(p) || b.files.problems.contains_key(p)) && b.files.facts.contains_key(p);
+
+    let start = Instant::now();
+    let mut b = open(&s.ctx, folder, &home);
+    let (mut screen, mut read) = (None, None);
+    while (screen.is_none() || read.is_none()) && start.elapsed() < most_reading {
+        let began = frame(&mut b, vec![]);
+        if screen.is_none() && matches!(b.thumbs.asked_for(), (1.., 0)) { screen = Some(start.elapsed()) }
+        if read.is_none() && !b.files.entries.is_empty() && b.files.entries.iter().all(|e| e.kind == Kind::Folder || is_read(&b, &e.path)) { read = Some(start.elapsed()) }
+        rest(began);
+    }
+    let read_in = read.unwrap_or_else(|| start.elapsed());
+    let files_read = b.files.entries.iter().filter(|e| e.kind != Kind::Folder && is_read(&b, &e.path)).count();
+
+    let is_photo = |b: &Bridge, i: usize| b.files.at(i).is_some_and(|e| can_show(e.kind));
+    let photos = (0..b.files.shown.len()).filter(|&i| is_photo(&b, i)).count();
+    let mut made = vec![];
+    if let Some(first) = (0..b.files.shown.len()).find(|&i| is_photo(&b, i)) {
+        b.act(Act::Pick(first));
+        b.act(Act::Review(true));
+        let path = b.files.current().expect("the first photo is picked").path.clone();
+        let waiting = Instant::now();
+        while !b.thumbs.state_of(&path).0 && waiting.elapsed() < Duration::from_secs(20) { let began = frame(&mut b, vec![]); rest(began); }
+
+        let right = egui::Event::Key { key: egui::Key::ArrowRight, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+        // The step in progress: when its press frame began, and its photo.
+        let mut on: Option<(Instant, PathBuf, Step)> = None;
+        let (from, mut presses) = (Instant::now(), 0);
+        loop {
+            // Scheduled from the start, so that delays don't add up.
+            let held = most_waiting > pace && on.as_ref().is_some_and(|(pressed, _, step)| step.sharp.is_none() && pressed.elapsed() < most_waiting);
+            let press = from.elapsed() >= pace * (presses + 1) && !held;
+            if press {
+                made.extend(on.take().map(|(_, _, step)| step));
+                if made.len() == steps || b.files.cursor + 1 >= b.files.shown.len() { break }
+                presses += 1;
+            }
+            let began = frame(&mut b, if press { vec![right.clone()] } else { vec![] });
+            if press {
+                // The app moved on at the end of this frame. Other files are passed, not counted.
+                on = b.files.current().filter(|e| can_show(e.kind)).map(|e| (began, e.path.clone(), Step { sharp: None, blank_frames: 0 }));
+            }
+            if let Some((pressed, path, step)) = &mut on {
+                let (sharp, any) = b.thumbs.state_of(path);
+                if sharp && step.sharp.is_none() { step.sharp = Some(pressed.elapsed()) }
+                // The press frame still drew the photo before.
+                if !press && !any { step.blank_frames += 1 }
+            }
+            rest(began);
+        }
+    }
+    Measured { photos, screen, read: (files_read, read_in), steps: made }
+}
+
+/// The figures of one run on the owner's photos. Prints counts and times, never a name.
+#[test]
+#[ignore = "set BRIDGECRAFT_PHOTOS to a folder of photos"]
+fn real_photos_keep_up() {
+    const STEPS: usize = 200;
+    let folder = std::env::var_os("BRIDGECRAFT_PHOTOS").expect("set BRIDGECRAFT_PHOTOS to a folder of photos");
+    // It waits no longer than the pace, so no press is ever held back.
+    let pace = Duration::from_millis(100);
+    let m = measure_folder(Path::new(&folder), STEPS, pace, pace, Duration::from_secs(25));
+    assert!(m.photos > STEPS, "the folder has {} photos, and {} are needed", m.photos, STEPS + 1);
+    println!("photos: {}", m.photos);
+    println!("first screen: {:?}", m.screen);
+    println!("files read: {} in {:?}", m.read.0, m.read.1);
+    println!("steps: {}", m.steps.len());
+    for ms in [7, 16, 50, 100] {
+        let within = m.steps.iter().filter(|s| s.sharp.is_some_and(|d| d <= Duration::from_millis(ms))).count();
+        println!("sharp within {ms} ms: {within}");
+    }
+    println!("never sharp: {}", m.steps.iter().filter(|s| s.sharp.is_none()).count());
+    println!("steps with a blank frame: {}", m.steps.iter().filter(|s| s.blank_frames > 0).count());
+    // One that never became sharp counts as longer than any that did.
+    let mut times: Vec<Duration> = m.steps.iter().map(|s| s.sharp.unwrap_or(Duration::MAX)).collect();
+    times.sort();
+    for (what, percent) in [("median", 50), ("95th percentile", 95)] {
+        match times[(times.len() * percent).div_ceil(100) - 1] { Duration::MAX => println!("{what}: never"), d => println!("{what}: {d:?}") }
+    }
+}
+
+#[test]
+fn a_folder_of_photos_can_be_measured() {
+    let d = scratch();
+    for i in 0..8 { picture(&d.join(format!("{i}.png"))) }
+    // Each step waits as long as the first photo may take, so that "became sharp" is no hidden
+    // time limit on a busy computer with an unoptimised build.
+    let m = measure_folder(&d, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
+    assert_eq!(m.photos, 8, "photos found");
+    assert_eq!(m.read.0, 8, "photos read");
+    assert_eq!(m.steps.len(), 5, "steps recorded");
+    assert!(m.steps.iter().all(|s| s.sharp.is_some()), "every step became sharp");
+    assert!(m.steps.iter().all(|s| s.blank_frames == 0), "no step was blank");
 }

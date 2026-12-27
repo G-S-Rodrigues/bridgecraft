@@ -506,6 +506,7 @@ dependencies = [
  "widestring",
  "windows",
  "xattr",
+ "zune-jpeg",
 ]
 
 [[package]]

@@ -52,3 +52,5 @@ windows = { version = "0.62", features = ["Win32_Graphics_Gdi", "Win32_Security_
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
 tempfile = "3"
+# To time reading a JPG at reduced size, in pictures.rs.
+zune-jpeg = "0.5.19"
