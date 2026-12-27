@@ -9,12 +9,18 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Next { Again, /** Nothing to do for now. A thread has already waited by then. */ Rest, Stop }
 
+/// How many threads share heavy work on a computer with this many logical processors.
+pub fn workers(logical: usize) -> usize { (logical * 7 / 10).max(2) }
+
 pub use ways::*;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod ways {
     use super::*;
     pub use std::thread::JoinHandle as Worker;
+
+    /// How many threads to share heavy work between here.
+    pub fn many() -> usize { workers(std::thread::available_parallelism().map_or(1, |n| n.get())) }
 
     /// Does something once. False if it couldn't be started; then `work` is dropped.
     pub fn once(name: &str, work: impl FnOnce() + Send + 'static) -> bool { std::thread::Builder::new().name(name.into()).spawn(work).is_ok() }
@@ -42,6 +48,9 @@ mod ways {
     pub struct Worker<T>(std::marker::PhantomData<T>);
     impl<T: Default> Worker<T> { pub fn join(self) -> std::thread::Result<T> { Ok(T::default()) } }
 
+    /// One thread is all there is, so more would only take turns.
+    pub fn many() -> usize { 1 }
+
     /// Does something once, right now.
     pub fn once(_: &str, work: impl FnOnce() + Send + 'static) -> bool { work(); true }
     /// Does the same step again and again, in the time that `turns` gives it, until it says `Stop`.
@@ -66,5 +75,18 @@ mod ways {
         }
         STEPS.with_borrow_mut(|new| { all.append(new); *new = all });
         busy
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn some_processors_are_left_free() {
+        assert_eq!(workers(20), 14);
+        assert_eq!(workers(8), 5);
+        assert_eq!(workers(2), 2);
+        assert_eq!(workers(1), 2);
     }
 }
