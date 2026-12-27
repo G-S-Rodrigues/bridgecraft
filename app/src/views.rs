@@ -109,6 +109,7 @@ fn columns(area: Rect) -> Vec<(Column, Rect)> {
 impl Bridge {
     /// Draws a picture, the system's icon for the file, or a card of our own.
     pub fn picture(&mut self, ui: &Ui, e: &Entry, size: u32, area: Rect) {
+        self.note_on_screen(e);
         let painter = ui.painter_at(area);
         if e.online_only { return self.picture_online(&painter, e, area) }
         if e.drive.is_some() {
@@ -240,11 +241,15 @@ impl Bridge {
         match self.look.view {
             View::Thumbnails | View::Filmstrip => self.cell_face(ui, &e, &tags, on, r, acts),
             View::Details => self.details_face(ui, &e, &tags, on, r, acts),
-            View::List | View::Map | View::Timeline => { let icon = self.thumbs.icon_of(&e); list_face(ui, &e, &tags, icon, r, folder.as_deref()) }
+            View::List | View::Map | View::Timeline => { self.note_on_screen(&e); let icon = self.thumbs.icon_of(&e); list_face(ui, &e, &tags, icon, r, folder.as_deref()) }
         }
         self.outline(ui, if grid { picture_cell(r) } else { r }, on, &resp);
         if drag { self.dragging(ui, at, on, &e, r, &resp, acts) }
         self.item_events(ui, at, on, resp.on_hover_text(match &folder { Some(f) => format!("{}\n{}", told(&e), tr!("in {folder}", folder = f)), None => told(&e) }), acts);
+    }
+
+    fn note_on_screen(&mut self, e: &Entry) {
+        if self.files.is_unread(e) { self.look.on_screen.push(e.path.clone()) }
     }
 
     /// Whether each file is a square with its name below, one beside the other.

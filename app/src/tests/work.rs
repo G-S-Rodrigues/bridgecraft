@@ -517,3 +517,48 @@ fn not_all_is_read_while_the_folder_still_opens() {
     b.files.replace(all);
     assert!(!b.is_all_read(), "one more file to read");
 }
+
+/// An empty folder is opened, and then handed `names` as if they were in it, so that the test
+/// says itself what is read and when.
+fn handed(ctx: &egui::Context, names: impl Iterator<Item = String>) -> (Scratch, Scratch, Scratch, Bridge) {
+    let (empty, files, home) = (scratch(), scratch(), scratch());
+    let entries = names.map(|n| {
+        fs::write(files.join(&n), "x").unwrap();
+        bridgecraft_core::entry::load(&files.join(&n)).unwrap()
+    }).collect();
+    let mut b = open(ctx, &empty, &home);
+    until(&mut b, "listed", |b| b.is_all_read());
+    b.files.replace(entries);
+    (empty, files, home, b)
+}
+
+#[test]
+fn scrolling_changes_what_is_read_next() {
+    for view in [View::Thumbnails, View::List] {
+        let s = Screen::new(vec2(1360.0, 860.0));
+        let (_empty, _files, _home, mut b) = handed(&s.ctx, (0..300).map(|i| format!("{i:03}.png")));
+        let all: Vec<PathBuf> = b.files.entries.iter().map(|e| e.path.clone()).collect();
+        let ((taken, has_taken), (go, told)) = (mpsc::channel(), mpsc::channel::<()>());
+        let told = Arc::new(Mutex::new(told));
+        b.tagger.share(all.clone(), 1, move |_| {
+            let _ = taken.send(());
+            // Only the first waits: after that nobody is left to say anything.
+            let _ = told.lock().unwrap().recv_timeout(WAIT);
+            Ok(Default::default())
+        }, |_| Default::default());
+        has_taken.recv_timeout(WAIT).unwrap();
+
+        b.look.view = view;
+        b.act(Act::Pick(250));
+        b.look.reveal = true;
+        for _ in 0..2 { s.frame(&mut b, vec![]); }
+        drop(go);
+        let order: Vec<usize> = all.iter().map(|_| {
+            let done = b.tagger.done.recv_timeout(WAIT).unwrap();
+            all.iter().position(|p| *p == done.path).unwrap()
+        }).collect();
+        let turn = |i| order.iter().position(|x| *x == i).unwrap();
+        assert!(order[1] > 150, "{view:?}: after the file in hand came {}", order[1]);
+        for i in [249, 250, 251] { assert!(turn(i) < turn(1), "{view:?}: {i} was read after file 1") }
+    }
+}
