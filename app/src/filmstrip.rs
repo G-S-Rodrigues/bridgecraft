@@ -38,6 +38,9 @@ fn lifts(from: Pos2, to: Pos2, row: Rect) -> bool {
     !row.contains(to) || up > UP && up > (to.x - from.x).abs()
 }
 
+/// Which photos are made ready before they are asked for, as places from the current one, the nearest first.
+const NEAR: [isize; 11] = [1, -1, 2, -2, 3, -3, 4, 5, 6, 7, 8];
+
 impl Bridge {
     /// Whether one photo is shown large, with the keys for that: in review, and here.
     pub fn is_close_up(&self) -> bool { self.review || self.look.view == View::Filmstrip }
@@ -77,11 +80,19 @@ impl Bridge {
 
     /// Loads the photos before and after this one early, so that going to them feels instant.
     pub fn ready_neighbours(&mut self) {
-        for at in [self.files.cursor.wrapping_sub(1), self.files.cursor + 1] {
-            let Some(e) = self.files.at(at).filter(|e| can_show(e.kind) && !e.online_only) else { continue };
-            let p = e.path.clone();
-            self.thumbs.get(&p, PREVIEW);
+        // A browser decodes only a few at a time, so it keeps to one each side.
+        if cfg!(target_arch = "wasm32") {
+            for at in [self.files.cursor.wrapping_sub(1), self.files.cursor + 1] {
+                let Some(e) = self.files.at(at).filter(|e| can_show(e.kind) && !e.online_only) else { continue };
+                let p = e.path.clone();
+                self.thumbs.get(&p, PREVIEW);
+            }
+            return;
         }
+        let near: Vec<_> = NEAR.iter().filter_map(|&by| self.files.at(self.files.cursor.wrapping_add_signed(by)))
+            .filter(|e| can_show(e.kind) && !e.online_only).map(|e| e.path.clone()).collect();
+        let in_sight = self.files.current().map(|e| e.path.clone());
+        self.thumbs.prepare(in_sight.as_deref(), &near);
     }
 
     /// The row of thumbnails. Only those in sight are made.

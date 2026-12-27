@@ -20,7 +20,8 @@ pub const KEPT_SIZES: [u32; 2] = [THUMB, SHARP];
 pub const PREVIEW: u32 = 1800;
 const KEEP_THUMBS: usize = 400;
 const KEEP_SHARP: usize = 100;
-const KEEP_PREVIEWS: usize = 6;
+/// The one in sight and those prepared around it. A browser prepares only one each side.
+const KEEP_PREVIEWS: usize = if cfg!(target_arch = "wasm32") { 6 } else { 12 };
 pub use bridgecraft_core::pictures::OWN_SIZE;
 /// Graphics cards have a largest size, so a full-size picture comes in pieces.
 const PIECE: usize = 2048;
@@ -165,6 +166,45 @@ impl Thumbs {
     }
 
     pub fn get(&mut self, path: &Path, size: u32) -> &Pic { self.request((path.to_path_buf(), Want::Picture(size)), path) }
+
+    /// Asks for the large pictures of the photos that may be shown next, and puts what waits in order:
+    /// first what is still to be made of the photo `in_sight`, then `nearest_first`. The photo in
+    /// sight is only moved up, never asked for: it may be online only, and asking would download it.
+    pub fn prepare(&mut self, in_sight: Option<&Path>, nearest_first: &[PathBuf]) {
+        let clock = self.clock;
+        // The last to be put in line is the first to be made.
+        let near = nearest_first.iter().rev().map(|p| (p.as_path(), PREVIEW, true));
+        let shown = in_sight.into_iter().flat_map(|p| [THUMB, SHARP, OWN_SIZE, PREVIEW].map(|side| (p, side, false)));
+        let mut waiting = vec![];
+        for (from, side, ask) in near.chain(shown) {
+            let key = (from.to_path_buf(), Want::Picture(side));
+            match self.slots.get_mut(&key) {
+                Some(slot) => {
+                    slot.used = clock;
+                    if matches!(slot.pic, Pic::Loading) { waiting.push((key, from, None)) }
+                }
+                None if ask => {
+                    self.requests += 1;
+                    self.slots.insert(key.clone(), Slot { pic: Pic::Loading, used: clock, request: self.requests });
+                    waiting.push((key, from, Some(self.requests)));
+                }
+                None => {}
+            }
+        }
+        if waiting.is_empty() { return }
+        let mut queue = self.queue.0.lock().unwrap();
+        for (key, from, new) in waiting {
+            match new {
+                Some(request) => queue.new.push_back(Job::new(key, from.to_path_buf(), request)),
+                // One that a worker has taken, or that waits for the system, stays there.
+                None => if let Some(at) = queue.new.iter().position(|j| j.key == key) {
+                    let job = queue.new.remove(at);
+                    queue.new.extend(job);
+                }
+            }
+        }
+        self.queue.1.notify_all();
+    }
 
     /// A picture that was made before. Asks for nothing.
     pub fn had(&mut self, path: &Path) -> Option<&TextureHandle> {
@@ -513,6 +553,48 @@ mod tests {
         assert_eq!([picked(&mut q, Worker::Quick, most), picked(&mut q, Worker::Quick, most)], [Some(3), None], "while it runs");
         let mut q = in_line([job(2, LARGE), job(3, most + 1)], LARGE);
         assert_eq!(picked(&mut q, Worker::Quick, most), None, "an older one doesn't overtake it");
+    }
+
+    /// What waits, the next to be made first.
+    fn line(t: &Thumbs) -> Vec<(String, u32)> {
+        let side = |k: &Key| match k.1 { Want::Picture(side) => side, Want::Icon => 0 };
+        t.queue.0.lock().unwrap().new.iter().rev().map(|j| (j.key.0.to_str().unwrap().to_owned(), side(&j.key))).collect()
+    }
+
+    #[test]
+    fn the_photo_in_sight_is_made_first_and_then_the_nearest() {
+        let mut t = without_workers();
+        let name = |i: usize| format!("{i}");
+        let near = |at: usize| [1, -1, 2, -2, 3, -3, 4, 5, 6, 7, 8].map(|by| PathBuf::from(name(at.wrapping_add_signed(by))));
+        let large = |i: usize| (name(i), PREVIEW);
+        let draw = |t: &mut Thumbs, at: usize| for side in [PREVIEW, SHARP] { t.get(Path::new(&name(at)), side); };
+        for n in ["t1", "t2"] { t.get(Path::new(n), THUMB); }
+        draw(&mut t, 10);
+        t.prepare(Some(Path::new(&name(10))), &near(10));
+        let mut all = vec![large(10), (name(10), SHARP)];
+        all.extend([11, 9, 12, 8, 13, 7, 14, 15, 16, 17, 18].map(large));
+        all.extend([("t2".to_owned(), THUMB), ("t1".to_owned(), THUMB)]);
+        assert_eq!(line(&t), all);
+
+        // The workers have taken the photo in sight and the three after it.
+        t.queue.0.lock().unwrap().new.retain(|j| !["10", "11", "12", "13"].contains(&j.key.0.to_str().unwrap()));
+        draw(&mut t, 11);
+        t.prepare(Some(Path::new(&name(11))), &near(11));
+        // The new small one, then what still waits, nearest to the new place first.
+        let now = line(&t);
+        assert_eq!(now[..4], [(name(11), SHARP), large(9), large(14), large(8)]);
+        let mut keys = now.clone();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), now.len(), "no key twice: {now:?}");
+
+        // Back again: the one before is first of those that wait.
+        draw(&mut t, 10);
+        t.prepare(Some(Path::new(&name(10))), &near(10));
+        assert_eq!(line(&t)[..3], [large(9), large(8), large(7)]);
+
+        t.prepare(Some(Path::new("new")), &near(10));
+        assert!(line(&t).iter().all(|(n, _)| n != "new") && !t.slots.keys().any(|k| k.0 == Path::new("new")), "the photo in sight is never asked for here");
     }
 
     #[test]
