@@ -30,6 +30,8 @@ What changes for people who use BridgeCraft, newest first.
 - RAW photos show much sooner: BridgeCraft uses the picture that the camera put in the file, and keeps finished thumbnails for the next time. Tools > "Clear saved thumbnails" removes them
 - Rotate photos with [ and ], or from the Edit menu. The pixels stay as they are, and RAW files are never written to
 - Full-size review zooms: click for 100% and again for all of it, or use the wheel, a pinch, Cmd or Ctrl with + and -, or Z. Drag to move around
+- View > Filmstrip shows one photo large, with all of them in a row below it. Swipe the photo with the mouse or go on with the arrow keys, click it to zoom in, and set stars with the number keys.
+  Drag the row sideways to slide it, or a photo up out of it to move it to a folder. Full-size review can be swiped too
 - View > Timeline shows photos and videos by the day they were taken, with the years beside them to jump to
 - Tools > "Find duplicates…" shows exact copies side by side, in a folder and those inside it. You choose
   which to keep, and the others go to the Trash or Recycle Bin
@@ -37,8 +39,14 @@ What changes for people who use BridgeCraft, newest first.
 - Rename has buttons that add a number or the current name
 - Mac: "Open in" FilmCraft opens it with your files
 - Windows: the list of installed apps shows BridgeCraft's version
-- Linux: AppImage managers can find new versions, and fetch only what changed
+- Linux: AppImage managers can find new versions, and fetch only what changed. They trust GitHub, and don't check our own signature
 - Windows: an assistant's change to a photo could fail if BridgeCraft was saving the same photo at that moment
+
+### Not tried by hand yet
+
+Automatic tests cover these, but nobody has used them on a real computer yet: the tray and dragging photos on Windows,
+dragging photos on Linux, a review room between two different networks, Photoshop droplets, and shared color settings with Adobe's
+own apps. If one of them doesn't work for you, please [tell us](https://github.com/jasonsutter87/bridgecraft/issues)
 
 ### Security review
 
@@ -54,6 +62,11 @@ In 0.1.0:
   `.vncloc`, `.rdp` and `.dmg`
 - After a crash in the middle of saving, a hidden copy of a photo could stay in its folder and go along when you
   shared that. BridgeCraft now removes such copies after a day
+- A folder that you or the system need could be moved to the Trash when it was selected among the files, after the usual question.
+  Now it stays, as in the folder tree
+- Tiny RAW, BMP, GIF and PNG files could claim to be huge, as JPEGs could
+- An assistant could hold up the window for minutes by asking for a filter with an enormous text
+- Photos made with hundreds of thousands of keywords could hold up the window. The filter knows the first 5,000 of a photo now
 - Mac: if another user of the computer began an update and didn't finish it, BridgeCraft now says that
 
 In what is new here, before anyone had it:
@@ -74,6 +87,15 @@ In what is new here, before anyone had it:
 - Moving a photo could leave its tags behind if they are in a linked file, or if the computer stopped halfway
 - Small pictures of a photo stayed on your computer after it went to the Trash
 - Small files could use a lot of memory in "Check before sharing" and when rotating
+- In a review room, a dishonest friend could fill your computer's memory with small pictures that weren't small
+  or with chat that never ends
+- "Find duplicates" could take files out of another app's library if you opened a folder inside it. And it took very long with
+  thousands of copies in one folder, or many files that begin alike
+- If one drive can be reached in two ways, a photo could count as its own duplicate. Now it is never moved to the Trash for that
+- The filmstrip kept the last photo you zoomed into in memory
+- Dropping tens of thousands of photos onto the window could freeze it
+- A folder's hidden file with its order could be made so that it took minutes to read,
+  or that moving a photo from there held up the window
 
 ## 0.1.0
 

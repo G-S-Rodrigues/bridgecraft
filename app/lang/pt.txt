@@ -114,6 +114,9 @@ Detalhes
 List
 Lista
 
+Filmstrip
+Tira de filme
+
 Timeline
 Linha do tempo
 
@@ -399,14 +402,14 @@ Girar para a esquerda
 Rotate right
 Girar para a direita
 
-In review: show at 100%, or all of it
-Na revisão: mostrar em 100% ou inteira
+Show the photo at 100%, or all of it
+Mostrar a foto em 100% ou inteira
 
-In review: zoom in
-Na revisão: aproximar
+Zoom in on the photo
+Aproximar a foto
 
-In review: zoom out
-Na revisão: afastar
+Zoom out of the photo
+Afastar a foto
 
 Zoom in on the map
 Aproximar o mapa
@@ -627,8 +630,8 @@ Limpar a classificação
 Red, yellow, green, blue label
 Rótulo vermelho, amarelo, verde, azul
 
-In review, the number keys work on their own.
-Na revisão, as teclas numéricas funcionam sozinhas.
+In review and in the filmstrip, the number keys work on their own.
+Na revisão e na tira de filme, as teclas numéricas funcionam sozinhas.
 
 {n} stars
 {n} estrela | {n} estrelas
@@ -2637,3 +2640,9 @@ O {app} já está aberto e só recebe arquivos ao iniciar. Feche o {app} e tente
 
 {other} already exists and would give {name} its tags
 {other} já existe e daria suas tags a {name}
+
+{name} stays: your computer, your cloud or BridgeCraft needs this folder
+{name} fica: seu computador, sua nuvem ou o BridgeCraft precisa desta pasta
+
+This folder belongs to an app. Taking files out of it would break it
+Esta pasta pertence a um aplicativo. Tirar arquivos dela a danificaria

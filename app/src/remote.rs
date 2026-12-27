@@ -187,6 +187,7 @@ impl Bridge {
     pub fn show(&mut self, ctx: &egui::Context, mut s: Show) -> Result<(), String> {
         self.undisturbed(ctx)?;
         if s.place == Some(Place::Computer) { return Err("give a folder or a collection".into()) }
+        if s.filter.as_ref().is_some_and(|f| !f.is_reasonable()) { return Err("the filter is too long".into()) }
         // Whether review opens depends on what is selected, so nothing at all is done.
         if s.review == Some(true) && s.select.is_none() && self.hides_choice() { return Err("review can't be opened now. Photo locations are turned off for assistants".into()) }
         // Review goes on with a hidden file by itself when the folder changes. That a filter
@@ -198,7 +199,7 @@ impl Bridge {
         if s.place.is_some() && to_map && self.streets.is_on() { self.act(Act::View(View::Thumbnails)); s.view = None }
         if let Some(p) = s.place { self.act(Act::Go(p)) }
         if let Some((by, down)) = s.sort { self.act(Act::Sort(by, down)) }
-        if let Some(v) = s.view { self.act(Act::View(v)) }
+        if let Some(v) = s.view { self.show_view(v) }
         if let Some(f) = s.filter {
             // What stays selected or under review must not depend on whether a hidden file passes.
             self.files.unselect_hidden();

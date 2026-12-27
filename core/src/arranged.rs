@@ -13,9 +13,13 @@ use crate::{attributes, files, fsutil};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use crate::clock::Instant;
+use std::time::Duration;
 
 pub const NAME: &str = ".BridgeSort";
 const MOST_BYTES: u64 = 16 << 20;
+/// Of a list that can be read back quickly.
+const MOST_FILES: usize = 200_000;
 /// Year to second.
 const TIME: usize = 14;
 const NO_TIME: &str = "19000101000000";
@@ -26,9 +30,9 @@ pub fn read(dir: &Path) -> Option<Vec<PathBuf>> { names(&dir.join(NAME)).ok().ma
 fn names(file: &Path) -> io::Result<Vec<String>> {
     let text = files::text(file, MOST_BYTES)?;
     let damaged = || io::Error::new(io::ErrorKind::InvalidData, t("its order can't be read"));
-    // As with XMP: more than this is no list of files, and would take long.
-    const MOST_NAMES: usize = 500_000;
-    if text.matches('<').take(MOST_NAMES + 1).count() > MOST_NAMES { return Err(damaged()) }
+    // As with XMP: more than this is no list of files, and would take long. Each file is a tag and its `key`.
+    const MOST_NAMES: usize = 2 * MOST_FILES + 10;
+    crate::xmp::size_within(&text, MOST_BYTES as usize, MOST_NAMES).map_err(|_| damaged())?;
     let doc = roxmltree::Document::parse(&text).map_err(|_| damaged())?;
     let list = doc.root_element().children().find(|n| n.has_tag_name("files")).ok_or_else(damaged)?;
     Ok(list.children().filter(|n| n.has_tag_name("item")).filter_map(|n| n.attribute("key")).filter_map(|key| {
@@ -49,6 +53,8 @@ pub fn save(dir: &Path, order: &[PathBuf]) -> io::Result<()> {
         out += &format!("<item key='{name}{NO_TIME}' />\n");
     }
     out += "</files>\n</dirinfo>\n";
+    // Better no new order than one that can't be read again.
+    if order.len() > MOST_FILES || out.len() as u64 > MOST_BYTES { return Err(io::Error::other(t("there are too many files in it"))) }
     let file = dir.join(NAME);
     // In a shared folder it could lead to a file of someone else's choice.
     if fs::is_symlink(&file) { return Err(io::Error::other(t("its .BridgeSort is a link"))) }
@@ -72,6 +78,16 @@ pub fn follow(steps: &[Step]) -> io::Result<()> {
 /// The order of one folder before and after files left it.
 pub struct Left { dir: PathBuf, was: Vec<PathBuf>, is: Vec<PathBuf> }
 
+/// How long to look for the files of an order. The window waits, a list can be made with hundreds of
+/// thousands of names, and a drive in the network takes its time for each.
+const MOMENT: Duration = Duration::from_secs(1);
+
+/// Without those that are gone, as far as that can be found out in time.
+fn still_there(all: Vec<PathBuf>, time: Duration) -> Vec<PathBuf> {
+    let start = Instant::now();
+    all.into_iter().filter(|p| start.elapsed() >= time || fsutil::is_taken(p)).collect()
+}
+
 /// Takes files that left out of the order of their folder. Their names would stay in the hidden
 /// file, for whoever gets the folder later.
 pub fn forget(gone: &[PathBuf]) -> io::Result<Vec<Left>> {
@@ -82,7 +98,7 @@ pub fn forget(gone: &[PathBuf]) -> io::Result<Vec<Left>> {
         let is: Vec<PathBuf> = was.iter().filter(|p| !gone.contains(p)).cloned().collect();
         if is.len() == was.len() { continue }
         // Those that went with another program needn't stay either.
-        let is: Vec<PathBuf> = is.into_iter().filter(|p| fsutil::is_taken(p)).collect();
+        let is = still_there(is, MOMENT);
         save(dir, &is)?;
         all.push(Left { dir: dir.into(), was, is });
     }
@@ -94,7 +110,7 @@ pub fn forget(gone: &[PathBuf]) -> io::Result<Vec<Left>> {
 pub fn remember(left: Vec<Left>) -> io::Result<Vec<Left>> {
     let mut rest = vec![];
     for l in left.into_iter().filter(|l| read(&l.dir).is_some_and(|now| now == l.is)) {
-        let is: Vec<PathBuf> = l.was.iter().filter(|p| fsutil::is_taken(p)).cloned().collect();
+        let is = still_there(l.was.clone(), MOMENT);
         save(&l.dir, &is)?;
         if is.len() < l.was.len() { rest.push(Left { is, ..l }) }
     }
@@ -112,6 +128,43 @@ pub fn sort(items: &mut [Entry], order: &[PathBuf]) {
 mod tests {
     use super::*;
     use crate::entry;
+
+    #[test]
+    fn an_order_that_is_saved_can_be_read_again() {
+        let d = tempfile::tempdir().unwrap();
+        let mut all: Vec<PathBuf> = (0..MOST_FILES).map(|n| d.path().join(format!("{n}.jpg"))).collect();
+        save(d.path(), &all).unwrap();
+        assert!(read(d.path()).unwrap() == all);
+        all.push(d.path().join("one more.jpg"));
+        assert!(save(d.path(), &all).is_err());
+        assert_eq!(read(d.path()).unwrap().len(), MOST_FILES, "the one before stays");
+    }
+
+    #[test]
+    fn looking_for_what_is_gone_ends_in_time() {
+        let d = tempfile::tempdir().unwrap();
+        let all: Vec<PathBuf> = ["a.jpg", "gone.jpg"].iter().map(|n| d.path().join(n)).collect();
+        std::fs::write(&all[0], b"x").unwrap();
+        assert_eq!(still_there(all.clone(), MOMENT), all[..1]);
+        assert_eq!(still_there(all.clone(), Duration::ZERO), all, "nobody loses their place because a drive is slow");
+    }
+
+    /// One of 3.5 MB took 20 seconds, wherever its folder was opened.
+    #[test]
+    fn an_order_made_to_be_slow_is_refused_at_once() {
+        let d = tempfile::tempdir().unwrap();
+        for word in ["a", "xmlns:a"] {
+            let many: String = (0..60_000).map(|n| format!(" {word}{n}='x'")).collect();
+            std::fs::write(d.path().join(NAME), format!("<dirinfo><files>{}</files></dirinfo>", format!("<item{many}/>").repeat(6))).unwrap();
+            let start = std::time::Instant::now();
+            assert!(read(d.path()).is_none());
+            assert!(start.elapsed().as_secs() < 3, "{word}: {:?}", start.elapsed());
+        }
+        // A long honest one is still read.
+        let items: String = (0..100_000).map(|n| format!("<item key='{n}.jpg{NO_TIME}' />\n")).collect();
+        std::fs::write(d.path().join(NAME), format!("<dirinfo><files>{items}</files></dirinfo>")).unwrap();
+        assert_eq!(read(d.path()).unwrap().len(), 100_000);
+    }
 
     #[test]
     fn bridges_own_file_is_understood() {

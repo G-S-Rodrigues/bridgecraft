@@ -65,6 +65,10 @@ fn an_assistant_sees_and_steers_the_window() {
     meta::edit(&r.photos.join("b.jpg"), &[Edit::Rating(5)]).unwrap();
     r.b.act(Act::Refresh);
     while r.ask(Request::State).unwrap().0.reading {}
+    let mut endless = Filter::default();
+    endless.text = "x".repeat(900_000);
+    assert!(r.show(Show { filter: Some(endless), view: Some(View::List), ..Default::default() }).is_err(), "it would hold up the window");
+    assert!(r.b.files.filter.is_empty() && r.b.look.view != View::List, "and nothing at all is done");
     let mut filter = Filter::default();
     filter.toggle(Facet::Rating, "5");
     let (s, _) = r.show(Show { filter: Some(filter), select: Some(vec![r.photos.join("b.jpg"), r.photos.join("a.jpg")]), view: Some(View::List), review: Some(true), ..Default::default() }).unwrap();
@@ -597,4 +601,16 @@ fn a_window_that_was_closed_to_the_tray_answers_nothing() {
     for q in [Request::State, Request::Picture] { assert!(r.ask(q).unwrap_err().contains("closed")) }
     r.b.tray.hidden = false;
     assert!(r.ask(Request::State).is_ok());
+}
+
+/// The filmstrip starts with a photo for the person only. When an assistant opens it, nothing is
+/// selected by itself, or it could tell whether a hidden file was.
+#[test]
+fn an_assistant_opens_the_filmstrip_without_selecting() {
+    let mut r = room();
+    r.b.act(Act::Assistants(true));
+    let (s, _) = r.show(Show { view: Some(View::Filmstrip), ..Default::default() }).unwrap();
+    assert_eq!((s.view, s.selected, r.b.files.selected.len()), (View::Filmstrip, vec![], 0));
+    r.b.act(Act::View(View::Filmstrip));
+    assert_eq!(r.ask(Request::State).unwrap().0.selected, [r.photos.join("a.jpg")]);
 }

@@ -104,6 +104,7 @@ impl Bridge {
     }
 
     pub fn find_duplicates(&mut self) {
+        if duplicates::is_in_package(&self.duplicates.folder) { self.duplicates.problem = t("This folder belongs to an app. Taking files out of it would break it").into(); return }
         let (stop, progress) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Progress::Listing(0))));
         let (folder, inside, ctx) = (self.duplicates.folder.clone(), self.duplicates.inside, self.ctx.clone());
         let (halt, tell) = (stop.clone(), progress.clone());

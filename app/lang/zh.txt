@@ -114,6 +114,9 @@ Details
 List
 列表
 
+Filmstrip
+胶片
+
 Timeline
 时间线
 
@@ -399,14 +402,14 @@ Rotate left
 Rotate right
 向右旋转
 
-In review: show at 100%, or all of it
-评选时：以 100% 显示，或显示全部
+Show the photo at 100%, or all of it
+以 100% 显示照片，或显示全部
 
-In review: zoom in
-评选时：放大
+Zoom in on the photo
+放大照片
 
-In review: zoom out
-评选时：缩小
+Zoom out of the photo
+缩小照片
 
 Zoom in on the map
 放大地图
@@ -627,8 +630,8 @@ Clear the rating
 Red, yellow, green, blue label
 红、黄、绿、蓝标签
 
-In review, the number keys work on their own.
-评选时，数字键可单独使用。
+In review and in the filmstrip, the number keys work on their own.
+评选时和在胶片视图中，数字键可单独使用。
 
 {n} stars
 {n} 颗星
@@ -2638,3 +2641,9 @@ unknown token {token}
 
 {other} already exists and would give {name} its tags
 {other} 已存在，会让 {name} 带上它的标记
+
+{name} stays: your computer, your cloud or BridgeCraft needs this folder
+{name} 保留不动：你的电脑、云盘或 BridgeCraft 需要这个文件夹
+
+This folder belongs to an app. Taking files out of it would break it
+这个文件夹属于某个应用。从中取出文件会损坏它
