@@ -10,6 +10,9 @@ top=$(git -C "$here" rev-parse --show-toplevel)
 # mounted at the same path inside as outside.
 main=$(dirname "$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)")
 image=bridgecraft-build:$(sha256sum "$here/Dockerfile" | cut -c1-12)
+# A target folder for each checkout. Cargo knows our crates by their place in the checkout, so in a
+# shared folder one checkout could run what was built from another.
+target_dir=/target/$(printf %s "$top" | sha256sum | cut -c1-12)
 
 if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
   available_kb=$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)
@@ -27,20 +30,23 @@ in_box() {
   local mounts=(-v bridgecraft-registry:/cargo -v bridgecraft-target:/target -v "$main:$main")
   case $top/ in "$main"/*) ;; *) mounts+=(-v "$top:$top") ;; esac
   docker run --rm --init --name "bridgecraft-$$-$BASHPID-$RANDOM" --user "$(id -u):$(id -g)" \
-    -e HOME=/home/dev -e CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" "${mounts[@]}" -w "$top" "$image" "$@"
+    -e HOME=/home/dev -e CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" -e CARGO_TARGET_DIR="$target_dir" "${mounts[@]}" -w "$top" "$image" "$@"
 }
 
 # Clippy and the tests share one target folder, which cargo locks, so they take turns.
 # cargo deny needs none and runs beside them. All three always report.
 gate() {
-  local clippy=0 tests=0 deny=0 deny_log deny_run
+  local clippy=0 tests=0 deny=0 deny_log deny_run tested
+  # What is tested is the files as they are, which need not be what was committed.
+  tested=$(git -C "$top" rev-parse --short HEAD)
+  [ -z "$(git -C "$top" status --porcelain)" ] || tested+=" with uncommitted changes"
   deny_log=$(mktemp)
-  in_box cargo deny check > "$deny_log" 2>&1 & deny_run=$!
+  in_box cargo deny --locked --all-features check > "$deny_log" 2>&1 & deny_run=$!
   in_box cargo clippy --locked --all-targets -- -D warnings || clippy=$?
   in_box cargo test --locked || tests=$?
   wait "$deny_run" || deny=$?
   cat "$deny_log"; rm -f "$deny_log"
-  echo "gate: clippy exit $clippy, tests exit $tests, deny exit $deny"
+  echo "gate: clippy exit $clippy, tests exit $tests, deny exit $deny, on $tested"
   [ "$clippy" = 0 ] && [ "$tests" = 0 ] && [ "$deny" = 0 ]
 }
 
@@ -58,8 +64,8 @@ for line in sys.stdin:
   core=$(awk -F'\t' '$1 == "bridgecraft_core" { print $2 }' <<< "$programs")
   [ -n "$app" ] && [ -n "$core" ] || { echo "no test programs were built" >&2; return 1; }
   mkdir -p "$out"
-  in_box sh -euc 'cp "/target/$1/release/bridgecraft.exe" "$2/bridgecraft.exe"
-    cp "/target/$1/debug/bridgecraft.exe" "$2/bridgecraft-debug.exe"
+  in_box sh -euc 'cp "$CARGO_TARGET_DIR/$1/release/bridgecraft.exe" "$2/bridgecraft.exe"
+    cp "$CARGO_TARGET_DIR/$1/debug/bridgecraft.exe" "$2/bridgecraft-debug.exe"
     cp "$3" "$2/app-tests.exe"
     cp "$4" "$2/core-tests.exe"' sh $target "$out" "$app" "$core"
   echo "in $out: bridgecraft.exe, bridgecraft-debug.exe, app-tests.exe, core-tests.exe"
