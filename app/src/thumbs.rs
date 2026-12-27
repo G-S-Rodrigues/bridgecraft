@@ -3,11 +3,11 @@ use bridgecraft_core::entry::{ext_of, Entry, Kind};
 use bridgecraft_core::icons::Session;
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::kept::Kept;
-use bridgecraft_core::pictures::{self, Ours};
+use bridgecraft_core::pictures::{self, can_show, Ours};
 use eframe::egui::{self, ColorImage, Rect, TextureFilter, TextureHandle, TextureOptions};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 pub const THUMB: u32 = 360;
@@ -25,6 +25,8 @@ const PIECE: usize = 2048;
 /// The size system icons are fetched at.
 const ICON: u32 = 256;
 const KEEP_ICONS: usize = 200;
+/// Pictures being decoded at the same time may hold this much together. Named once, where the workers are started.
+const MOST_DECODING: u64 = 2 << 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Want {
@@ -35,15 +37,25 @@ enum Want {
 /// An icon that a whole file type shares has a relative name, `*.txt`, which no
 /// real path here has.
 type Key = (PathBuf, Want);
+/// What is known about the memory that a job takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Needs { Unknown, /** A worker is reading the file's header. */ BeingRead, Known(u64) }
 /// A picture to make, the file to make it from, and which request it answers.
-type Job = (Key, PathBuf, u64);
+#[derive(Clone)]
+struct Job { key: Key, from: PathBuf, request: u64, needs: Needs }
+impl Job {
+    fn new(key: Key, from: PathBuf, request: u64) -> Job {
+        // An icon has no size to read.
+        let needs = if key.1 == Want::Icon { Needs::Known(0) } else { Needs::Unknown };
+        Job { key, from, request, needs }
+    }
+}
 /// What came of a job, and which request it answers.
 type Made = (Key, u64, Option<Vec<Piece>>);
 /// Part of a picture, and where in it that begins. Small ones are one piece.
 type Piece = ([usize; 2], ColorImage);
-/// Two workers keep memory in check: one large photo can need over 100 MB. Only
-/// one of them asks the system for pictures. That can be slow, and our own
-/// decoders go on in the other.
+/// Only one worker asks the system for pictures. That can be slow, and our own
+/// decoders go on in the others.
 #[derive(Clone, Copy, PartialEq)]
 enum Worker { Quick, AsksSystem }
 #[derive(Default)]
@@ -52,7 +64,62 @@ struct Jobs {
     new: VecDeque<Job>,
     /// Those our own decoders can't do.
     system: VecDeque<Job>,
+    /// Held by what is being decoded now.
+    in_use: u64,
 }
+/// What a worker does with a job.
+#[derive(Debug, PartialEq)]
+enum Task { /** It stays in line meanwhile. */ Size, Make, AskSystem }
+
+impl Jobs {
+    /// Newest first. A photo that has to wait for memory holds up older ones that need some, or it could
+    /// wait for ever. It never holds up those that need none, nor the system's.
+    fn pick(&mut self, worker: Worker, most: u64) -> Option<(Job, Task)> {
+        if worker == Worker::AsksSystem { if let Some(job) = self.system.pop_back() { return Some((job, Task::AskSystem)) } }
+        let mut one_waits = false;
+        for i in (0..self.new.len()).rev() {
+            match self.new[i].needs {
+                Needs::Unknown => { self.new[i].needs = Needs::BeingRead; return Some((self.new[i].clone(), Task::Size)) }
+                Needs::Known(n) if n == 0 || !one_waits && (self.in_use == 0 || self.in_use + n <= most) => {
+                    self.in_use += n;
+                    return self.new.remove(i).map(|job| (job, Task::Make));
+                }
+                Needs::Known(_) => one_waits = true,
+                Needs::BeingRead => {}
+            }
+        }
+        None
+    }
+
+    /// Writes down what a job's header said, unless the job is gone by now.
+    fn looked(&mut self, request: u64, needs: u64) {
+        if let Some(job) = self.new.iter_mut().find(|j| j.request == request) { job.needs = Needs::Known(needs) }
+    }
+}
+
+/// The memory that a job holds while it is decoded. Dropping it gives it back, also after a panic.
+struct Held<'a> { queue: &'a (Mutex<Jobs>, Condvar), bytes: u64 }
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        if self.bytes == 0 { return }
+        self.queue.0.lock().unwrap_or_else(PoisonError::into_inner).in_use -= self.bytes;
+        self.queue.1.notify_all();
+    }
+}
+
+/// How much memory decoding a picture may take: 4 bytes a pixel, 8 at its own size. Small ones aren't counted.
+fn needs_for(pixels: Option<u64>, kind: Kind, side: u32) -> u64 {
+    const NOT_COUNTED: u64 = 16_000_000;
+    /// A RAW photo's header may name only its small picture, or nothing.
+    const LEAST_RAW: u64 = 40_000_000;
+    if !can_show(kind) { return 0 }
+    let pixels = match pixels { Some(n) if kind == Kind::Raw => n.max(LEAST_RAW), Some(n) => n, None => LEAST_RAW };
+    let bytes = pixels.saturating_mul(if side == OWN_SIZE { 8 } else { 4 });
+    if bytes <= NOT_COUNTED { 0 } else { bytes }
+}
+
+/// Reads the file's header, so never under the lock.
+fn needs(path: &Path, side: u32) -> u64 { pictures::pixels(path).map_or(0, |n| needs_for(n, Kind::of(path), side)) }
 type Queue = Arc<(Mutex<Jobs>, Condvar)>;
 
 #[derive(Clone)]
@@ -91,7 +158,7 @@ impl Thumbs {
         let kept = kept.map(Arc::new);
         let queue: Queue = Default::default();
         let (tx, results) = mpsc::channel();
-        start_workers(&queue, &tx, ctx, kept.clone());
+        start_workers(&queue, &tx, ctx, kept.clone(), MOST_DECODING);
         Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0 }
     }
 
@@ -142,7 +209,7 @@ impl Thumbs {
         let (queue, requests) = (&self.queue, &mut self.requests);
         let slot = self.slots.entry(key.clone()).or_insert_with(|| {
             *requests += 1;
-            queue.0.lock().unwrap().new.push_back((key, from.to_path_buf(), *requests));
+            queue.0.lock().unwrap().new.push_back(Job::new(key, from.to_path_buf(), *requests));
             queue.1.notify_all();
             Slot { pic: Pic::Loading, used: clock, request: *requests }
         });
@@ -156,12 +223,12 @@ impl Thumbs {
         let clock = self.clock;
         self.slots.retain(|k, s| k.0 != path || s.used + 1 >= clock);
         let mut queue = self.queue.0.lock().unwrap();
-        let Jobs { new, system } = &mut *queue;
-        for jobs in [&mut *new, system] { jobs.retain(|job| job.0.0 != path) }
+        let Jobs { new, system, .. } = &mut *queue;
+        for jobs in [&mut *new, system] { jobs.retain(|job| job.key.0 != path) }
         for (key, slot) in self.slots.iter_mut().filter(|(k, _)| k.0 == path) {
             self.requests += 1;
             slot.request = self.requests;
-            new.push_back((key.clone(), path.to_path_buf(), slot.request));
+            new.push_back(Job::new(key.clone(), path.to_path_buf(), slot.request));
         }
         self.queue.1.notify_all();
     }
@@ -209,7 +276,11 @@ impl Thumbs {
     pub fn drop_whole(&mut self) { self.slots.retain(|k, _| k.1 != Want::Picture(OWN_SIZE)) }
     /// Drops the pictures. Icons that are ready stay, since folders share them.
     pub fn clear(&mut self) {
-        *self.queue.0.lock().unwrap() = Jobs::default();
+        // What is being decoded stays counted.
+        let mut queue = self.queue.0.lock().unwrap();
+        queue.new.clear();
+        queue.system.clear();
+        drop(queue);
         self.slots.retain(|k, s| k.1 == Want::Icon && !matches!(s.pic, Pic::Loading));
     }
     /// To make everything again, also what took too long before.
@@ -217,20 +288,20 @@ impl Thumbs {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn start_workers(queue: &Queue, results: &mpsc::Sender<Made>, ctx: &egui::Context, kept: Option<Arc<Kept>>) {
+fn start_workers(queue: &Queue, results: &mpsc::Sender<Made>, ctx: &egui::Context, kept: Option<Arc<Kept>>, most: u64) {
     for worker in [Worker::Quick, Worker::AsksSystem] {
         let (queue, results, ctx, kept) = (queue.clone(), results.clone(), ctx.clone(), kept.clone());
-        std::thread::spawn(move || work(worker, &queue, &results, &ctx, kept.as_deref()));
+        std::thread::spawn(move || work(worker, &queue, &results, &ctx, kept.as_deref(), most));
     }
 }
 /// A page has a program beside it that decodes. This passes it the jobs, a few at a time.
 #[cfg(target_arch = "wasm32")]
-fn start_workers(queue: &Queue, results: &mpsc::Sender<Made>, ctx: &egui::Context, _: Option<Arc<Kept>>) {
+fn start_workers(queue: &Queue, results: &mpsc::Sender<Made>, ctx: &egui::Context, _: Option<Arc<Kept>>, _: u64) {
     use bridgecraft_core::background::{self, Next};
     let (queue, results, ctx) = (queue.clone(), results.clone(), ctx.clone());
     background::keep(move || {
         if !crate::web::decoder::is_free() { return Next::Rest }
-        let Some((key, from, request)) = queue.0.lock().unwrap().new.pop_back() else { return Next::Rest };
+        let Some(Job { key, from, request, .. }) = queue.0.lock().unwrap().new.pop_back() else { return Next::Rest };
         let (results, ctx, want) = (results.clone(), ctx.clone(), key.1);
         let answer = move |img: Option<ColorImage>| { let _ = results.send((key, request, img.map(|i| cut(i, want)))); ctx.request_repaint() };
         match want { Want::Icon => answer(None), Want::Picture(side) => crate::web::decoder::decode(&from, side, answer) }
@@ -239,45 +310,70 @@ fn start_workers(queue: &Queue, results: &mpsc::Sender<Made>, ctx: &egui::Contex
 }
 
 /// What each decoder thread does until the app closes.
-fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<Made>, ctx: &egui::Context, kept: Option<&Kept>) {
+fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<Made>, ctx: &egui::Context, kept: Option<&Kept>, most: u64) {
     /// What is made faster than this isn't worth keeping.
     const SLOW: Duration = Duration::from_millis(40);
     let session = Session::start();
     loop {
-        let (job, for_system) = next(worker, queue);
-        let kept = kept.zip(match job.0.1 { Want::Picture(side) if KEPT_SIZES.contains(&side) => Some(side), _ => None });
-        let before = kept.filter(|_| !for_system).and_then(|(k, side)| k.get(&job.1, side));
-        let (known, start) = (before.is_some(), Instant::now());
+        let (job, task) = next(worker, queue, most);
+        let kept = kept.zip(match job.key.1 { Want::Picture(side) if KEPT_SIZES.contains(&side) => Some(side), _ => None });
+        if task == Task::Size {
+            // Only pictures have a size to read. A strange file can make this panic as well.
+            let Want::Picture(side) = job.key.1 else { continue };
+            let (before, needs) = std::panic::catch_unwind(|| match kept.and_then(|(k, side)| k.get(&job.from, side)) {
+                Some(img) => (Some(img), 0),
+                None => (None, needs(&job.from, side)),
+            }).unwrap_or((None, 0));
+            let mut q = queue.0.lock().unwrap();
+            if let Some(img) = before {
+                // Saved from before, so there is nothing to wait for.
+                let Some(at) = q.new.iter().position(|j| j.request == job.request) else { continue };
+                q.new.remove(at);
+                drop(q);
+                if results.send((job.key, job.request, Some(cut(colors(img), Want::Picture(side))))).is_err() { return }
+                ctx.request_repaint();
+            } else {
+                q.looked(job.request, needs);
+                queue.1.notify_all();
+            }
+            continue;
+        }
+        let held = Held { queue, bytes: match (&task, job.needs) { (Task::Make, Needs::Known(n)) => n, _ => 0 } };
+        let start = Instant::now();
         // A strange file can make a decoder panic. That costs only its own picture.
-        let done = if let Some(img) = before { Ours::Done(Some(img)) } else { std::panic::catch_unwind(|| match job.0.1 {
-            Want::Icon => Ours::Done(session.icon(&job.1, ICON)),
-            Want::Picture(side) if for_system => Ours::Done(pictures::decode_by_system(&session, &job.1, side)),
-            Want::Picture(side) => pictures::decode_ourselves(&job.1, side),
-        }).unwrap_or(Ours::Done(None)) };
-        let slow = !known && start.elapsed() > SLOW;
+        let done = std::panic::catch_unwind(|| match job.key.1 {
+            Want::Icon => Ours::Done(session.icon(&job.from, ICON)),
+            Want::Picture(side) if task == Task::AskSystem => Ours::Done(pictures::decode_by_system(&session, &job.from, side)),
+            Want::Picture(side) => pictures::decode_ourselves(&job.from, side),
+        }).unwrap_or(Ours::Done(None));
+        let slow = start.elapsed() > SLOW;
         let Ours::Done(img) = done else {
+            drop(held);
             queue.0.lock().unwrap().system.push_back(job);
             queue.1.notify_all();
             continue;
         };
+        // A shrunk picture is small now. One at its own size stays large until it is cut.
+        let held = if job.key.1 == Want::Picture(OWN_SIZE) { Some(held) } else { drop(held); None };
         // A photo at its own size would need twice the memory with a second copy.
         let keep = kept.filter(|_| slow).and_then(|k| Some((k, img.clone()?)));
-        let from = job.1;
-        let img = img.map(|i| ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw())).map(|i| cut(i, job.0.1));
-        if results.send((job.0, job.2, img)).is_err() { return }
+        let from = job.from;
+        let img = img.map(|i| cut(colors(i), job.key.1));
+        drop(held);
+        if results.send((job.key, job.request, img)).is_err() { return }
         ctx.request_repaint();
         if let Some(((k, side), img)) = keep { k.put(&from, side, &img) }
     }
 }
 
-/// Waits for a job, and says if it is one for the system. Newest first: what is
-/// on screen now matters most.
+fn colors(i: image::RgbaImage) -> ColorImage { ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw()) }
+
+/// Waits for a job that can be done now, and says what to do with it.
 #[cfg_attr(target_arch = "wasm32", allow(clippy::disallowed_methods))] // nobody calls it there
-fn next(worker: Worker, queue: &(Mutex<Jobs>, Condvar)) -> (Job, bool) {
+fn next(worker: Worker, queue: &(Mutex<Jobs>, Condvar), most: u64) -> (Job, Task) {
     let mut q = queue.0.lock().unwrap();
     loop {
-        if worker == Worker::AsksSystem { if let Some(job) = q.system.pop_back() { return (job, true) } }
-        if let Some(job) = q.new.pop_back() { return (job, false) }
+        if let Some(picked) = q.pick(worker, most) { return picked }
         q = queue.1.wait(q).unwrap();
     }
 }
@@ -309,10 +405,171 @@ mod tests {
     }
     #[test]
     fn one_worker_never_waits_for_the_system() {
-        let job = |n: &str| ((n.into(), Want::Picture(THUMB)), n.into(), 0);
-        let queue = (Mutex::new(Jobs { new: ["a", "b", "c"].map(job).into(), system: ["x", "y"].map(job).into() }), Condvar::new());
-        let take = |w| { let ((_, from, _), for_system) = next(w, &queue); (from.to_str().unwrap().to_owned(), for_system) };
+        let job = |n: &str| Job { key: (n.into(), Want::Picture(THUMB)), from: n.into(), request: 0, needs: Needs::Known(0) };
+        let queue = (Mutex::new(Jobs { new: ["a", "b", "c"].map(job).into(), system: ["x", "y"].map(job).into(), in_use: 0 }), Condvar::new());
+        let take = |w| { let (job, task) = next(w, &queue, MOST_DECODING); (job.from.to_str().unwrap().to_owned(), task == Task::AskSystem) };
         assert_eq!([take(Worker::Quick), take(Worker::Quick)], [("c".into(), false), ("b".into(), false)], "though others wait for the system");
         assert_eq!([(); 3].map(|_| take(Worker::AsksSystem)), [("y".into(), true), ("x".into(), true), ("a".into(), false)], "helps when it has nothing else");
+    }
+
+    const MB: u64 = 1_000_000;
+    /// One of the owner's photos, 7008x4672, as it is counted.
+    const LARGE: u64 = 130_965_504;
+
+    /// A job whose size is known. Its number is its request.
+    fn job(n: u64, needs: u64) -> Job { Job { key: (n.to_string().into(), Want::Picture(PREVIEW)), from: n.to_string().into(), request: n, needs: Needs::Known(needs) } }
+    fn in_line(jobs: impl IntoIterator<Item = Job>, in_use: u64) -> Jobs { Jobs { new: jobs.into_iter().collect(), in_use, ..Default::default() } }
+    /// The request numbers of what is picked next.
+    fn picked(q: &mut Jobs, worker: Worker, most: u64) -> Option<u64> { q.pick(worker, most).map(|(j, _)| j.request) }
+
+    fn without_workers() -> Thumbs {
+        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0 }
+    }
+
+    /// As many files that claim to be 8000x5000 pixels, too small to be believed, so that they fail at once.
+    fn claiming(dir: &Path, files: usize) -> Vec<PathBuf> {
+        let first = dir.join("0.jpg");
+        image::RgbImage::from_pixel(64, 64, image::Rgb([255; 3])).save(&first).unwrap();
+        let mut b = std::fs::read(&first).unwrap();
+        let at = b.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
+        b[at + 5..at + 9].copy_from_slice(&[0x13, 0x88, 0x1F, 0x40]);
+        assert!(b.len() < 20_000);
+        (0..files).map(|i| { let p = dir.join(format!("{i}.jpg")); std::fs::write(&p, &b).unwrap(); p }).collect()
+    }
+
+    fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
+        let start = Instant::now();
+        while !ok() {
+            assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn failed(t: &mut Thumbs, ctx: &egui::Context, path: &Path) -> bool {
+        t.update(ctx);
+        matches!(t.get(path, PREVIEW), Pic::Failed)
+    }
+
+    #[test]
+    fn all_workers_can_make_large_photos_within_the_limit() {
+        assert_eq!(needs_for(Some(7008 * 4672), Kind::Image, PREVIEW), LARGE);
+        assert_eq!(needs_for(Some(7008 * 4672), Kind::Image, OWN_SIZE), 2 * LARGE);
+        assert_eq!(needs_for(Some(2000 * 2000), Kind::Image, PREVIEW), 0, "small ones aren't counted");
+        assert_eq!(needs_for(Some(160 * 120), Kind::Raw, PREVIEW), 160 * MB, "its header may name the small picture");
+        assert_eq!(needs_for(None, Kind::Image, PREVIEW), 160 * MB);
+        assert_eq!(needs_for(Some(100 * MB), Kind::of(Path::new("a.pdf")), PREVIEW), 0);
+
+        let mut q = in_line((0..14).map(|n| job(n, LARGE)), 0);
+        assert_eq!((0..14).filter_map(|_| picked(&mut q, Worker::Quick, MOST_DECODING)).count(), 14);
+
+        let most = 8 * LARGE;
+        let mut q = in_line((0..9).map(|n| job(n, LARGE)), 0);
+        assert_eq!((0..8).filter_map(|_| picked(&mut q, Worker::Quick, most)).count(), 8);
+        assert_eq!(picked(&mut q, Worker::Quick, most), None, "no room for a ninth");
+        q.in_use -= LARGE;
+        assert_eq!(picked(&mut q, Worker::Quick, most), Some(0));
+    }
+
+    #[test]
+    fn small_ones_and_the_system_do_not_wait_for_memory() {
+        let most = 1 << 30;
+        let mut q = in_line([job(1, 0), job(2, LARGE)], most);
+        q.system.push_back(job(3, LARGE));
+        assert_eq!(picked(&mut q, Worker::Quick, most), Some(1));
+        assert_eq!(picked(&mut q, Worker::AsksSystem, most), Some(3));
+    }
+
+    #[test]
+    fn the_newest_that_waits_is_next() {
+        let most = 1 << 30;
+        let mut q = in_line([job(1, LARGE), job(2, 2 * LARGE)], most - 200 * MB);
+        assert_eq!(picked(&mut q, Worker::Quick, most), None, "the older one fits, but would delay the newer one");
+        q.in_use = most - 400 * MB;
+        assert_eq!([picked(&mut q, Worker::Quick, most), picked(&mut q, Worker::Quick, most)], [Some(2), Some(1)]);
+    }
+
+    #[test]
+    fn one_above_the_limit_is_made_alone() {
+        let most = 1 << 30;
+        let mut q = in_line([job(1, most + 1)], 1);
+        assert_eq!(picked(&mut q, Worker::Quick, most), None);
+        q.in_use = 0;
+        assert_eq!(picked(&mut q, Worker::Quick, most), Some(1));
+        q.new.extend([job(2, LARGE), job(3, 0)]);
+        assert_eq!([picked(&mut q, Worker::Quick, most), picked(&mut q, Worker::Quick, most)], [Some(3), None], "while it runs");
+        let mut q = in_line([job(2, LARGE), job(3, most + 1)], LARGE);
+        assert_eq!(picked(&mut q, Worker::Quick, most), None, "an older one doesn't overtake it");
+    }
+
+    #[test]
+    fn a_panic_gives_the_memory_back() {
+        let queue = (Mutex::new(in_line([], LARGE)), Condvar::new());
+        let panics = || assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = Held { queue: &queue, bytes: LARGE };
+            panic!("a decoder");
+        })).is_err());
+        let in_use = || queue.0.lock().unwrap_or_else(PoisonError::into_inner).in_use;
+        panics();
+        assert_eq!(in_use(), 0);
+        queue.0.lock().unwrap().in_use = LARGE;
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _q = queue.0.lock().unwrap(); panic!("poisons the lock") })).is_err());
+        panics();
+        assert_eq!(in_use(), 0, "with the lock poisoned");
+    }
+
+    #[test]
+    fn clearing_does_not_forget_what_is_being_made() {
+        let mut t = without_workers();
+        t.queue.0.lock().unwrap().new.extend([job(1, LARGE)]);
+        assert_eq!(picked(&mut t.queue.0.lock().unwrap(), Worker::Quick, MOST_DECODING), Some(1));
+        let queue = t.queue.clone();
+        let held = Held { queue: &queue, bytes: LARGE };
+        t.clear();
+        assert_eq!(queue.0.lock().unwrap().in_use, LARGE);
+        drop(held);
+        assert_eq!(queue.0.lock().unwrap().in_use, 0);
+    }
+
+    #[test]
+    fn files_that_fail_give_the_memory_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = claiming(dir.path(), 30);
+        let ctx = egui::Context::default();
+        let mut t = Thumbs::new(&ctx, None);
+        wait_for("all of them fail", || files.iter().fold(true, |all, p| failed(&mut t, &ctx, p) && all));
+        assert_eq!(t.queue.0.lock().unwrap().in_use, 0);
+    }
+
+    #[test]
+    fn what_waits_starts_when_memory_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = claiming(dir.path(), 1).remove(0);
+        let ctx = egui::Context::default();
+        let mut t = Thumbs::new(&ctx, None);
+        let queue = t.queue.clone();
+        queue.0.lock().unwrap().in_use = MOST_DECODING;
+        let held = Held { queue: &queue, bytes: MOST_DECODING };
+        t.get(&file, PREVIEW);
+        wait_for("its size is read", || queue.0.lock().unwrap().new.iter().any(|j| matches!(j.needs, Needs::Known(_))));
+        t.update(&ctx);
+        assert!(matches!(t.get(&file, PREVIEW), Pic::Loading));
+        drop(held);
+        wait_for("it is made", || failed(&mut t, &ctx, &file));
+    }
+
+    #[test]
+    fn a_saved_thumbnail_does_not_wait_for_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let [saved, other] = ["a.jpg", "b.jpg"].map(|n| dir.path().join(n));
+        for p in [&saved, &other] { image::RgbImage::from_pixel(2500, 2000, image::Rgb([9; 3])).save(p).unwrap() }
+        let kept = Kept::new(dir.path().join("kept"), bridgecraft_core::kept::MOST);
+        kept.put(&saved, THUMB, &image::RgbaImage::from_pixel(360, 288, image::Rgba([9, 9, 9, 255])));
+        let ctx = egui::Context::default();
+        let mut t = Thumbs::new(&ctx, Some(kept));
+        t.queue.0.lock().unwrap().in_use = MOST_DECODING;
+        t.get(&other, THUMB);
+        t.get(&saved, THUMB);
+        wait_for("the saved one", || { t.update(&ctx); matches!(t.get(&saved, THUMB), Pic::Ready(_)) });
+        assert!(matches!(t.get(&other, THUMB), Pic::Loading));
     }
 }
