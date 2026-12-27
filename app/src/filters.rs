@@ -14,6 +14,7 @@ pub const MOST_ROWS: usize = 300;
 impl Bridge {
     pub fn filters(&mut self, ui: &mut Ui) {
         const INDENT: f32 = 20.0;
+        self.left_to_read(ui);
         for (i, f) in Facet::ALL.into_iter().enumerate() {
             let title = match f {
                 Facet::Label => t("Labels"), Facet::Rating => t("Ratings"), Facet::Type => t("File type"), Facet::Keyword => t("Keywords"), Facet::Copyright => t("Copyright"),
@@ -33,10 +34,18 @@ impl Bridge {
         }
     }
 
+    /// Says how many photos the counts don't have yet.
+    pub fn left_to_read(&self, ui: &mut Ui) {
+        let n = self.files.photos_left;
+        if n > 0 { ui.weak(tn("{n} photo left to read.", "{n} photos left to read.", n)); }
+    }
+
     /// For each value: a checkbox, its name, and the count in brackets.
     pub fn facet_rows(&mut self, ui: &mut Ui, f: Facet) {
         const DOT: f32 = 20.0;
         let mut flip = None;
+        // What is inside the files is counted as they are read, so there may be more.
+        let more = if f.is_inside() && !self.is_all_read() { "+" } else { "" };
         let all = self.files.counts.get(&f).map_or(&[][..], Vec::as_slice);
         // What is ticked stays in sight, so that it can be unticked.
         let shown = all.iter().enumerate().filter(|(i, (value, _))| *i < MOST_ROWS || self.files.filter.has(f, value)).map(|(_, row)| row);
@@ -44,7 +53,7 @@ impl Bridge {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 let mut on = self.files.filter.has(f, value);
-                let count = format!("({n})");
+                let count = format!("({n}{more})");
                 let font = FontId::proportional(13.0);
                 let after = ui.painter().layout_no_wrap(count.clone(), font, color::MUTED).size().x + DOT;
                 ui.scope(|ui| {

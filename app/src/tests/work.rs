@@ -562,3 +562,43 @@ fn scrolling_changes_what_is_read_next() {
         for i in [249, 250, 251] { assert!(turn(i) < turn(1), "{view:?}: {i} was read after file 1") }
     }
 }
+
+#[test]
+fn half_read_says_so_in_the_status_and_the_filter() {
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let (_empty, _files, _home, mut b) = handed(&s.ctx, (0..6).map(|i| format!("{i}.png")));
+    let all = b.files.entries.clone();
+    let read = |b: &mut Bridge, i: usize, rating: i8| {
+        b.files.take_tags(all[i].path.clone(), 1, bridgecraft_core::xmp::Tags { rating, ..Default::default() });
+        b.files.take_facts(all[i].path.clone(), 1, bridgecraft_core::facts::Facts { mode: Some("RGB"), ..Default::default() });
+    };
+    let counts = |b: &Bridge, f: Facet| -> Vec<(String, usize)> { b.files.counts[&f].clone() };
+    let said = |b: &mut Bridge| -> Vec<String> { s.rest(b).into_iter().map(|t| t.text).collect() };
+    let owned = |rows: &[(&str, usize)]| -> Vec<(String, usize)> { rows.iter().map(|(v, n)| (v.to_string(), *n)).collect() };
+
+    for (i, rating) in [(0, 1), (1, 1), (2, 0)] { read(&mut b, i, rating) }
+    b.files.refilter();
+    assert_eq!(counts(&b, Facet::Rating), owned(&[("1", 2), ("0", 1)]));
+    assert_eq!(counts(&b, Facet::Mode), owned(&[("RGB", 3)]));
+    assert_eq!(counts(&b, Facet::Type)[0].1, 6);
+    let t = said(&mut b);
+    for count in ["(2+)", "(1+)", "(6)"] { assert!(t.iter().any(|t| t == count), "{count} of {t:?}") }
+    assert!(t.iter().any(|t| t == "3 photos left to read."), "{t:?}");
+    b.files.filter.toggle(Facet::Rating, "0");
+    b.files.refilter();
+    assert_eq!(b.files.shown.len(), 1, "an unread file is not known to have no stars");
+    b.files.filter.toggle(Facet::Rating, "0");
+    b.files.filter.toggle(Facet::Type, &all[0].type_name);
+    b.files.refilter();
+    assert_eq!(b.files.shown.len(), 6, "the kind is known without reading");
+    b.files.filter.toggle(Facet::Type, &all[0].type_name);
+
+    for i in 3..6 { read(&mut b, i, 0) }
+    b.files.refilter();
+    assert_eq!(counts(&b, Facet::Rating), owned(&[("1", 2), ("0", 4)]));
+    let t = said(&mut b);
+    assert!(t.iter().any(|t| t == "(4)") && !t.iter().any(|t| t.ends_with("+)") || t.contains("left to read")), "{t:?}");
+    b.files.filter.toggle(Facet::Rating, "0");
+    b.files.refilter();
+    assert_eq!(b.files.shown.len(), 4);
+}

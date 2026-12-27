@@ -15,6 +15,9 @@ impl Facet {
     pub const ALL: [Facet; 10] = [Facet::Label, Facet::Rating, Facet::Type, Facet::Mode, Facet::Keyword, Facet::Copyright,
         Facet::Created, Facet::Modified, Facet::Orientation, Facet::Aspect];
 
+    /// Whether it takes reading the file to know this.
+    pub fn is_inside(self) -> bool { matches!(self, Facet::Label | Facet::Rating | Facet::Keyword | Facet::Copyright | Facet::Orientation | Facet::Aspect | Facet::Mode) }
+
     /// Ratings are numbers and dates are days, both as text. An empty label means none,
     /// and an empty colour mode that a picture doesn't say, or hasn't been read.
     fn values(self, e: &Entry, t: &Tags, x: &Facts) -> Vec<String> {
@@ -74,6 +77,9 @@ impl Filter {
         if p.is_empty() { self.picked.remove(&f); }
     }
 
+    /// Whether something is checked that takes reading the files to know.
+    pub fn asks_inside(&self) -> bool { self.picked.keys().any(|f| f.is_inside()) }
+
     /// Any checked value in a group will do, but every group with a check must agree.
     pub fn allows(&self, e: &Entry, t: &Tags, x: &Facts) -> bool {
         let text = self.text.trim().to_lowercase();
@@ -87,10 +93,17 @@ impl Filter {
     /// Every value in the folder and how many files have it. Checked values stay
     /// listed at zero, so they can always be unchecked.
     pub fn count(&self, entries: &[Entry], tags: &HashMap<PathBuf, Tags>, facts: &HashMap<PathBuf, Facts>) -> Counts {
+        self.count_known(entries, tags, facts, &vec![true; entries.len()])
+    }
+
+    /// The same while files are still being read: one that isn't `known` yet is only counted
+    /// where its folder's listing says what it is.
+    pub fn count_known(&self, entries: &[Entry], tags: &HashMap<PathBuf, Tags>, facts: &HashMap<PathBuf, Facts>, known: &[bool]) -> Counts {
         let (none, unread) = (Tags::default(), Facts::default());
         Facet::ALL.into_iter().map(|f| {
             let mut n: BTreeMap<String, usize> = self.picked.get(&f).into_iter().flatten().map(|v| (v.clone(), 0)).collect();
-            for e in entries {
+            for (e, known) in entries.iter().zip(known) {
+                if f.is_inside() && !known { continue }
                 for v in f.values(e, tags.get(&e.path).unwrap_or(&none), facts.get(&e.path).unwrap_or(&unread)) { *n.entry(v).or_default() += 1 }
             }
             let mut n: Vec<_> = n.into_iter().collect();

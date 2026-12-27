@@ -58,11 +58,16 @@ fn is_read(path: &Path, tags: &HashMap<PathBuf, Tags>, facts: &HashMap<PathBuf, 
     facts.contains_key(path) && (tags.contains_key(path) || problems.contains_key(path))
 }
 
-fn progress(entries: &[Entry], tags: &HashMap<PathBuf, Tags>, facts: &HashMap<PathBuf, Facts>, problems: &HashMap<PathBuf, String>) -> Progress {
+/// For each entry, whether all there is to read of it is read.
+fn known(entries: &[Entry], tags: &HashMap<PathBuf, Tags>, facts: &HashMap<PathBuf, Facts>, problems: &HashMap<PathBuf, String>) -> Vec<bool> {
+    entries.iter().map(|e| !to_read(e) || is_read(&e.path, tags, facts, problems)).collect()
+}
+
+fn progress(entries: &[Entry], known: &[bool], problems: &HashMap<PathBuf, String>) -> Progress {
     let mut p = Progress::default();
-    for e in entries.iter().filter(|e| to_read(e)) {
+    for (e, known) in entries.iter().zip(known).filter(|(e, _)| to_read(e)) {
         p.total += 1;
-        if !is_read(&e.path, tags, facts, problems) { continue }
+        if !known { continue }
         p.read += 1;
         p.failed += usize::from(problems.contains_key(&e.path));
     }
@@ -107,6 +112,8 @@ pub struct Listing {
     pub counts: Counts,
     /// As of when the files were last counted.
     pub progress: Progress,
+    /// How many of the unread files are photos.
+    pub photos_left: usize,
     /// Keeps the filter when the folder changes.
     pub keep_filter: bool,
 }
@@ -313,17 +320,21 @@ impl Listing {
     fn show(&mut self, (marks, place): ([Option<PathBuf>; 2], usize)) {
         let (none, unread) = (Tags::default(), Facts::default());
         let before = std::mem::take(&mut self.shown);
+        let known = known(&self.entries, &self.tags, &self.facts, &self.problems);
+        // Nothing is known yet of what is inside an unread file.
+        let asks = self.filter.asks_inside();
         self.shown = (0..self.entries.len()).filter(|&i| {
             let e = &self.entries[i];
-            self.filter.allows(e, self.tags.get(&e.path).unwrap_or(&none), self.facts.get(&e.path).unwrap_or(&unread))
+            (known[i] || !asks) && self.filter.allows(e, self.tags.get(&e.path).unwrap_or(&none), self.facts.get(&e.path).unwrap_or(&unread))
         }).collect();
         self.left_out = 0;
         if self.by_time { self.order_by_time() }
         if self.shown != before { self.version += 1 }
         let visible: HashSet<&PathBuf> = self.shown.iter().map(|&i| &self.entries[i].path).collect();
         self.selected.retain(|p| visible.contains(p));
-        self.counts = self.filter.count(&self.entries, &self.tags, &self.facts);
-        self.progress = progress(&self.entries, &self.tags, &self.facts, &self.problems);
+        self.counts = self.filter.count_known(&self.entries, &self.tags, &self.facts, &known);
+        self.progress = progress(&self.entries, &known, &self.problems);
+        self.photos_left = self.entries.iter().zip(&known).filter(|(e, known)| !**known && e.kind.is_photo()).count();
         let [cursor, anchor] = marks.map(|p| p.and_then(|p| self.position(&p)));
         let last = self.shown.len().saturating_sub(1);
         // If its file is gone, the cursor goes to the one that took its place.
@@ -365,8 +376,8 @@ mod tests {
         let tags = HashMap::from([0, 1, 4].map(|n| (path(n), Tags::default())));
         let facts = HashMap::from([0, 2, 3, 4].map(|n| (path(n), Facts::default())));
         let problems = HashMap::from([3, 4].map(|n| (path(n), "why".to_owned())));
-        assert_eq!(progress(&all, &tags, &facts, &problems), Progress { read: 3, total: 6, failed: 2 });
-        assert_eq!(progress(&[], &tags, &facts, &problems), Progress::default());
+        assert_eq!(progress(&all, &known(&all, &tags, &facts, &problems), &problems), Progress { read: 3, total: 6, failed: 2 });
+        assert_eq!(progress(&[], &[], &problems), Progress::default());
     }
 
     #[test]

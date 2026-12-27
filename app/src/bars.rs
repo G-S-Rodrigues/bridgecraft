@@ -281,6 +281,7 @@ impl Bridge {
         let filter = icon_button(ui, Icon::Filter, !self.files.filter.is_empty(), t("Filter by rating or label"));
         Popup::menu(&filter).width(WIDE).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.set_max_width(WIDE);
+            self.left_to_read(ui);
             for f in [Facet::Rating, Facet::Label] { self.facet_rows(ui, f); ui.separator(); }
             self.clear_filter_row(ui);
         });
