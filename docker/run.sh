@@ -2,7 +2,7 @@
 # Runs cargo for this checkout in a container. See README.md.
 set -euo pipefail
 
-usage() { echo "usage: docker/run.sh image | gate | cargo <args> | windows" >&2; exit 2; }
+usage() { echo "usage: docker/run.sh image | gate | cargo <args> | windows | web" >&2; exit 2; }
 
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(git -C "$here" rev-parse --show-toplevel)
@@ -71,10 +71,16 @@ for line in sys.stdin:
   echo "in $out: bridgecraft.exe, bridgecraft-debug.exe, app-tests.exe, core-tests.exe"
 }
 
+# The browser version has its own Clippy settings, as CI's `web` job does. Not part of the gate.
+web() {
+  in_box env CLIPPY_CONF_DIR=web cargo clippy --locked --profile web --target wasm32-unknown-unknown -p bridgecraft -- -D warnings
+}
+
 case ${1:-} in
   image) build_image; echo "$image" ;;
   gate) build_image; gate ;;
   cargo) build_image; in_box "$@" ;;
   windows) build_image; windows ;;
+  web) build_image; web ;;
   *) usage ;;
 esac
