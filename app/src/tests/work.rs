@@ -1,5 +1,6 @@
 //! What the actions do to real files.
 use super::*;
+use std::sync::{mpsc, Arc, Mutex};
 #[cfg(target_os = "macos")]
 use std::process::Command;
 
@@ -466,4 +467,35 @@ fn a_font_shows_its_letters_and_a_preset_a_card() {
     // They aren't photos, so there is nothing to review or to zoom.
     b.act(Act::Pick(1));
     assert!(!b.can_review());
+}
+
+/// A star that is saved while a reading of the folder has the file open and the old stars in
+/// hand. The reading arrives later, and must not undo it.
+#[test]
+fn stars_set_while_the_folder_is_read_stay() {
+    let (d, home) = (scratch(), scratch());
+    let p = d.join("a.jpg");
+    picture(&p);
+    let ctx = egui::Context::default();
+    let mut b = open(&ctx, &d, &home);
+    settle(&mut b);
+
+    let ((taken, has_taken), (go, told)) = (mpsc::channel(), mpsc::channel::<()>());
+    let told = Arc::new(Mutex::new(told));
+    b.tagger.share(vec![p.clone()], 1, move |o| {
+        let old = o.tags();
+        let open = fs::File::open(o.path()).unwrap();
+        let _ = taken.send(());
+        let _ = told.lock().unwrap().recv_timeout(WAIT);
+        drop(open);
+        old
+    }, bridgecraft_core::facts::of);
+    has_taken.recv_timeout(WAIT).unwrap();
+
+    b.act(Act::Pick(0));
+    b.act(Act::Tag(Edit::Rating(4)));
+    until(&mut b, "saved, with the file still open", |b| b.tagger.pending == 0);
+    go.send(()).unwrap();
+    throughout(&mut b, "the stars stay", |b| b.files.tags_of(&p).rating == 4);
+    assert_eq!(meta::read(&p).unwrap().rating, 4);
 }

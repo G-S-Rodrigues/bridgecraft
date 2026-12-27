@@ -140,6 +140,9 @@ impl<'a> Opened<'a> {
     /// Opens nothing yet.
     pub fn at(path: &'a Path) -> Self { Opened { path, file: None, header: None, sidecar: None } }
 
+    /// The file that is read.
+    pub fn path(&self) -> &'a Path { self.path }
+
     pub fn tags(&mut self) -> Result<Tags, String> {
         if is_png(self.path) { return read_png(self) }
         let inside = if is_jpeg(self.path) { jpeg::xmp(self.header()?)? } else { None };

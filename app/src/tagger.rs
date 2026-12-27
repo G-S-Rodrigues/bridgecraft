@@ -4,12 +4,13 @@ use bridgecraft_core::arranged;
 use bridgecraft_core::background::{self, Next, Worker};
 use bridgecraft_core::facts::{self, Facts};
 use bridgecraft_core::entry::{self, Stamp};
-use bridgecraft_core::meta::{self, Edit};
+use bridgecraft_core::meta::{self, Edit, Opened};
 use bridgecraft_core::xmp::Tags;
 use eframe::egui;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 
 /// Every read takes a ticket when it starts and every write when it ends, so
 /// the higher ticket is the newer truth, in whatever order they arrive.
@@ -57,6 +58,18 @@ impl Reports {
         let _ = self.facts.send((path.into(), ticket, found));
         self.repaint();
     }
+    /// Both from one opening of the file, with one ticket, taken before it is opened.
+    fn read_both(&self, path: &Path, tags: impl Fn(&mut Opened) -> Result<Tags, String>, facts: impl Fn(&mut Opened) -> Facts) {
+        let ticket = self.ticket();
+        let mut o = Opened::at(path);
+        // Each on its own, so that what trips up one doesn't cost the other.
+        let result = guarded(|| tags(&mut o));
+        let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| facts(&mut o))).unwrap_or_default();
+        // The facts first, so that a window that has a file's tags has its facts too.
+        let _ = self.facts.send((path.into(), ticket, found));
+        let _ = self.tags.send(Done { path: path.into(), ticket, result, did: Did::Read, stamps: None });
+        self.repaint();
+    }
 }
 
 /// One strange file must never stop the thread that reads or saves the others.
@@ -64,7 +77,22 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err(t("BridgeCraft couldn't make sense of this file").into()))
 }
 
+/// What is left to read in one folder: first what is on screen, then the rest in order.
+#[derive(Default)]
+struct Line { left: HashSet<PathBuf>, order: std::vec::IntoIter<PathBuf>, first: VecDeque<PathBuf> }
+
+impl Line {
+    fn new(paths: Vec<PathBuf>) -> Self { Line { left: paths.iter().cloned().collect(), order: paths.into_iter(), first: Default::default() } }
+    fn next(&mut self) -> Option<PathBuf> {
+        while let Some(p) = self.first.pop_front() {
+            if self.left.remove(&p) { return Some(p) }
+        }
+        self.order.find(|p| self.left.remove(p))
+    }
+}
+
 pub struct Tagger {
+    line: Arc<Mutex<Line>>,
     edits: Option<mpsc::Sender<(PathBuf, Work)>>,
     writer: Option<Worker<()>>,
     pub reports: Reports,
@@ -93,7 +121,7 @@ impl Tagger {
             out.repaint();
             Next::Again
         });
-        Tagger { edits: Some(edits), writer: Some(writer), reports, done, facts, reading: Default::default(), pending: 0 }
+        Tagger { line: Default::default(), edits: Some(edits), writer: Some(writer), reports, done, facts, reading: Default::default(), pending: 0 }
     }
 
     pub fn edit(&mut self, path: PathBuf, edit: Edit) { self.work(path, Work::Edit(edit)) }
@@ -103,20 +131,33 @@ impl Tagger {
         if self.edits.as_ref().is_some_and(|e| e.send((path, work)).is_ok()) { self.pending += 1 }
     }
 
-    /// Starts reading a folder's tags, then what the headers say. A newer call
+    /// Starts reading a folder's tags and what the headers say. A newer call
     /// stops an older one.
-    pub fn read(&self, paths: Vec<PathBuf>) {
+    pub fn read(&mut self, paths: Vec<PathBuf>) { self.share(paths, background::many(), |o| o.tags(), facts::of) }
+
+    /// The same, with so many readers and with these readings.
+    pub fn share<T, F>(&mut self, paths: Vec<PathBuf>, readers: usize, tags: T, facts: F)
+    where T: Fn(&mut Opened) -> Result<Tags, String> + Clone + Send + 'static, F: Fn(&mut Opened) -> Facts + Clone + Send + 'static {
         let mine = self.reading.fetch_add(1, Ordering::SeqCst) + 1;
-        let (latest, reports) = (self.reading.clone(), self.reports.clone());
-        let (mut tags, mut facts) = (paths.clone().into_iter(), paths.into_iter());
-        background::keep(move || {
-            if latest.load(Ordering::SeqCst) != mine { return Next::Stop }
-            if let Some(path) = tags.next() { reports.read_tags(&path, true); return Next::Again }
-            let Some(path) = facts.next() else { return Next::Stop };
-            reports.read_facts(&path);
-            Next::Again
-        });
+        let readers = readers.min(paths.len());
+        // A list for each folder, so that readers stuck on the one before aren't missing from this one.
+        self.line = Arc::new(Mutex::new(Line::new(paths)));
+        for _ in 0..readers {
+            let (latest, reports, line) = (self.reading.clone(), self.reports.clone(), self.line.clone());
+            let (tags, facts) = (tags.clone(), facts.clone());
+            background::keep(move || {
+                if latest.load(Ordering::SeqCst) != mine { return Next::Stop }
+                // Held only for this.
+                let next = line.lock().unwrap().next();
+                let Some(path) = next else { return Next::Stop };
+                reports.read_both(&path, &tags, &facts);
+                Next::Again
+            });
+        }
     }
+
+    /// What to read before the rest, in place of what was asked for last.
+    pub fn read_first(&self, on_screen: Vec<PathBuf>) { self.line.lock().unwrap().first = on_screen.into() }
 }
 
 impl Drop for Tagger {
@@ -129,9 +170,111 @@ impl Drop for Tagger {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use bridgecraft_core::clock::Instant;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Condvar;
+    use std::time::Duration;
+
+    const WAIT: Duration = Duration::from_secs(20);
+
     #[test]
     fn a_panic_becomes_an_error() {
-        assert_eq!(super::guarded(|| Ok(1)), Ok(1));
-        assert!(super::guarded(|| -> Result<(), String> { panic!("on purpose, for a test") }).is_err());
+        assert_eq!(guarded(|| Ok(1)), Ok(1));
+        assert!(guarded(|| -> Result<(), String> { panic!("on purpose, for a test") }).is_err());
+    }
+
+    fn tagger() -> Tagger { Tagger::new(&egui::Context::default()) }
+    /// Names of files that the readings of these tests never open.
+    fn files(folder: &str, n: usize) -> Vec<PathBuf> { (0..n).map(|i| Path::new(folder).join(format!("{i}.jpg"))).collect() }
+    fn reports_of(t: &Tagger, n: usize) -> Vec<Done> { (0..n).map(|i| t.done.recv_timeout(WAIT).unwrap_or_else(|_| panic!("only {i} of {n} arrived"))).collect() }
+
+    #[test]
+    fn readers_share_a_folder() {
+        let mut t = tagger();
+        // How many are inside a reading, and the most there have been.
+        let inside = Arc::new((Mutex::new((0, 0)), Condvar::new()));
+        let (seen, until) = (inside.clone(), Instant::now() + WAIT);
+        t.share(files("a", 100), 4, move |_| {
+            let (count, bell) = &*seen;
+            let mut n = count.lock().unwrap();
+            *n = (n.0 + 1, n.1.max(n.0 + 1));
+            bell.notify_all();
+            let (mut n, _) = bell.wait_timeout_while(n, until.saturating_duration_since(Instant::now()), |n| n.1 < 4).unwrap();
+            n.0 -= 1;
+            Ok(Tags::default())
+        }, |_| Facts::default());
+        let paths: HashSet<PathBuf> = reports_of(&t, 100).into_iter().map(|d| d.path).collect();
+        assert_eq!(inside.0.lock().unwrap().1, 4, "readers inside a reading at once");
+        assert_eq!(paths.len(), 100);
+    }
+
+    #[test]
+    fn tags_never_arrive_before_the_facts() {
+        let mut t = tagger();
+        t.share(files("a", 40), 4, |_| Ok(Tags::default()), |_| Facts::default());
+        let mut facts = std::collections::HashMap::new();
+        for _ in 0..40 {
+            let d = reports_of(&t, 1).remove(0);
+            facts.extend(t.facts.try_iter().map(|(p, ticket, _)| (p, ticket)));
+            assert_eq!(facts.get(&d.path), Some(&d.ticket), "the facts of {:?}", d.path);
+        }
+    }
+
+    #[test]
+    fn a_newer_folder_stops_every_reader_of_the_older_one() {
+        let mut t = tagger();
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let (entered, held) = mpsc::channel::<()>();
+        let (shut, count) = (gate.clone(), Arc::new(AtomicUsize::new(0)));
+        let read = count.clone();
+        t.share(files("old", 20), 4, move |_| {
+            read.fetch_add(1, Ordering::SeqCst);
+            let _ = entered.send(());
+            drop(shut.1.wait_timeout_while(shut.0.lock().unwrap(), WAIT, |open| !*open).unwrap());
+            Ok(Tags::default())
+        }, |_| Facts::default());
+        let inside = (0..4).take_while(|_| held.recv_timeout(WAIT).is_ok()).count();
+        assert_eq!(inside, 4, "readers held inside the older folder");
+        t.share(files("new", 10), 4, |_| Ok(Tags::default()), |_| Facts::default());
+        *gate.0.lock().unwrap() = true;
+        gate.1.notify_all();
+        // The channel closes when the last of the older readers is gone.
+        let ended = Instant::now();
+        while held.recv_timeout(WAIT) != Err(mpsc::RecvTimeoutError::Disconnected) { assert!(ended.elapsed() < WAIT, "the older readers go on") }
+        assert!(count.load(Ordering::SeqCst) <= 4, "the older folder had {} files read", count.load(Ordering::SeqCst));
+        let mut new = HashSet::new();
+        while new.len() < 10 {
+            let d = reports_of(&t, 1).remove(0);
+            if d.path.starts_with("new") { new.insert(d.path); }
+        }
+    }
+
+    #[test]
+    fn a_file_that_panics_costs_only_itself() {
+        let mut t = tagger();
+        let all = files("a", 20);
+        let (bad_tags, bad_facts) = (all[3].clone(), all[7].clone());
+        let (in_tags, in_facts) = (bad_tags.clone(), bad_facts.clone());
+        t.share(all, 3,
+            move |o| { assert!(o.path() != in_tags, "on purpose, for a test"); Ok(Tags { rating: 2, ..Default::default() }) },
+            move |o| { assert!(o.path() != in_facts, "on purpose, for a test"); Facts { bits: Some(8), ..Default::default() } });
+        let done = reports_of(&t, 20);
+        let facts: std::collections::HashMap<PathBuf, Facts> = t.facts.try_iter().map(|(p, _, f)| (p, f)).collect();
+        assert_eq!((done.len(), facts.len()), (20, 20));
+        for d in done {
+            assert_eq!(d.result.is_err(), d.path == bad_tags, "the tags of {:?}", d.path);
+            assert_eq!(facts[&d.path].bits, (d.path != bad_facts).then_some(8), "the facts of {:?}", d.path);
+        }
+    }
+
+    #[test]
+    fn what_is_on_screen_comes_first() {
+        let all = files("a", 10);
+        let mut line = Line::new(all.clone());
+        for p in &all[..3] { assert_eq!(line.next().as_ref(), Some(p)) }
+        line.first = [all[7].clone(), all[1].clone(), PathBuf::from("unknown"), all[5].clone()].into();
+        let rest: Vec<PathBuf> = std::iter::from_fn(|| line.next()).collect();
+        assert_eq!(rest, [7, 5, 3, 4, 6, 8, 9].map(|i| all[i].clone()));
     }
 }
