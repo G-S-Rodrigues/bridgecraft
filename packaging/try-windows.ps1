@@ -53,8 +53,44 @@ $off = Start-Process "$folder\uninstall.exe" "/S _?=$folder" -Wait -PassThru
 Must 'it stays, whole, if it is open' ($off.ExitCode -ne 0 -and (Test-Path $app) -and (Test-Path $server) -and (Test-Path $link))
 $open.Kill(); $open.WaitForExit()
 
+# In the tray, as at login: no window until it is started again, and closing hides it if that is on.
+# MainWindowHandle won't do: once ours is hidden, that is an empty helper window of winit, which is always "visible".
+Add-Type -Namespace Trial -Name Windows -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string name, string title);
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
+public static IntPtr Of(int process) {
+  for (IntPtr w = IntPtr.Zero; (w = FindWindowExW(IntPtr.Zero, w, "Window Class", "BridgeCraft")) != IntPtr.Zero;) { uint p; GetWindowThreadProcessId(w, out p); if (p == process) return w; }
+  return IntPtr.Zero;
+}
+'@
+function Shown($P) { [Trial.Windows]::IsWindowVisible([Trial.Windows]::Of($P.Id)) }
+function Until($What, $Is) { for ($i = 0; $i -lt 60 -and -not (& $Is); $i++) { Start-Sleep 0.5 }; Must $What (& $Is) }
+Set-Content "$env:BRIDGECRAFT_HOME\stay-in-tray" ''
+$open = Runs $app '--in-tray'
+Must 'at login there is no window' (-not (Shown $open))
+$before = $open.TotalProcessorTime; Start-Sleep 5; $open.Refresh()
+Must 'and it does nothing' (($open.TotalProcessorTime - $before).TotalMilliseconds -lt 100)
+$again = Start-Process $app -PassThru
+Until 'starting it again opens that one' { $again.HasExited -and (Shown $open) }
+Start-Sleep 3
+$window = [Trial.Windows]::Of($open.Id); $closing = 0x10
+Must 'it is asked to close' ([Trial.Windows]::PostMessageW($window, $closing, 0, 0))
+Until 'closing only hides it' { -not (Shown $open) }
+Must 'and it still runs' (-not $open.HasExited -and [Trial.Windows]::Of($open.Id) -eq $window)
+Start-Sleep 3; $open.Refresh(); $before = $open.TotalProcessorTime; Start-Sleep 5; $open.Refresh()
+Must 'hidden it does next to nothing' (($open.TotalProcessorTime - $before).TotalMilliseconds -lt 500)
+$again = Start-Process $app -PassThru
+Until 'and it comes back' { $again.HasExited -and (Shown $open) }
+$open.Kill(); $open.WaitForExit()
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (-not (Test-Path $run)) { $null = New-Item $run }
+Set-ItemProperty $run BridgeCraft "`"$app`" --in-tray"
+
 Remove-Item (Get-ChildItem $Mesa -Filter *.dll | ForEach-Object { "$folder\$($_.Name)" })
 Set-Content "$folder\mine.txt" 'a file of their own'
 $null = Silently "$folder\uninstall.exe"
 for ($i = 0; $i -lt 60 -and (Test-Path "HKCU:\$listed"); $i++) { Start-Sleep 1 }
+Must 'it no longer starts with Windows' ($null -eq (Get-ItemProperty $run).BridgeCraft)
 Must 'only their own file is left' (@(Get-ChildItem $folder -Force).Name -eq 'mine.txt' -and -not (Test-Path $link) -and -not (Test-Path "HKCU:\$listed"))

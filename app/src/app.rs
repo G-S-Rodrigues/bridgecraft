@@ -1,4 +1,7 @@
 //! What the window knows, and how it takes in what happens in the background.
+use crate::lang;
+use crate::tr;
+use crate::tray::Tray;
 use crate::act::Act;
 use crate::fetch::{Fetching, Plan};
 use crate::history::History;
@@ -35,7 +38,7 @@ pub use bridgecraft_core::library::View;
 
 /// The small window that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, BinFolder, MoveFiles, Taken, Sharing, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates }
+pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates }
 
 /// What the app is told when it starts. Tests use folders of their own.
 pub struct Setup { pub start: Option<PathBuf>, pub home: PathBuf, pub config: PathBuf, /** Where thumbnails are kept, if they are. */ pub thumbnails: Option<PathBuf>, pub web: Web, pub drives: Arc<dyn drives::Source>, pub updates: Source }
@@ -153,14 +156,17 @@ pub struct Bridge {
     pub moving: crate::moving::Moving,
     pub sharing: crate::share::Sharing,
     pub adding: crate::adding::Adding,
+    pub colors: crate::shared_colors::Colors,
     /// What draws the window, if it says so.
     pub graphics: Option<String>,
+    pub tray: Tray,
     #[cfg(debug_assertions)]
     pub shot: Option<(PathBuf, Instant)>,
 }
 
 impl Bridge {
     pub fn new(ctx: &egui::Context, mut setup: Setup) -> Self {
+        lang::start(&setup.config);
         theme::apply(ctx);
         let drives = look_for_drives(ctx, setup.drives.clone());
         let (library, message) = SavedLibrary::load(ctx, setup.config.join("library.json"));
@@ -168,6 +174,7 @@ impl Bridge {
         let mut b = Bridge::assemble(ctx, setup, start.folder, drives, library, message);
         if !start.keep_last { b.remember() }
         b.load();
+        b.compare_colors();
         if let Some(file) = start.file { b.pick_file(&file) }
         b
     }
@@ -176,13 +183,14 @@ impl Bridge {
     fn assemble(ctx: &egui::Context, setup: Setup, at: PathBuf, drives: Drives, library: SavedLibrary, message: String) -> Self {
         let Setup { home, config, thumbnails, web, updates, .. } = setup;
         let tagger = Tagger::new(ctx);
+        let colors = crate::shared_colors::Colors::new(&home);
         Bridge {
             ctx: ctx.clone(),
             history: History::new(Place::Folder(at)), files: Listing::default(), look: Look { hidden_files: disk::is_file(&hidden_files(&config)), ..Look::default() }, map: MapView::default(), timeline: Default::default(), forms: Forms::default(),
             review: false, closeup: Default::default(), message, taking_back: Default::default(), library,
             sidebar: Sidebar::new(&home, drives), home, patience: Patience::default(), open: Default::default(), apps: handoff::installed(),
             thumbs: Thumbs::new(ctx, thumbnails.map(|d| Kept::new(d, kept::MOST))), watcher: Watcher::new(tagger.reports.clone()), to_bin: bridgecraft_core::discard::to_trash, tagger, refilter: Default::default(),
-            streets: Streets::new(ctx, config.clone(), web), remote: Remote::new(ctx, config.clone()), updates: Updates::new(ctx, config.clone(), updates), config, fetching: None, duplicates: Default::default(), moving: Default::default(), sharing: Default::default(), adding: Default::default(), graphics: None, together: Together::new(),
+            tray: Tray::new(ctx, &config), streets: Streets::new(ctx, config.clone(), web), remote: Remote::new(ctx, config.clone()), updates: Updates::new(ctx, config.clone(), updates), config, fetching: None, duplicates: Default::default(), moving: Default::default(), sharing: Default::default(), adding: Default::default(), colors, graphics: None, together: Together::new(),
             #[cfg(debug_assertions)]
             shot: std::env::var_os("BRIDGECRAFT_SHOT").map(|p| (p.into(), Instant::now())),
         }
@@ -214,7 +222,7 @@ impl Bridge {
 
     /// Takes in the saved library, if it is there within `wait`.
     pub fn collect_library(&mut self, wait: Duration) {
-        if let Err(e) = self.library.collect(wait) { self.message = format!("Couldn't save favorites and collections yet: {e}") }
+        if let Err(e) = self.library.collect(wait) { self.message = tr!("Couldn't save favorites and collections yet: {why}", why = e) }
     }
 
     /// Takes in tags that finished reading or saving in the background.
@@ -224,15 +232,15 @@ impl Bridge {
             if d.did != Did::Read { self.tagger.pending = self.tagger.pending.saturating_sub(1) }
             match d.result {
                 Ok(_) if d.did == Did::Arranged => {}
-                Err(e) if d.did == Did::Arranged => self.message = format!("Your order is only here until you leave this folder. It couldn't be saved: {e}"),
+                Err(e) if d.did == Did::Arranged => self.message = tr!("Your order is only here until you leave this folder. It couldn't be saved: {why}", why = e),
                 Ok(t) => {
                     if let Some((before, after)) = d.stamps { self.watcher.tagged(d.path.clone(), before, after) }
                     // For a RAW photo, what is asked for beside it says so below, whoever wrote that.
                     if d.did == Did::Turned && !bridgecraft_core::entry::is_raw(&bridgecraft_core::entry::ext_of(&d.path)) { self.thumbs.refresh(&d.path) }
                     changed |= self.files.take_tags(d.path, d.ticket, t);
                 }
-                Err(e) if d.did == Did::Turned => self.message = format!("Couldn't rotate {}: {e}", fsutil::name_of(&d.path)),
-                Err(e) if d.did == Did::Tagged => self.message = format!("Couldn't tag {}: {e}", fsutil::name_of(&d.path)),
+                Err(e) if d.did == Did::Turned => self.message = tr!("Couldn't rotate {name}: {why}", name = fsutil::name_of(&d.path), why = e),
+                Err(e) if d.did == Did::Tagged => self.message = tr!("Couldn't tag {name}: {why}", name = fsutil::name_of(&d.path), why = e),
                 Err(e) => self.files.take_problem(d.path, d.ticket, e),
             }
         }
@@ -260,6 +268,7 @@ impl Bridge {
         self.take_moved(Duration::ZERO);
         self.take_shared(Duration::ZERO);
         self.take_apps(Duration::ZERO);
+        self.take_colors(Duration::ZERO);
         let mut listing = None;
         while let Ok(n) = self.watcher.news.try_recv() {
             match n {
@@ -282,7 +291,7 @@ impl Bridge {
         self.look.hidden_files = on;
         self.sidebar.replant();
         self.load();
-        if let Err(e) = fsutil::remember(&hidden_files(&self.config), on) { self.message = format!("This won't be remembered: {e}") }
+        if let Err(e) = fsutil::remember(&hidden_files(&self.config), on) { self.message = tr!("This won't be remembered: {why}", why = e) }
     }
 
     /// Shows the place that history now points at.
@@ -362,6 +371,7 @@ impl eframe::App for Bridge {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         #[cfg(target_os = "macos")]
         if crate::mac_menu::about_asked() { self.act(crate::act::Act::Ask(Dialog::About)) }
+        self.heed_tray(ctx);
         self.mind_closing(ctx);
         self.answer_assistants(ctx);
         self.report_start();

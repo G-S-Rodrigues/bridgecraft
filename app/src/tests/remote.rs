@@ -305,7 +305,7 @@ fn the_map_stays_private_until_the_person_says_otherwise() {
     assert!(r.ask(Request::Picture).unwrap_err().contains("turned off"));
     // The menu says what Full means before anyone picks it.
     r.s.click_text(&mut r.b, "Window");
-    assert!(r.s.rest(&mut r.b).iter().any(|t| t.text == crate::bars::FULL && t.clip.contains_rect(t.at)));
+    assert!(r.s.rest(&mut r.b).iter().any(|t| t.text == crate::bars::full() && t.clip.contains_rect(t.at)));
     r.s.click_text(&mut r.b, "Full");
     assert_eq!(read(&config), Locations::Full);
     r.s.press(&mut r.b, egui::KeyboardShortcut::new(Default::default(), egui::Key::Escape));
@@ -560,7 +560,7 @@ fn what_opens_after_a_picture_was_asked_for_is_not_in_it() {
     r.b.act(Act::Assistants(true));
     r.b.act(Act::Pick(1));
     assert!(picture_while(&mut r, |_| {}).is_ok());
-    for d in [Dialog::Sharing, Dialog::MoveFiles, Dialog::AddApp, Dialog::Rename] {
+    for d in [Dialog::Sharing, Dialog::Colors, Dialog::MoveFiles, Dialog::AddApp, Dialog::Rename] {
         let got = picture_while(&mut r, |r| r.b.act(Act::Ask(d)));
         assert!(r.b.forms.dialog == d && got.unwrap_err().contains("moved on"), "{d:?}");
         r.b.act(Act::Ask(Dialog::None));
