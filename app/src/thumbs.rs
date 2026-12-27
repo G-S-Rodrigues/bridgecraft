@@ -1,4 +1,6 @@
 //! Pictures are decoded on background threads; the window only uploads them.
+#[cfg(not(target_arch = "wasm32"))]
+use bridgecraft_core::background;
 use bridgecraft_core::entry::{ext_of, Entry, Kind};
 use bridgecraft_core::icons::Session;
 use bridgecraft_core::clock::Instant;
@@ -287,9 +289,13 @@ impl Thumbs {
     pub fn clear_all(&mut self) { self.clear(); self.slots.clear(); pictures::try_all_again() }
 }
 
+/// The workers for so many threads. One of them asks the system.
+#[cfg(not(target_arch = "wasm32"))]
+fn crew(all: usize) -> impl Iterator<Item = Worker> { std::iter::repeat_n(Worker::Quick, all.saturating_sub(1)).chain([Worker::AsksSystem]) }
+
 #[cfg(not(target_arch = "wasm32"))]
 fn start_workers(queue: &Queue, results: &mpsc::Sender<Made>, ctx: &egui::Context, kept: Option<Arc<Kept>>, most: u64) {
-    for worker in [Worker::Quick, Worker::AsksSystem] {
+    for worker in crew(background::many()) {
         let (queue, results, ctx, kept) = (queue.clone(), results.clone(), ctx.clone(), kept.clone());
         std::thread::spawn(move || work(worker, &queue, &results, &ctx, kept.as_deref(), most));
     }
@@ -448,6 +454,14 @@ mod tests {
     fn failed(t: &mut Thumbs, ctx: &egui::Context, path: &Path) -> bool {
         t.update(ctx);
         matches!(t.get(path, PREVIEW), Pic::Failed)
+    }
+
+    #[test]
+    fn only_one_of_all_workers_asks_the_system() {
+        for all in [14, 2] {
+            let asks = crew(all).filter(|w| *w == Worker::AsksSystem).count();
+            assert_eq!((crew(all).count() - asks, asks), (all - 1, 1), "of {all}");
+        }
     }
 
     #[test]
