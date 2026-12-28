@@ -1233,8 +1233,8 @@ Hãy chọn vài tệp trước.
 Rename {n} files
 Đổi tên {n} tệp
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-Nhấp để phóng to   Phím mũi tên di chuyển   1–5 sao   X từ chối   0 xóa   6–9 nhãn
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+Nhấp để phóng to   Phím mũi tên di chuyển   1–5 sao   X từ chối   F thanh ảnh   0 xóa   6–9 nhãn
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Một số thay đổi với mục yêu thích hoặc bộ sưu tập không lưu được khi BridgeCraft đóng lần trước
@@ -2670,3 +2670,6 @@ Gồm cả các tệp bị từ chối đang bị bộ lọc ẩn.
 
 {at} of {all}
 {at} trên {all}
+
+Show or hide the photo bar
+Hiện hoặc ẩn thanh ảnh

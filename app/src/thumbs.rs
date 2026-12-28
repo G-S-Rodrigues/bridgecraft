@@ -356,6 +356,15 @@ impl Thumbs {
     /// Whether any picture of this file has been asked for.
     #[cfg(test)]
     pub fn asked_of(&self, path: &Path) -> bool { self.slots.keys().any(|k| k.1 != Want::Icon && k.0 == path) }
+    /// How many pictures and icons were ever asked for.
+    #[cfg(test)]
+    pub fn requests(&self) -> u64 { self.requests }
+    /// Lets so many workers make what waits in the bar's line.
+    #[cfg(test)]
+    pub fn let_the_bar(&self, workers: usize) {
+        self.queue.0.lock().unwrap().most_for_bar = workers;
+        self.queue.1.notify_all();
+    }
     #[cfg(test)]
     pub fn icons_asked(&self) -> usize { self.slots.keys().filter(|k| k.1 == Want::Icon).count() }
 

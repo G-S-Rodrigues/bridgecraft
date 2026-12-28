@@ -1233,8 +1233,8 @@ Pilih beberapa berkas dulu.
 Rename {n} files
 Ganti nama {n} berkas
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-Klik memperbesar   Tombol panah menggeser   1–5 bintang   X menolak   0 menghapus   6–9 label
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+Klik memperbesar   Tombol panah menggeser   1–5 bintang   X menolak   F bilah   0 menghapus   6–9 label
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Beberapa perubahan pada favorit atau koleksi tidak bisa disimpan saat BridgeCraft terakhir ditutup
@@ -2670,3 +2670,6 @@ Berkas ditolak yang disembunyikan filter juga termasuk.
 
 {at} of {all}
 {at} dari {all}
+
+Show or hide the photo bar
+Tampilkan atau sembunyikan bilah foto

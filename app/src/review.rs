@@ -1,6 +1,8 @@
 //! One picture at a time, as large as the window.
 use crate::act::Act;
 use crate::app::Bridge;
+use crate::commands::Command;
+use crate::draw::{icon_button, Icon};
 use crate::lang::{spaced, t};
 use crate::tr;
 use crate::text::{facet_text, label_name};
@@ -18,13 +20,16 @@ const CELL: Vec2 = vec2(108.0, 90.0);
 const PICTURE: f32 = 72.0;
 
 /// The keys of the large view, three spaces apart.
-pub fn hint() -> &'static str { t("Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels") }
+pub fn hint() -> &'static str { t("Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels") }
 
 impl Bridge {
     pub fn review_screen(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         egui::Panel::bottom("review").show(ui, |ui| ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(t("Close")).clicked() { acts.push(Act::Review(false)) }
+                let c = Command::PhotoBar;
+                let name = c.shortcut().map_or_else(|| c.name(), |s| format!("{} ({})", c.name(), ui.ctx().format_shortcut(&s)));
+                if icon_button(ui, Icon::Filmstrip, self.look.photo_bar, &name).clicked() { acts.push(c.act(self)) }
                 // What is left, from the left. The number comes first and is never cut.
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| self.review_line(ui));
             });

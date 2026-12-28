@@ -1233,8 +1233,8 @@ Prima seleziona dei file.
 Rename {n} files
 Rinomina {n} file | Rinomina {n} file
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-Clic ingrandisce   Frecce spostano   1–5 stelle   X scarta   0 cancella   6–9 etichette
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+Clic ingrandisce   Frecce spostano   1–5 stelle   X scarta   F barra   0 cancella   6–9 etichette
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Alcune modifiche a preferiti o raccolte non sono state salvate all'ultima chiusura di BridgeCraft
@@ -2670,3 +2670,6 @@ Resta da leggere {n} file. Riprova tra un attimo, o aggiorna se non cambia | Res
 
 {at} of {all}
 {at} di {all}
+
+Show or hide the photo bar
+Mostra o nascondi la barra delle foto

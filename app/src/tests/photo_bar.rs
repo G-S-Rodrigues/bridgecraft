@@ -390,3 +390,106 @@ fn a_held_arrow_leaves_nothing_behind() {
     all_there(&mut b, 35..=45);
     assert_eq!(small_after_large(&b.thumbs.decoded()), Vec::<&PathBuf>::new());
 }
+
+const F: Key = Key::F;
+
+#[test]
+fn f_and_the_button_switch_the_bar() {
+    let (_home, s, mut b) = desk(&["big1.png", "big2.png"], vec2(1360.0, 860.0));
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    let with = photo(&s, &mut b).height();
+    tap(&s, &mut b, F);
+    assert!(!b.look.photo_bar);
+    assert!(photo(&s, &mut b).height() > with + 50.0);
+    tap(&s, &mut b, F);
+    assert_eq!(photo(&s, &mut b).height(), with);
+
+    for shown in [false, true] {
+        // The button is the one before "Close".
+        let close = s.rest(&mut b).into_iter().find(|t| t.text == "Close").expect("the button").at;
+        s.click(&mut b, pos2(close.min.x - 22.0, close.center().y));
+        assert_eq!(b.look.photo_bar, shown);
+    }
+
+    s.frame(&mut b, vec![key_event(F, true, false)]);
+    for _ in 0..3 { s.frame(&mut b, vec![key_event(F, true, true)]); }
+    s.frame(&mut b, vec![key_event(F, false, false)]);
+    assert!(!b.look.photo_bar, "a held key switches once");
+}
+
+#[test]
+fn switching_the_bar_decodes_nothing() {
+    let (_home, s, mut b) = unseen_of(40, vec2(1360.0, 860.0));
+    b.act(Act::Pick(5));
+    b.act(Act::Review(true));
+    loaded(&s, &mut b);
+    let large = |s: &Screen, b: &mut Bridge| s.shapes(b, vec![]).into_iter().map(|c| (c.shape.visual_bounding_rect().area(), c.shape.texture_id()))
+        .filter(|c| c.1 != egui::TextureId::default()).max_by(|a, b| a.0.total_cmp(&b.0)).map(|c| c.1);
+    let before = (b.thumbs.decoded(), b.thumbs.requests(), large(&s, &mut b));
+    for _ in 0..8 {
+        tap(&s, &mut b, F);
+        s.rest(&mut b);
+    }
+    assert_eq!((b.thumbs.decoded(), b.thumbs.requests(), large(&s, &mut b)), before);
+
+    // With the bar's own requests still waiting.
+    b.thumbs.let_the_bar(0);
+    b.act(Act::Pick(30));
+    s.rest(&mut b);
+    let waiting = b.thumbs.bar_waiting();
+    assert!(!waiting.is_empty());
+    tap(&s, &mut b, F);
+    s.rest(&mut b);
+    assert!(b.thumbs.bar_waiting().is_empty() && waiting.iter().all(|p| !b.thumbs.asked_of(p)), "switched off, it takes them back");
+    tap(&s, &mut b, F);
+    s.rest(&mut b);
+    assert_eq!(b.thumbs.bar_waiting(), waiting);
+    b.thumbs.let_the_bar(1);
+    loaded(&s, &mut b);
+    assert_eq!(twice(&b.thumbs.decoded()), Vec::<&PathBuf>::new());
+}
+
+#[test]
+fn f_does_nothing_elsewhere() {
+    let (_home, s, mut b) = desk(&["a.png", "b.png"], vec2(1360.0, 860.0));
+    pick(&mut b, "a.png");
+    let still = |s: &Screen, b: &mut Bridge, wherever: &str| {
+        tap(s, b, F);
+        assert!(b.look.photo_bar, "{wherever}");
+    };
+    still(&s, &mut b, "in the grid");
+    b.act(Act::View(View::Filmstrip));
+    still(&s, &mut b, "in the Filmstrip view");
+    b.act(Act::View(View::Thumbnails));
+    b.act(Act::Find);
+    s.rest(&mut b);
+    assert!(s.ctx.memory(|m| m.focused().is_some()));
+    still(&s, &mut b, "in the search box");
+    b.act(Act::Review(true));
+    s.rest(&mut b);
+    tap(&s, &mut b, Key::F2);
+    s.rest(&mut b);
+    assert_eq!(b.forms.dialog, Dialog::Rename);
+    still(&s, &mut b, "with the Rename window open");
+    b.forms.dialog = Dialog::Keys;
+    s.rest(&mut b);
+    still(&s, &mut b, "with the list of keys open");
+    b.forms.dialog = Dialog::None;
+    s.rest(&mut b);
+    // The large view has no menu of its own.
+    egui::Popup::open_id(&s.ctx, egui::Id::unique("a menu"));
+    still(&s, &mut b, "with a menu open");
+    egui::Popup::close_all(&s.ctx);
+    s.rest(&mut b);
+    let find = |pressed| egui::Event::Key { key: F, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
+    s.frame(&mut b, vec![find(true), find(false)]);
+    assert!(b.look.photo_bar, "Ctrl+F is Find");
+    s.rest(&mut b);
+    b.act(Act::Review(true));
+    s.rest(&mut b);
+    s.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
+    s.rest(&mut b);
+    tap(&s, &mut b, F);
+    assert!(!b.look.photo_bar, "and here it works");
+}

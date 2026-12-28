@@ -85,6 +85,26 @@ fn the_size_of_thumbnails_is_remembered() {
 }
 
 #[test]
+fn the_photo_bar_is_remembered() {
+    let (home, mut kept) = (scratch(), Kept::default());
+    let recalled = |kept: &Kept| {
+        let mut b = start(&home, None);
+        b.recall_look(kept);
+        b
+    };
+    let mut b = recalled(&kept);
+    assert!(b.look.photo_bar, "shown the first time");
+    for shown in [false, true] {
+        b.look.photo_bar = shown;
+        eframe::App::save(&mut b, &mut kept);
+        b = recalled(&kept);
+        assert_eq!(b.look.photo_bar, shown);
+    }
+    for v in kept.0.values_mut() { *v = "strange".into() }
+    assert!(recalled(&kept).look.photo_bar);
+}
+
+#[test]
 fn the_kept_sort_order_is_read_again_in_another_language() {
     let (home, mut kept) = (scratch(), Kept::default());
     let mut b = start(&home, None);
