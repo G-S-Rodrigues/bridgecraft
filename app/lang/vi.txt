@@ -2557,6 +2557,9 @@ không thể thu nhỏ ảnh đủ mức
 the server said {status}
 máy chủ trả lời {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+việc lưu đã dừng giữa chừng, và {name} hiện có tên là {hidden}. Không có gì trong đó bị mất
+
 the whole picture
 toàn ảnh
 

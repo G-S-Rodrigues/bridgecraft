@@ -2557,6 +2557,9 @@ nie da się dostatecznie zmniejszyć zdjęcia
 the server said {status}
 serwer odpowiedział: {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+zapis zatrzymał się w połowie i plik {name} nazywa się teraz {hidden}. Nic z jego zawartości nie zginęło
+
 the whole picture
 całe zdjęcie
 

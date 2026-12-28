@@ -2558,6 +2558,9 @@ the picture can't be made small enough
 the server said {status}
 서버가 {status}(이)라고 응답했어요
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+저장이 중간에 멈췄고 {name} 파일의 이름이 지금은 {hidden}(으)로 되어 있어요. 내용은 그대로예요
+
 the whole picture
 사진 전체
 

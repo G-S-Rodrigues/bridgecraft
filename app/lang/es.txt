@@ -2557,6 +2557,9 @@ la imagen no se puede reducir lo suficiente
 the server said {status}
 el servidor respondió {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+el guardado se detuvo a medias, y {name} se llama ahora {hidden}. No se ha perdido nada de su contenido
+
 the whole picture
 toda la imagen
 

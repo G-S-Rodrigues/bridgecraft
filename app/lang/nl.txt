@@ -2557,6 +2557,9 @@ de afbeelding kan niet klein genoeg worden gemaakt
 the server said {status}
 de server meldde {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+het opslaan is halverwege gestopt, en {name} heet nu {hidden}. Er is niets uit verloren gegaan
+
 the whole picture
 het hele beeld
 

@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// What tells a file from another one that has its name later. Not every disk or system knows all of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct Look { size: u64, modified: Option<i64>, created: Option<i64>, /** Its number on the disk. */ id: Option<u64> }
+pub(crate) struct Look { size: u64, modified: Option<i64>, created: Option<i64>, /** Its number on the disk. */ id: Option<u64> }
 
 impl Look {
     pub fn at(path: &Path) -> Option<Look> {

@@ -2557,6 +2557,9 @@ fotoğraf yeterince küçültülemiyor
 the server said {status}
 sunucu {status} dedi
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+kaydetme yarıda kaldı ve {name} dosyasının adı şu an {hidden}. İçinden hiçbir şey kaybolmadı
+
 the whole picture
 tüm görüntü
 

@@ -2557,6 +2557,9 @@ l'image ne peut pas être assez réduite
 the server said {status}
 le serveur a répondu {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+l'enregistrement s'est arrêté en cours de route, et {name} s'appelle maintenant {hidden}. Rien de son contenu n'est perdu
+
 the whole picture
 toute l'image
 

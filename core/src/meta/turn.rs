@@ -5,9 +5,10 @@
 //! TIFF 6.0 specification, section 2 for the layout and "Orientation" for the numbers.
 //! EXIF, in JPEG and PNG, is a small TIFF file of its own.
 use crate::words::t;
-use super::{here, jpeg, png, sidecar, sidecar_text, stamps, Opened, Refused, Stamps};
+use super::{bring_back, here, jpeg, noted, png, retried, sidecar, sidecar_text, Opened, Refused, Stamps};
 use crate::entry::{ext_of, is_raw};
-use crate::{background, facts, files, fsutil, xmp};
+use crate::rename::Look;
+use crate::{facts, files, fsutil, xmp};
 use std::io::Cursor;
 use std::path::Path;
 
@@ -23,17 +24,15 @@ pub fn can_turn(path: &Path) -> bool { super::is_jpeg(path) || super::is_png(pat
 
 /// A quarter turn to the right, or to the left.
 pub fn turn(path: &Path, right: bool) -> Result<(), String> {
-    const TRIES: u64 = 5;
     here(path)?;
     if !can_turn(path) { return Err(t("only JPEG, PNG, TIFF and RAW photos can be rotated").into()) }
     let quarters = if right { 1 } else { 3 };
-    for n in 1.. {
-        match turn_now(path, quarters, stamps(path)) {
-            Err(Refused::Changed) if n < TRIES => background::pause(std::time::Duration::from_millis(10 * n)),
-            done => return done.map_err(|e| e.to_string()),
-        }
-    }
-    unreachable!()
+    let mut look = None;
+    let done = bring_back(path).and_then(|_| {
+        look = Look::at(path);
+        retried(path, &mut false, |was| turn_now(path, quarters, was))
+    });
+    noted(path, look, done)
 }
 
 fn turn_now(path: &Path, quarters: usize, was: Stamps) -> Result<(), Refused> {

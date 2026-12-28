@@ -2558,6 +2558,9 @@ the picture can't be made small enough
 the server said {status}
 サーバーの応答: {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+保存が途中で停止したため、{name} の名前は現在 {hidden} になっています。中身は失われていません
+
 the whole picture
 写真全体
 

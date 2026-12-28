@@ -1,5 +1,6 @@
 //! Safe file replacement: a reader sees the old bytes or the new ones, never half.
 use crate::words::t;
+use crate::tr;
 use crate::{attributes, background, disk as fs, files};
 use crate::entry::{stamp, Stamp};
 use crate::disk::{File, OpenOptions};
@@ -138,6 +139,17 @@ pub fn replace_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     save(path, bytes, true, attributes::swap)
 }
 
+/// Why a save failed that left a file under a hidden name. Nothing may be saved in its place as if
+/// there had been none.
+#[derive(Clone, Debug)]
+pub struct StaysHidden { pub file: PathBuf, pub hidden: PathBuf }
+impl std::fmt::Display for StaysHidden {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&tr!("the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost", name = name_of(&self.file), hidden = name_of(&self.hidden)))
+    }
+}
+impl std::error::Error for StaysHidden {}
+
 /// Replaces a file only if it is still as it was when it was read, so what
 /// another app saved in between isn't lost. `None` means there was no file.
 /// Gives the stamp of the new file as it was before it took the old one's place, if it can be told.
@@ -155,6 +167,7 @@ pub fn replace_unchanged(path: &Path, bytes: &[u8], was: Option<Stamp>) -> io::R
         // Other copies of BridgeCraft wait their turn between the check and the swap.
         let _turn = attributes::hold(target)?;
         if stamp(target) != was { return Err(changed()) }
+        #[cfg(test)] if let Some(f) = INSTEAD.take() { return f(tmp, target) }
         attributes::swap(tmp, target)
     })?;
     Ok(new)
@@ -222,6 +235,13 @@ pub fn unseen(c: char) -> bool {
         '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}'
         | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
         | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+// Stands in for the next swap of this thread in a test: the system's call can't be made to stop halfway.
+#[cfg(test)]
+thread_local! {
+    #[allow(clippy::type_complexity)]
+    pub(crate) static INSTEAD: std::cell::RefCell<Option<Box<dyn FnOnce(&Path, &Path) -> io::Result<()>>>> = Default::default();
 }
 
 #[cfg(test)]

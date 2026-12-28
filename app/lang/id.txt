@@ -2557,6 +2557,9 @@ gambarnya tidak bisa dikecilkan secukupnya
 the server said {status}
 server menjawab {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+penyimpanan berhenti di tengah jalan, dan {name} sekarang bernama {hidden}. Isinya tidak ada yang hilang
+
 the whole picture
 seluruh gambar
 

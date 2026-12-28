@@ -9,10 +9,13 @@ use crate::entry::{ext_of, is_raw, stamp, Stamp};
 use crate::geo::Spot;
 use crate::xmp::{self, Change, Tags};
 use crate::{background, disk as fs, files, fsutil};
+use crate::fsutil::StaysHidden;
+use crate::rename::Look;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::io;
 
 /// RAW uses the common `IMG_1.xmp` form. Other types keep their extension
@@ -81,7 +84,10 @@ fn write_png(path: &Path, change: &Change, was: Stamps) -> Result<Option<(Stamp,
     let done = if left == xmp::EMPTY && stamp(&side) == was[1] { fs::remove_file(&side) }
         else if left != had { fsutil::replace_unchanged(&side, left.as_bytes(), was[1]).map(drop) }
         else { Ok(()) };
-    done.map(|_| rewritten).map_err(|e| Refused::Other(tr!("saved in the picture, but {name} still has the old tags: {why}", name = fsutil::name_of(&side), why = e)))
+    done.map(|_| rewritten).map_err(|e| {
+        let why = tr!("saved in the picture, but {name} still has the old tags: {why}", name = fsutil::name_of(&side), why = e);
+        if left_hidden(&e).is_some() { Refused::Inside(why) } else { Refused::Other(why) }
+    })
 }
 
 fn sidecar_text(path: &Path) -> Result<Option<String>, String> {
@@ -180,14 +186,26 @@ pub fn write(path: &Path, change: &Change) -> Result<(), String> { save(path, ch
 type Stamps = [Option<Stamp>; 2];
 fn stamps(path: &Path) -> Stamps { [stamp(path), stamp(&sidecar(path))] }
 
-/// Why tags weren't saved. If another app got there first, it is worth trying again.
-enum Refused { Changed, Other(String) }
+/// Why tags weren't saved. If another app got there first, it is worth trying again, but never
+/// after a save left a file under a hidden name: it would count as none. `Inside`: the picture is saved,
+/// but its old `.xmp` stays hidden. Not tried again either, and never put back: its older tags come
+/// before those in the picture and would replace them.
+enum Refused { Changed, Hidden(StaysHidden), Inside(String), Other(String) }
 impl std::fmt::Display for Refused {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(match self { Refused::Changed => t("another app just changed this file"), Refused::Other(e) => e }) }
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self { Refused::Changed => f.write_str(t("another app just changed this file")), Refused::Hidden(h) => h.fmt(f), Refused::Inside(e) | Refused::Other(e) => f.write_str(e) }
+    }
 }
 impl From<String> for Refused { fn from(e: String) -> Self { Refused::Other(e) } }
 impl From<&str> for Refused { fn from(e: &str) -> Self { Refused::Other(e.into()) } }
-impl From<io::Error> for Refused { fn from(e: io::Error) -> Self { if e.kind() == io::ErrorKind::ResourceBusy { Refused::Changed } else { Refused::Other(e.to_string()) } } }
+/// What the error of a save says about a file that was left under a hidden name.
+fn left_hidden(e: &io::Error) -> Option<&StaysHidden> { e.get_ref()?.downcast_ref() }
+impl From<io::Error> for Refused {
+    fn from(e: io::Error) -> Self {
+        if let Some(h) = left_hidden(&e) { return Refused::Hidden(h.clone()) }
+        if e.kind() == io::ErrorKind::ResourceBusy { Refused::Changed } else { Refused::Other(e.to_string()) }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit { Rating(i8), Label(String), AddKeyword(String), RemoveKeyword(String) }
@@ -204,21 +222,85 @@ pub fn edit(path: &Path, edits: &[Edit]) -> Result<Tags, String> { edit_from(pat
 pub fn edit_from(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> { edit_seen(path, edits).map(|e| (e.old, e.new)) }
 
 /// The same, and how the photo's file was and is.
-pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> { fsutil::twice(|| edit_now(path, edits)) }
-
-fn edit_now(path: &Path, edits: &[Edit]) -> Result<Edited, String> {
-    const TRIES: u32 = 5;
+pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> {
     here(path)?;
-    for n in 1.. {
-        let was = stamps(path);
+    let (mut had, mut look) = (false, None);
+    let done = bring_back(path).and_then(|_| {
+        // Before the save: another photo can have the name by the time it fails.
+        look = Look::at(path);
+        fsutil::twice(|| match edit_now(path, edits, &mut had) {
+            // Ends the looking: with the file away, a second try would save as if there had been none.
+            Err(e @ (Refused::Hidden(_) | Refused::Inside(_))) => Ok(Err(e)),
+            done => done.map(Ok),
+        }).and_then(|done| done)
+    });
+    noted(path, look, done)
+}
+
+fn edit_now(path: &Path, edits: &[Edit], had: &mut bool) -> Result<Edited, Refused> {
+    here(path)?;
+    retried(path, had, |was| {
         let old = read(path)?;
         let mut tags = old.clone();
         let change = combine(&mut tags, edits);
         if change == Change::default() { return Ok(Edited { old, new: tags, rewritten: None }) }
-        match save(path, &change, was) {
-            Ok(rewritten) => return Ok(Edited { old, new: tags, rewritten }),
+        let rewritten = save(path, &change, was)?;
+        Ok(Edited { old, new: tags, rewritten })
+    })
+}
+
+/// The files that a save of this run left under a hidden name, each with the photo it was saved for
+/// and how that one was then.
+static HIDDEN: Mutex<Vec<(PathBuf, Option<Look>, StaysHidden)>> = Mutex::new(Vec::new());
+
+fn hidden_files() -> MutexGuard<'static, Vec<(PathBuf, Option<Look>, StaysHidden)>> { HIDDEN.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// How a mark or a rotation ended. A file that it left hidden is noted for `bring_back`.
+fn noted<T>(photo: &Path, look: Option<Look>, done: Result<T, Refused>) -> Result<T, String> {
+    if let Err(Refused::Hidden(h)) = &done { remember(photo, look, h) }
+    done.map_err(|e| e.to_string())
+}
+
+fn remember(photo: &Path, look: Option<Look>, left: &StaysHidden) {
+    let mut all = hidden_files();
+    // A put-back that failed leaves it as it was noted, with the photo it was saved for.
+    if all.iter().any(|(_, _, h)| h.hidden == left.hidden) { return }
+    let side = sidecar(photo);
+    all.retain(|(p, _, _)| sidecar(p) != side);
+    // A photo that is hidden itself isn't there at the next mark either.
+    let look = look.filter(|_| fsutil::is_taken(photo));
+    all.push((photo.into(), look, left.clone()));
+}
+
+/// A file that an earlier save left hidden gets its name back before anything is read or saved,
+/// or it would count as gone. Only if the photo is still the same one: a rename can have given its name to another.
+fn bring_back(path: &Path) -> Result<(), Refused> {
+    let side = sidecar(path);
+    let mut all = hidden_files();
+    let Some(i) = all.iter().position(|(p, _, _)| sidecar(p) == side) else { return Ok(()) };
+    let (photo, look, left) = &all[i];
+    // Something else has the name by now, and that is what counts.
+    if fsutil::is_taken(&left.file) { all.remove(i); return Ok(()) }
+    if Look::at(photo) != *look || !fsutil::is_taken(&left.hidden) { return Ok(()) }
+    match fsutil::twice(|| fsutil::rename_new(&left.hidden, &left.file)) {
+        Ok(()) => { all.remove(i); Ok(()) }
+        // Another one took it just now, such as the recovery.
+        Err(_) if !fsutil::is_taken(&left.hidden) => Err(Refused::Changed),
+        Err(_) => Err(Refused::Hidden(left.clone())),
+    }
+}
+
+/// Tries again if another app got there first. `had` says whether a look saw an `.xmp`: one that
+/// was there and is away now is being saved or moved, and never counts as none.
+fn retried<T>(path: &Path, had: &mut bool, mut once: impl FnMut(Stamps) -> Result<T, Refused>) -> Result<T, Refused> {
+    const TRIES: u32 = 5;
+    for n in 1.. {
+        let was = stamps(path);
+        let away = *had && was[1].is_none();
+        *had |= was[1].is_some();
+        match if away { Err(Refused::Changed) } else { once(was) } {
             Err(Refused::Changed) if n < TRIES => background::pause(std::time::Duration::from_millis(10 * n as u64)),
-            Err(e) => return Err(e.to_string()),
+            done => return done,
         }
     }
     unreachable!()
@@ -303,6 +385,248 @@ mod tests {
                 assert_eq!(written, after, "{name}");
             }
         }
+    }
+
+    /// What the next swap of this thread does instead of swapping.
+    fn instead(f: impl FnOnce(&Path, &Path) -> io::Result<()> + 'static) { fsutil::INSTEAD.set(Some(Box::new(f))) }
+
+    /// The system's call stops halfway, and the old file can't be put back.
+    fn stops_halfway(_new: &Path, old: &Path) -> io::Result<()> {
+        let hidden = fsutil::temp_carrying(old);
+        fs::rename(old, &hidden)?;
+        Err(io::Error::other(fsutil::StaysHidden { file: old.into(), hidden }))
+    }
+
+    /// The hidden files of this folder that carry `name`.
+    fn hidden(d: &Path, name: &str) -> Vec<PathBuf> { all_in(d).into_iter().filter(|p| p.file_name().and_then(|n| fsutil::carried(n.to_str()?)) == Some(name)).collect() }
+
+    /// An `.xmp` as a raw developer leaves it, with a field that BridgeCraft doesn't write.
+    const DEVELOPED: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+0.65"/></rdf:RDF></x:xmpmeta>"#;
+
+    #[test]
+    fn a_save_that_leaves_a_file_hidden_is_not_tried_again() {
+        let got = ["a.cr3", "b.png", "c.jpg"].map(|name| {
+            let d = tempfile::tempdir().unwrap();
+            let p = d.path().join(name);
+            // The file whose swap stops, and whether another one is swapped before it.
+            let (file, first) = match name {
+                "a.cr3" => (sidecar(&p), false),
+                "b.png" => (sidecar(&p), true),
+                _ => (p.clone(), false),
+            };
+            if name == "a.cr3" { fs::write(&p, "a photo").unwrap() } else { image::RgbImage::new(8, 8).save(&p).unwrap() }
+            if file != p { fs::write(&file, DEVELOPED).unwrap() }
+            let old = fs::read(&file).unwrap();
+            if first { instead(|new, old| { instead(stops_halfway); fs::rename(new, old) }) } else { instead(stops_halfway) }
+            let done = edit_seen(&p, &[Edit::Rating(3)]).map(|_| ());
+            let kept = hidden(d.path(), &fsutil::name_of(&file));
+            let said = match (&done, kept.as_slice()) {
+                (Ok(()), _) => "saved".to_string(),
+                (Err(e), [k]) if e.contains(&fsutil::name_of(k)) => "names the hidden file".into(),
+                (Err(e), _) => e.clone(),
+            };
+            (name, said, file.exists(), kept.len() == 1 && fs::read(&kept[0]).unwrap() == old)
+        });
+        assert_eq!(got, ["a.cr3", "b.png", "c.jpg"].map(|name| (name, "names the hidden file".to_string(), false, true)));
+    }
+
+    #[test]
+    fn a_tag_file_that_another_program_is_saving_is_not_taken_for_none() {
+        use io::ErrorKind::{NotFound, ResourceBusy};
+        // The first two are what the swap says then on Windows and elsewhere.
+        let got = [("a.cr3", ResourceBusy), ("a.cr3", NotFound), ("t.nef", ResourceBusy)].map(|(name, kind)| {
+            let d = tempfile::tempdir().unwrap();
+            let p = d.path().join(name);
+            let turned = name == "t.nef";
+            fs::write(&p, if turned { turn::alone(6) } else { b"a photo".to_vec() }).unwrap();
+            let (side, theirs) = (sidecar(&p), d.path().join("theirs"));
+            fs::write(&side, DEVELOPED).unwrap();
+            let to = theirs.clone();
+            instead(move |_, old| { fs::rename(old, to)?; Err(kind.into()) });
+            let mark = || if turned { turn::turn(&p, true) } else { edit_seen(&p, &[Edit::Rating(3)]).map(drop) };
+            let done = mark();
+            let while_away = (done.is_err(), !side.exists(), fs::read_to_string(&theirs).unwrap() == DEVELOPED);
+            // The other program is done.
+            fs::rename(&theirs, &side).unwrap();
+            mark().unwrap();
+            let s = fs::read_to_string(&side).unwrap();
+            let marked = if turned { xmp::orientation(&s) == Some(3) } else { xmp::read(&s).unwrap().rating == 3 };
+            (name, kind, while_away, (marked, s.contains("+0.65")))
+        });
+        let want = |name, kind| (name, kind, (true, true, true), (true, true));
+        assert_eq!(got, [want("a.cr3", ResourceBusy), want("a.cr3", NotFound), want("t.nef", ResourceBusy)]);
+    }
+
+    /// A star whose save stops halfway and leaves the file hidden.
+    fn stopped_star(p: &Path, stars: i8) {
+        instead(stops_halfway);
+        assert!(edit(p, &[Edit::Rating(stars)]).unwrap_err().contains(".bridgecraft-"));
+    }
+
+    #[test]
+    fn the_next_mark_puts_a_hidden_file_back() {
+        let got = ["a.cr3", "a.dng", "c.jpg", "t.nef"].map(|name| {
+            let d = tempfile::tempdir().unwrap();
+            let p = d.path().join(name);
+            // The photo that the stopped save is for. A DNG shares its `.xmp` with it.
+            let first = if name == "a.dng" { d.path().join("a.cr3") } else { p.clone() };
+            if name == "c.jpg" {
+                let mut plain = Cursor::new(Vec::new());
+                image::RgbImage::new(8, 8).write_to(&mut plain, image::ImageFormat::Jpeg).unwrap();
+                fs::write(&p, jpeg::with_xmp(plain.get_ref(), DEVELOPED).unwrap()).unwrap();
+            } else {
+                for f in [&first, &p] { fs::write(f, if name == "t.nef" { turn::alone(6) } else { b"a photo".to_vec() }).unwrap() }
+                fs::write(sidecar(&p), DEVELOPED).unwrap();
+            }
+            stopped_star(&first, 3);
+            let done = if name == "t.nef" { turn::turn(&p, true) } else { edit(&p, &[Edit::Label("Red".into())]).map(drop) };
+            let s = if name == "c.jpg" { fs::read(&p).ok().and_then(|b| jpeg::xmp(&b).unwrap()) } else { fs::read_to_string(sidecar(&p)).ok() }.unwrap_or_default();
+            let marked = if name == "t.nef" { xmp::orientation(&s) == Some(3) } else { xmp::read(&s).is_ok_and(|t| t.label == "Red") };
+            let left = [name, "a.xmp", "t.xmp"].iter().map(|n| hidden(d.path(), n).len()).sum::<usize>();
+            (name, done, marked, s.contains("+0.65"), left)
+        });
+        assert_eq!(got, ["a.cr3", "a.dng", "c.jpg", "t.nef"].map(|name| (name, Ok(()), true, true, 0)));
+    }
+
+    #[test]
+    fn a_hidden_file_never_goes_to_another_photo() {
+        let developed = |name: &str| {
+            let d = tempfile::tempdir().unwrap();
+            let p = d.path().join(name);
+            fs::write(&p, "a photo").unwrap();
+            fs::write(sidecar(&p), DEVELOPED).unwrap();
+            stopped_star(&p, 3);
+            (d, p)
+        };
+        let text = |p: &Path| fs::read_to_string(p).unwrap();
+
+        // The photo gets another name, and another photo gets its old one.
+        let (d, p) = developed("a.cr3");
+        fs::rename(&p, d.path().join("b.cr3")).unwrap();
+        fs::write(&p, "another photo").unwrap();
+        edit(&p, &[Edit::Rating(2)]).unwrap();
+        assert!(!text(&sidecar(&p)).contains("+0.65"), "another photo got its edits");
+        assert_eq!(hidden(d.path(), "a.xmp").len(), 1);
+
+        // Another program's file has the name by now. It stays, and the hidden one is forgotten.
+        let (d, p) = developed("a.cr3");
+        let theirs = xmp::edit(xmp::EMPTY, &Change { label: Some("Blue".into()), ..Change::default() }).unwrap();
+        fs::write(sidecar(&p), theirs).unwrap();
+        edit(&p, &[Edit::Rating(2)]).unwrap();
+        let s = text(&sidecar(&p));
+        assert_eq!((xmp::read(&s).unwrap().label, xmp::read(&s).unwrap().rating, s.contains("+0.65")), ("Blue".into(), 2, false));
+        fs::remove_file(sidecar(&p)).unwrap();
+        edit(&p, &[Edit::Rating(1)]).unwrap();
+        assert!(!text(&sidecar(&p)).contains("+0.65"), "a forgotten file came back");
+        assert!(matches!(hidden(d.path(), "a.xmp").as_slice(), [h] if text(h).contains("+0.65")));
+
+        // The `.xmp` beside a PNG is older than the picture once the picture is saved.
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("b.png");
+        image::RgbImage::new(8, 8).save(&p).unwrap();
+        let older = xmp::edit(DEVELOPED, &Change { rating: Some(1), ..Change::default() }).unwrap();
+        fs::write(sidecar(&p), &older).unwrap();
+        instead(|new, old| { instead(stops_halfway); fs::rename(new, old) });
+        let e = edit(&p, &[Edit::Rating(3)]).unwrap_err();
+        assert!(e.contains("saved in the picture") && e.contains(".bridgecraft-"), "{e}");
+        assert!(!hidden_files().iter().any(|(photo, _, _)| *photo == p), "it was remembered");
+        let tags = edit(&p, &[Edit::Label("Red".into())]).unwrap();
+        assert_eq!((tags.rating, tags.label.as_str()), (3, "Red"));
+        assert!(matches!(hidden(d.path(), "b.png.xmp").as_slice(), [h] if text(h) == older));
+    }
+
+    #[test]
+    fn a_photo_that_gets_the_name_during_the_save_gets_no_edits_with_it() {
+        // For a star and for a rotation, which notes the photo on its own.
+        for turned in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let at = |n: &str| d.path().join(n);
+            let p = at("a.cr3");
+            // A rotation has to be able to tell which way up the photo was taken.
+            for (n, plain) in [("a.cr3", "a photo"), ("c.cr3", "another photo")] {
+                fs::write(at(n), if turned { turn::alone(6) } else { plain.into() }).unwrap();
+            }
+            fs::write(sidecar(&p), DEVELOPED).unwrap();
+            let (name, first, second) = (p.clone(), at("b.cr3"), at("c.cr3"));
+            instead(move |new, old| { fs::rename(&name, first)?; fs::rename(second, &name)?; stops_halfway(new, old) });
+            let done = if turned { turn::turn(&p, true) } else { edit(&p, &[Edit::Rating(3)]).map(drop) };
+            assert!(done.unwrap_err().contains(".bridgecraft-"), "turned: {turned}");
+            edit(&p, &[Edit::Rating(2)]).unwrap();
+            assert!(!fs::read_to_string(sidecar(&p)).unwrap().contains("+0.65"), "another photo got its edits, turned: {turned}");
+            assert_eq!(hidden(d.path(), "a.xmp").len(), 1, "turned: {turned}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn older_tags_behind_a_link_never_replace_newer_ones() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("b.png");
+        image::RgbImage::new(8, 8).save(&p).unwrap();
+        let real = d.path().join("tags/b.txt");
+        fs::create_dir(d.path().join("tags")).unwrap();
+        fs::write(&real, xmp::edit(DEVELOPED, &Change { rating: Some(1), ..Change::default() }).unwrap()).unwrap();
+        std::os::unix::fs::symlink(&real, sidecar(&p)).unwrap();
+        instead(|new, old| { instead(stops_halfway); fs::rename(new, old) });
+        assert!(edit(&p, &[Edit::Rating(3)]).unwrap_err().contains(".bridgecraft-"));
+        let tags = edit(&p, &[Edit::Label("Red".into())]).unwrap();
+        assert_eq!((tags.rating, tags.label.as_str()), (3, "Red"));
+    }
+
+    #[test]
+    fn a_put_back_that_failed_keeps_the_photo_it_was_noted_for() {
+        let d = tempfile::tempdir().unwrap();
+        let at = |n: &str| d.path().join(n);
+        let (cr3, dng) = (at("a.cr3"), at("a.dng"));
+        for p in [&cr3, &dng] { fs::write(p, "a photo").unwrap() }
+        // It can't get its name back as long as the folder isn't there.
+        let left = StaysHidden { file: at("later/a.xmp"), hidden: at("kept.tmp") };
+        fs::write(&left.hidden, DEVELOPED).unwrap();
+        remember(&cr3, Look::at(&cr3), &left);
+        assert!(edit(&dng, &[Edit::Label("Red".into())]).unwrap_err().contains("kept.tmp"));
+        assert!(!sidecar(&dng).exists(), "saved as if there had been none");
+        // Nothing is in the way any more.
+        fs::create_dir(at("later")).unwrap();
+        edit(&cr3, &[Edit::Rating(2)]).unwrap();
+        assert!(!left.hidden.exists() && left.file.exists(), "the noted photo did not get its file back");
+    }
+
+    #[test]
+    fn a_hidden_file_that_is_out_of_reach_is_not_forgotten() {
+        let d = tempfile::tempdir().unwrap();
+        let (trip, away) = (d.path().join("trip"), d.path().join("away"));
+        fs::create_dir(&trip).unwrap();
+        let p = trip.join("a.cr3");
+        fs::write(&p, "a photo").unwrap();
+        fs::write(sidecar(&p), DEVELOPED).unwrap();
+        stopped_star(&p, 3);
+        // As when a network drive is away for a while.
+        fs::rename(&trip, &away).unwrap();
+        assert!(edit(&p, &[Edit::Label("Red".into())]).is_err());
+        fs::rename(&away, &trip).unwrap();
+        edit(&p, &[Edit::Label("Red".into())]).unwrap();
+        let s = fs::read_to_string(sidecar(&p)).unwrap();
+        assert_eq!((xmp::read(&s).unwrap().label.as_str(), s.contains("+0.65"), hidden(&trip, "a.xmp").len()), ("Red", true, 0));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_is_still_held_stays_hidden_and_nothing_is_written() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.cr3");
+        fs::write(&p, "a photo").unwrap();
+        fs::write(sidecar(&p), DEVELOPED).unwrap();
+        stopped_star(&p, 3);
+        let kept = hidden(d.path(), "a.xmp").remove(0);
+        // Read by others, but neither moved nor removed.
+        let program = std::fs::OpenOptions::new().read(true).share_mode(1).open(&kept).unwrap();
+        let e = edit(&p, &[Edit::Rating(4)]).unwrap_err();
+        assert!(e.contains(&fsutil::name_of(&kept)) && !sidecar(&p).exists(), "{e}");
+        drop(program);
+        edit(&p, &[Edit::Rating(4)]).unwrap();
+        let s = fs::read_to_string(sidecar(&p)).unwrap();
+        assert_eq!((xmp::read(&s).unwrap().rating, s.contains("+0.65"), kept.exists()), (4, true, false));
     }
 
     #[test]
