@@ -379,6 +379,38 @@ fn a_photo_changed_just_before_a_delete_is_made_again() {
     assert_eq!(high(&mut b, "p008.png"), 14);
 }
 
+/// Its name can be taken by another photo before a slow list is there, and then an old picture under it
+/// would be shown for that one.
+#[test]
+fn a_photo_that_left_has_no_picture_while_a_slow_list_is_awaited() {
+    let home = scratch();
+    let dir = home.join("in");
+    let beside = home.join("beside");
+    for d in [dir.join("a"), dir.join("c"), beside.clone()] { fs::create_dir_all(d).unwrap() }
+    let [it, near, other] = [("a", "0001.png"), ("a", "0002.png"), ("c", "0001.png")].map(|(d, name)| dir.join(d).join(name));
+    for (i, p) in [&it, &near, &other].into_iter().enumerate() { strip(p, rows(i) as u32) }
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &dir, &home);
+    settle_files(&mut b);
+    b.show_inside(true);
+    frames(&s, &mut b, "all three are listed", |b| b.files.entries.len() == 3);
+    settle_files(&mut b);
+    let at = (0..3).find(|&i| b.files.at(i).unwrap().path == it).unwrap();
+    b.act(Act::Pick(at));
+    b.act(Act::Review(true));
+    b.thumbs.keep_at_most(1 << 40);
+    frames(&s, &mut b, "all kept", |b| b.thumbs.kept_photos() == 3 && b.thumbs.loading() == 0);
+    s.rest(&mut b);
+    b.patience.files = Duration::ZERO;
+    let _list = b.open.listing_by_hand(Source::Deep(dir), b.look.hidden_files, vec![]);
+    b.act(Act::MoveFiles(beside.clone(), false));
+    frames(&s, &mut b, "moved", |b| !b.moving.is_busy());
+    assert!(beside.join("0001.png").exists(), "{}", b.message);
+    assert_eq!(b.files.entries.len(), 3, "the old list is still in sight");
+    assert!(!b.thumbs.is_kept(&it) && !b.thumbs.state_of(&it, b.look.thumb).0, "nothing stays under its name");
+    assert!(b.thumbs.is_kept(&near) && b.thumbs.is_kept(&other), "the others stay");
+}
+
 #[test]
 fn what_was_shown_while_folders_were_read_stays() {
     let (home, s, mut b) = folder(3);
