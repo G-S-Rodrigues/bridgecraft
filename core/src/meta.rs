@@ -85,8 +85,8 @@ fn write_png(path: &Path, change: &Change, was: Stamps) -> Result<Option<(Stamp,
         else if left != had { fsutil::replace_unchanged(&side, left.as_bytes(), was[1]).map(drop) }
         else { Ok(()) };
     done.map(|_| rewritten).map_err(|e| {
-        if left_hidden(&e).is_some() { return e.into() }
-        Refused::Other(tr!("saved in the picture, but {name} still has the old tags: {why}", name = fsutil::name_of(&side), why = e))
+        let why = tr!("saved in the picture, but {name} still has the old tags: {why}", name = fsutil::name_of(&side), why = e);
+        if left_hidden(&e).is_some() { Refused::Inside(why) } else { Refused::Other(why) }
     })
 }
 
@@ -187,11 +187,13 @@ type Stamps = [Option<Stamp>; 2];
 fn stamps(path: &Path) -> Stamps { [stamp(path), stamp(&sidecar(path))] }
 
 /// Why tags weren't saved. If another app got there first, it is worth trying again, but never
-/// after a save left a file under a hidden name: it would count as none.
-enum Refused { Changed, Hidden(StaysHidden), Other(String) }
+/// after a save left a file under a hidden name: it would count as none. `Inside`: the picture is saved,
+/// but its old `.xmp` stays hidden. Not tried again either, and never put back: its older tags come
+/// before those in the picture and would replace them.
+enum Refused { Changed, Hidden(StaysHidden), Inside(String), Other(String) }
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self { Refused::Changed => f.write_str(t("another app just changed this file")), Refused::Hidden(h) => h.fmt(f), Refused::Other(e) => f.write_str(e) }
+        match self { Refused::Changed => f.write_str(t("another app just changed this file")), Refused::Hidden(h) => h.fmt(f), Refused::Inside(e) | Refused::Other(e) => f.write_str(e) }
     }
 }
 impl From<String> for Refused { fn from(e: String) -> Self { Refused::Other(e) } }
@@ -228,7 +230,7 @@ pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> {
         look = Look::at(path);
         fsutil::twice(|| match edit_now(path, edits, &mut had) {
             // Ends the looking: with the file away, a second try would save as if there had been none.
-            Err(Refused::Hidden(h)) => Ok(Err(Refused::Hidden(h))),
+            Err(e @ (Refused::Hidden(_) | Refused::Inside(_))) => Ok(Err(e)),
             done => done.map(Ok),
         }).and_then(|done| done)
     });
@@ -260,9 +262,6 @@ fn noted<T>(photo: &Path, look: Option<Look>, done: Result<T, Refused>) -> Resul
 }
 
 fn remember(photo: &Path, look: Option<Look>, left: &StaysHidden) {
-    // By then the picture has the newer tags, and those in a PNG's old `.xmp` come before them:
-    // put back, it would replace them. By the ending, since the saved path need not be spelled like the photo's.
-    if is_png(photo) && ext_of(&left.file) == "xmp" { return }
     let mut all = hidden_files();
     // A put-back that failed leaves it as it was noted, with the photo it was saved for.
     if all.iter().any(|(_, _, h)| h.hidden == left.hidden) { return }
@@ -528,7 +527,8 @@ mod tests {
         let older = xmp::edit(DEVELOPED, &Change { rating: Some(1), ..Change::default() }).unwrap();
         fs::write(sidecar(&p), &older).unwrap();
         instead(|new, old| { instead(stops_halfway); fs::rename(new, old) });
-        assert!(edit(&p, &[Edit::Rating(3)]).unwrap_err().contains(".bridgecraft-"));
+        let e = edit(&p, &[Edit::Rating(3)]).unwrap_err();
+        assert!(e.contains("saved in the picture") && e.contains(".bridgecraft-"), "{e}");
         let tags = edit(&p, &[Edit::Label("Red".into())]).unwrap();
         assert_eq!((tags.rating, tags.label.as_str()), (3, "Red"));
         assert!(matches!(hidden(d.path(), "b.png.xmp").as_slice(), [h] if text(h) == older));
@@ -548,6 +548,22 @@ mod tests {
         edit(&p, &[Edit::Rating(2)]).unwrap();
         assert!(!fs::read_to_string(sidecar(&p)).unwrap().contains("+0.65"), "another photo got its edits");
         assert_eq!(hidden(d.path(), "a.xmp").len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn older_tags_behind_a_link_never_replace_newer_ones() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("b.png");
+        image::RgbImage::new(8, 8).save(&p).unwrap();
+        let real = d.path().join("tags/b.txt");
+        fs::create_dir(d.path().join("tags")).unwrap();
+        fs::write(&real, xmp::edit(DEVELOPED, &Change { rating: Some(1), ..Change::default() }).unwrap()).unwrap();
+        std::os::unix::fs::symlink(&real, sidecar(&p)).unwrap();
+        instead(|new, old| { instead(stops_halfway); fs::rename(new, old) });
+        assert!(edit(&p, &[Edit::Rating(3)]).unwrap_err().contains(".bridgecraft-"));
+        let tags = edit(&p, &[Edit::Label("Red".into())]).unwrap();
+        assert_eq!((tags.rating, tags.label.as_str()), (3, "Red"));
     }
 
     #[cfg(windows)]
