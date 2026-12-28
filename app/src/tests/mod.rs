@@ -36,6 +36,7 @@ mod place;
 mod rejects;
 mod remote;
 mod review;
+mod saved;
 mod selection;
 mod inside;
 mod share;

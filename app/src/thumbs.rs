@@ -13,11 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-pub const THUMB: u32 = 360;
-/// For large thumbnails and high-density screens.
-pub const SHARP: u32 = 720;
-/// Those that are saved for the next time.
-pub const KEPT_SIZES: [u32; 2] = [THUMB, SHARP];
+/// The sizes of thumbnails, and those of them that are saved for the next time.
+pub use bridgecraft_core::kept::{SHARP, THUMB, TIERS as KEPT_SIZES};
 pub const PREVIEW: u32 = 1800;
 const KEEP_THUMBS: usize = 400;
 const KEEP_SHARP: usize = 100;
