@@ -249,20 +249,22 @@ fn copy_access_rules(old: &Path, new: &File) {
     unsafe { libc::fcopyfile(old.as_raw_fd(), new.as_raw_fd(), std::ptr::null_mut(), libc::COPYFILE_ACL) };
 }
 
-/// Puts `new` in the place of `old` in one step.
+/// Puts `new` in the place of `old`, in one step except on Windows: there it takes two, and
+/// between them the old file has a hidden name that carries its own.
 #[cfg(not(windows))]
 pub fn swap(new: &Path, old: &Path) -> io::Result<()> { std::fs::rename(new, old) }
 #[cfg(windows)]
 pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
-    use windows::core::{HSTRING, PCWSTR};
+    if !old.is_file() { return std::fs::rename(new, old) }
+    swap_by(replace_file, new, old)
+}
+/// The system's call: `new` takes the place of `old`, whose file goes to the name `kept`.
+#[cfg(windows)]
+fn replace_file(new: &Path, old: &Path, kept: &Path) -> io::Result<()> {
+    use windows::core::HSTRING;
     use windows::Win32::Storage::FileSystem::{ReplaceFileW, REPLACE_FILE_FLAGS};
-    if old.exists() {
-        // SAFETY: both names are live, zero-ended strings; there is no backup, and the rest must be empty.
-        let done = unsafe { ReplaceFileW(&HSTRING::from(old), &HSTRING::from(new), PCWSTR::null(), REPLACE_FILE_FLAGS(0), None, None) };
-        if done.is_ok() { return Ok(()) }
-        // Some disks, such as those of cameras and networks, can't do this. A rename can still save the contents.
-    }
-    std::fs::rename(new, old)
+    // SAFETY: all three names are live, zero-ended strings, and the rest must be empty.
+    unsafe { ReplaceFileW(&HSTRING::from(old), &HSTRING::from(new), &HSTRING::from(kept), REPLACE_FILE_FLAGS(0), None, None) }.map_err(|e| io::Error::from_raw_os_error(e.code().0 & 0xFFFF))
 }
 
 /// `swap` around the system's call, which `replace` stands for: `replace(new, old, kept)` puts
@@ -417,6 +419,42 @@ mod tests {
         if std::os::windows::fs::symlink_file(&file, &one).is_err() { return }
         std::os::windows::fs::symlink_file("one.jpg", &two).unwrap();
         assert!(with_mark(&two, hidden).is_some_and(|p| p.ends_with("c.jpg")));
+    }
+
+    #[test]
+    fn windows_keeps_the_old_file_only_until_the_new_one_is_there() {
+        use crate::fsutil::temp_beside;
+        // A folder with a photo and the new file for it.
+        let photo = || {
+            let d = tempfile::tempdir().unwrap();
+            let old = d.path().join("a.jpg");
+            let new = temp_beside(&old);
+            std::fs::write(&old, "old").unwrap();
+            std::fs::write(&new, "new").unwrap();
+            (d, new, old)
+        };
+        let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|_| "nothing".into());
+        let number = |d: &Path| std::fs::read_dir(d).unwrap().count();
+
+        let (d, new, old) = photo();
+        let kept = d.path().join("kept");
+        replace_file(&new, &old, &kept).unwrap();
+        assert_eq!((read(&kept), read(&old)), ("old".into(), "new".into()));
+
+        // As a save does it, while another program reads the photo.
+        let (d, new, old) = photo();
+        let held = hold(&old).unwrap().expect("this disk can tell");
+        let reader = File::open(&old).unwrap();
+        swap(&new, &old).unwrap();
+        drop((held, reader));
+        assert_eq!((read(&old), number(d.path())), ("new".into(), 1));
+
+        // As by a strict scanner, which lets nobody else have the new file.
+        let (d, new, old) = photo();
+        let scanner = OpenOptions::new().read(true).share_mode(0).open(&new).unwrap();
+        assert!(swap(&new, &old).is_err());
+        drop(scanner);
+        assert_eq!((read(&old), read(&new), number(d.path())), ("old".into(), "new".into(), 2));
     }
 }
 
