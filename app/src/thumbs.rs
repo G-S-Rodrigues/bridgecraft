@@ -7,6 +7,7 @@ use crate::ahead::{self, Ahead, Watch};
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::kept::Kept;
 use bridgecraft_core::meta::turn;
+use bridgecraft_core::rename::Step;
 use bridgecraft_core::pictures::{self, can_show, Ours};
 use eframe::egui::{self, ColorImage, Rect, TextureFilter, TextureHandle, TextureOptions};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -844,6 +845,29 @@ impl Thumbs {
         // Failed ones get another chance.
         self.slots.retain(|k, s| k.1 == Want::Icon || !matches!(s.pic, Pic::Failed));
         self.note_files(files);
+    }
+
+    /// These photos have new names. Call it after the rename, and before the place is listed again.
+    pub fn follow(&mut self, steps: &[Step]) {
+        let to: HashMap<&Path, &Path> = steps.iter().filter(|s| s.from != s.to).map(|s| (s.from.as_path(), s.to.as_path())).collect();
+        if to.is_empty() { return }
+        // What is there under a new name that no photo leaves belonged to a file that is gone.
+        let new: HashSet<&Path> = to.values().copied().collect();
+        self.drop_of(|p| new.contains(p) && !to.contains_key(p));
+        // Jobs of the old names go, and are asked for in the next frame. An icon's would leave its slot
+        // waiting for ever: `load_again` sees to those.
+        let mut queue = self.queue.0.lock().unwrap();
+        let Jobs { new, system, bar, ahead, .. } = &mut *queue;
+        for line in [new, system, bar, ahead] { line.retain(|job| job.key.1 == Want::Icon || !to.contains_key(job.key.0.as_path())) }
+        drop(queue);
+        // Each map is taken apart and built again, so that a swap can't put one photo's picture over another's.
+        // Of a renamed photo only what is ready goes along: the rest is asked for again.
+        self.slots = std::mem::take(&mut self.slots).into_iter().filter_map(|(key, slot)| match to.get(key.0.as_path()) {
+            Some(new) if key.1 != Want::Icon => matches!(slot.pic, Pic::Ready(_)).then(|| ((new.to_path_buf(), key.1), slot)),
+            _ => Some((key, slot)),
+        }).collect();
+        self.seen = std::mem::take(&mut self.seen).into_iter().map(|(p, was)| (to.get(p.as_path()).map_or(p, |new| new.to_path_buf()), was)).collect();
+        self.ahead.follow(&to);
     }
 
     /// Call once a frame.
@@ -1978,6 +2002,114 @@ mod tests {
         t.forget_waiting_icons();
         assert_eq!(lines(&t)[0], of_a(1), "the pictures' jobs stay, the icon's is gone");
         assert!(!has_picture(&t, "*.txt") && has_picture(&t, "*.pdf"));
+    }
+
+    fn steps(names: &[(&str, &str)]) -> Vec<Step> { names.iter().map(|&(from, to)| Step { from: from.into(), to: to.into() }).collect() }
+    /// A kept picture and a texture of this width, which tells whose it is.
+    fn both_of(t: &mut Thumbs, ctx: &egui::Context, path: &str, width: usize) {
+        t.ahead.put_large(path.into(), Arc::new(square(width)));
+        let texture = Pic::Ready(ctx.load_texture("t", square(width), TextureOptions::LINEAR));
+        t.slots.insert((path.into(), Want::Picture(PREVIEW)), Slot { pic: texture, used: t.clock, request: 0 });
+    }
+    /// The widths of the kept picture and of the texture of this name.
+    fn widths(t: &Thumbs, path: &str) -> (Option<usize>, Option<usize>) {
+        let texture = t.slots.get(&(path.into(), Want::Picture(PREVIEW))).and_then(|s| match &s.pic { Pic::Ready(t) => Some(t.resolution()[0]), _ => None });
+        (t.ahead.large(Path::new(path)).map(|i| i.width()), texture)
+    }
+    fn all_widths(t: &Thumbs) -> [(Option<usize>, Option<usize>); 6] { ["a", "b", "c", "d", "e", "f"].map(|n| widths(t, n)) }
+    fn of(width: usize) -> (Option<usize>, Option<usize>) { (Some(width), Some(width)) }
+
+    #[test]
+    fn pictures_go_along_with_a_swap_and_a_row() {
+        let e = an_entry();
+        let ctx = egui::Context::default();
+        let none = (None, None);
+        let forth = steps(&[("a", "b"), ("b", "a"), ("c", "d"), ("d", "e")]);
+        let back = steps(&[("b", "a"), ("a", "b"), ("d", "c"), ("e", "d")]);
+        // With stamps that tell the photos apart, and with stamps that don't.
+        for sizes in [[1, 2, 3, 4, 5], [7; 5]] {
+            let (mut t, _tx) = with_results();
+            t.keep_at_most(1 << 30);
+            let [a, b, c, d, f] = sizes;
+            t.note_files(&files_of(&e, &[("a", a), ("b", b), ("c", c), ("d", d), ("f", f)]));
+            for (rank, (name, width)) in [("a", 10), ("b", 20), ("c", 30), ("d", 40), ("e", 60), ("f", 50)].into_iter().enumerate() {
+                both_of(&mut t, &ctx, name, width);
+                t.ahead.rank.insert(name.into(), rank);
+            }
+            let (all, leftover) = (t.ahead.bytes(), t.ahead.size(Path::new("e")).unwrap());
+
+            t.follow(&forth);
+            assert_eq!(all_widths(&t), [of(20), of(10), none, of(30), of(40), of(50)]);
+            assert_eq!(t.ahead.bytes(), all - leftover);
+            let now = files_of(&e, &[("a", b), ("b", a), ("d", c), ("e", d), ("f", f)]);
+            t.retain_known(&now);
+            assert_eq!(all_widths(&t), [of(20), of(10), none, of(30), of(40), of(50)], "each stamp went along");
+
+            t.follow(&back);
+            assert_eq!(all_widths(&t), [of(10), of(20), of(30), of(40), none, of(50)]);
+            t.retain_known(&files_of(&e, &[("a", a), ("b", b), ("c", c), ("d", d), ("f", f)]));
+            assert_eq!(all_widths(&t), [of(10), of(20), of(30), of(40), none, of(50)]);
+        }
+
+        // The ranks went along too, so that little memory drops the furthest.
+        let (mut t, _tx) = with_results();
+        t.keep_at_most(1 << 30);
+        for (rank, (name, width)) in [("a", 10), ("b", 20), ("c", 30), ("d", 40), ("f", 50)].into_iter().enumerate() {
+            both_of(&mut t, &ctx, name, width);
+            t.ahead.rank.insert(name.into(), rank);
+        }
+        t.follow(&forth);
+        t.keep_at_most(t.ahead.bytes() - 4 * (50 * 50 + 40 * 40));
+        t.update(&ctx);
+        let kept = ["a", "b", "d", "e", "f"].map(|n| t.ahead.large(Path::new(n)).is_some());
+        assert_eq!(kept, [true, true, true, false, false], "f and the one that was d were the furthest");
+    }
+
+    #[test]
+    fn an_answer_for_an_old_name_is_ignored() {
+        let (mut t, tx) = with_results();
+        let ctx = egui::Context::default();
+        t.keep_at_most(1 << 30);
+        loading_slot(&mut t, "a", PREVIEW, 1);
+        send(&tx, "a", PREVIEW, 1, true);
+        both_of(&mut t, &ctx, "b", 2);
+        t.requests = 2;
+        {
+            let mut q = t.queue.0.lock().unwrap();
+            let Jobs { new, system, bar, ahead, .. } = &mut *q;
+            for (request, line) in [new, system, bar, ahead].into_iter().enumerate() {
+                for name in ["a", "b", "c"] { line.push_back(Job::new((name.into(), Want::Picture(SHARP)), name.into(), 10 + request as u64)) }
+            }
+        }
+        t.follow(&steps(&[("a", "b"), ("b", "a")]));
+        t.update(&ctx);
+        assert_eq!(widths(&t, "a"), of(2), "b's picture, not the answer for a");
+        assert_eq!(request_of(&t, "b", PREVIEW), None);
+        assert!(t.ahead.large(Path::new("b")).is_none());
+        assert!(matches!(t.get(Path::new("b"), PREVIEW), Pic::Loading));
+        assert_eq!(request_of(&t, "b", PREVIEW), Some(3), "asked for anew");
+        let q = t.queue.0.lock().unwrap();
+        let waiting = [&q.new, &q.system, &q.bar, &q.ahead].map(|line| line.iter().filter(|j| j.request >= 10).map(|j| (j.key.0.to_str().unwrap().to_owned(), j.request)).collect::<Vec<_>>());
+        assert_eq!(waiting, [10, 11, 12, 13].map(|r| vec![("c".to_owned(), r)]));
+    }
+
+    #[test]
+    fn a_changed_photo_does_not_fit_after_its_rename_either() {
+        let e = an_entry();
+        let ctx = egui::Context::default();
+        let renamed = |listed, refreshed: bool| {
+            let (mut t, _tx) = with_results();
+            t.keep_at_most(1 << 30);
+            t.note_files(&files_of(&e, &[("a", 10)]));
+            both_of(&mut t, &ctx, "a", 2);
+            if refreshed { t.refresh(Path::new("a")) }
+            t.follow(&steps(&[("a", "b")]));
+            t.retain_known(&files_of(&e, &[("b", listed)]));
+            has_picture(&t, "b")
+        };
+        assert!(!renamed(20, false), "changed outside");
+        assert!(renamed(10, false), "as it was");
+        assert!(!renamed(10, true), "noticed, and its new picture not there yet");
     }
 
     fn far_job(n: u64, needs: u64) -> Job { Job { bar: Some(BarJob::Far), ..job(n, needs) } }

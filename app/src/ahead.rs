@@ -227,6 +227,16 @@ impl Ahead {
         let_go(out);
         self.arrived += 1;
     }
+    /// These photos have other names now. All change at once, and what is kept takes as much as before.
+    pub fn follow(&mut self, to: &HashMap<&Path, &Path>) {
+        let new = |p: PathBuf| to.get(p.as_path()).map_or(p, |new| new.to_path_buf());
+        self.kept = std::mem::take(&mut self.kept).into_iter().map(|(p, both)| (new(p), both)).collect();
+        self.rank = std::mem::take(&mut self.rank).into_iter().map(|(p, rank)| (new(p), rank)).collect();
+        self.in_sight = self.in_sight.take().map(new);
+        self.near = std::mem::take(&mut self.near).into_iter().map(new).collect();
+        self.shown = std::mem::take(&mut self.shown).into_iter().map(new).collect();
+        self.arrived += 1;
+    }
     pub fn forget_all(&mut self) {
         let_go(self.kept.drain().map(|k| k.1).collect());
         self.bytes = 0;
