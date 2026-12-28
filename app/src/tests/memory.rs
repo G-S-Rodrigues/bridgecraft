@@ -252,3 +252,24 @@ fn less_memory_counts_at_once() {
     b.thumbs.keep_at_most(1 << 40);
     frames(&s, &mut b, "all kept again", |b| b.thumbs.kept_photos() == 60);
 }
+
+#[test]
+fn far_ones_are_asked_for_again_once_memory_is_back() {
+    let (_home, s, mut b) = folder(60);
+    b.thumbs.hold_far(true);
+    review_with_room(&mut b);
+    // The neighbours are decoded as ever, however long that takes here.
+    frames(&s, &mut b, "the neighbours are kept", |b| b.thumbs.kept_photos() >= 9);
+    // More is kept than one photo at its largest takes, so that there is room for one further away, and
+    // the same room at each of the readings below.
+    b.thumbs.keep_one("elsewhere".into(), eframe::egui::ColorImage::filled([2200, 2200], eframe::egui::Color32::BLACK));
+    b.thumbs.say_free(22 * G / 10);
+    s.rest(&mut b);
+    assert!(b.thumbs.waiting_to_be_kept() > 0, "one waits");
+    b.thumbs.say_free(G);
+    s.rest(&mut b);
+    assert_eq!(b.thumbs.waiting_to_be_kept(), 0, "nothing far waits");
+    b.thumbs.say_free(22 * G / 10);
+    s.rest(&mut b);
+    assert!(b.thumbs.waiting_to_be_kept() > 0, "asked for again, with nothing else changed");
+}

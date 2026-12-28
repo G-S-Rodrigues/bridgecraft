@@ -43,7 +43,7 @@ fn lifts(from: Pos2, to: Pos2, row: Rect) -> bool {
 
 /// What the photos to keep were last worked out from.
 #[derive(PartialEq)]
-pub struct Asked { cursor: usize, version: u64, all_read: bool, shown: Vec<PathBuf>, room: u64, arrived: u64, small: Option<u32> }
+pub struct Asked { cursor: usize, version: u64, all_read: bool, shown: Vec<PathBuf>, room: u64, low: bool, arrived: u64, small: Option<u32> }
 
 /// Which photos are made ready before they are asked for, as places from the current one, the nearest first.
 const NEAR: [isize; 11] = [1, -1, 2, -2, 3, -3, 4, 5, 6, 7, 8];
@@ -110,7 +110,7 @@ impl Bridge {
     pub fn ready_further(&mut self, shown: &[PathBuf]) {
         if cfg!(target_arch = "wasm32") || self.in_room() { return }
         let (cursor, all_read) = (self.files.cursor, self.is_all_read());
-        let now = Asked { cursor, version: self.files.version, all_read, shown: shown.to_vec(), room: self.thumbs.room(), arrived: self.thumbs.arrived(), small: self.thumbs.small };
+        let now = Asked { cursor, version: self.files.version, all_read, shown: shown.to_vec(), room: self.thumbs.room(), low: self.thumbs.low(), arrived: self.thumbs.arrived(), small: self.thumbs.small };
         // Only when something has changed: it looks at hundreds of files.
         if self.further.as_ref() == Some(&now) { return }
         let files = &self.files;

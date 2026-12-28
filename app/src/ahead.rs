@@ -170,6 +170,8 @@ pub struct Ahead {
     pub room: u64,
     /// What the free memory has said, and what it has said since.
     pub free: Free,
+    /// Whether the newest reading found less free than what kept photos never take.
+    pub low: bool,
     pub watch: Arc<Mutex<Watch>>,
     /// The nearer a photo, the lower its number. The furthest go first.
     pub rank: HashMap<PathBuf, usize>,

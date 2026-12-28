@@ -474,7 +474,7 @@ impl Thumbs {
         let half = queue.limit.unwrap_or(MOST_DECODING).min(MOST_DECODING) / 2;
         let (mut far_waiting, most_waiting) = (0, 2 * queue.most_ahead);
         let named = order.iter().enumerate().skip(near.len().min(order.len())).filter_map(|(rank, &path)| {
-            if shown.iter().any(|p| p == path) { Some((path, BarJob::Any)) } else { (rank < fits).then_some((path, BarJob::Far)) }
+            if shown.iter().any(|p| p == path) { Some((path, BarJob::Any)) } else { (rank < fits && !self.ahead.low).then_some((path, BarJob::Far)) }
         });
         for (path, mark) in named {
             let far = mark == BarJob::Far;
@@ -582,6 +582,9 @@ impl Thumbs {
         if held { q.ahead_begun += 1000 } else { q.ahead_begun -= 1000 }
         self.queue.1.notify_all();
     }
+    /// As if this large picture had been made and kept.
+    #[cfg(test)]
+    pub fn keep_one(&mut self, path: PathBuf, img: ColorImage) { self.ahead.put_large(path, Arc::new(img)) }
     /// Lets the kept photos take so much, whatever the free memory says.
     #[cfg(test)]
     pub fn keep_at_most(&mut self, bytes: u64) {
@@ -613,7 +616,8 @@ impl Thumbs {
             self.ahead.free.after(&readings, self.ahead.bytes());
             self.queue.0.lock().unwrap().far_memory = newest.map(|free| free.saturating_sub(ahead::SPARE));
             self.queue.1.notify_all();
-            if newest.is_some_and(|free| free < ahead::SPARE) { self.take_back_far() }
+            self.ahead.low = newest.is_some_and(|free| free < ahead::SPARE);
+            if self.ahead.low { self.take_back_far() }
         }
         if self.ahead.hidden {
             // Also what is on its way, or a window that nobody sees would fill up again.
@@ -723,6 +727,8 @@ impl Thumbs {
 
     /// What the kept photos may take together.
     pub fn room(&self) -> u64 { self.ahead.room }
+    /// Whether so little is free that nothing further away is asked for.
+    pub fn low(&self) -> bool { self.ahead.low }
     /// Raised whenever a picture arrives or is forgotten.
     pub fn arrived(&self) -> u64 { self.ahead.arrived }
 
@@ -1986,5 +1992,15 @@ mod tests {
             assert!(t.asked_of(&far[0]), "its place stays, taking back all: {all}");
             assert!(t.queue.0.lock().unwrap().system.iter().any(|j| j.bar.is_none()), "as one that is wanted");
         }
+    }
+
+    #[test]
+    fn nothing_far_is_asked_for_in_the_last_of_the_memory() {
+        let (mut t, _tx) = with_room();
+        t.ahead.put_large("old".into(), Arc::new(square(2200))); // more than one photo at its largest
+        t.say_free(1 << 30);
+        t.heed();
+        ask(&mut t, &many("f", 2));
+        assert!(far_line(&t).is_empty(), "{:?}", far_line(&t));
     }
 }
