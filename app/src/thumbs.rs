@@ -417,6 +417,9 @@ fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<M
     }
 }
 
+/// The small picture of a photo, from its large one.
+fn smaller(large: &image::RgbaImage, side: u32) -> image::RgbaImage { image::DynamicImage::ImageRgba8(large.clone()).thumbnail(side, side).into_rgba8() }
+
 fn colors(i: image::RgbaImage) -> ColorImage { ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw()) }
 
 /// Waits for a job that can be done now, and says what to do with it.
@@ -701,5 +704,43 @@ mod tests {
         t.get(&saved, THUMB);
         wait_for("the saved one", || { t.update(&ctx); matches!(t.get(&saved, THUMB), Pic::Ready(_)) });
         assert!(matches!(t.get(&other, THUMB), Pic::Loading));
+    }
+
+    /// Slow colour changes and hard edges 300 px apart. With `lines`, one quarter has soft fine ones 3 px apart.
+    fn like_a_photo(w: u32, h: u32, lines: bool) -> image::RgbImage {
+        image::RgbImage::from_fn(w, h, |x, y| {
+            if lines && x < w / 2 && y < h / 2 { return image::Rgb([if x % 3 == 0 { 100 } else { 155 }; 3]) }
+            let edge = if (x / 300 + y / 300) % 2 == 0 { 40 } else { 200 };
+            image::Rgb([(x * 255 / w) as u8, (y * 255 / h) as u8, edge])
+        })
+    }
+
+    #[test]
+    fn a_small_picture_from_the_large_one_looks_the_same() {
+        let dir = tempfile::tempdir().unwrap();
+        let decoded = |p: &Path, side| match pictures::decode_ourselves(p, side) { Ours::Done(Some(i)) => i, _ => panic!("{p:?} at {side}") };
+        for (w, h, lines) in [(3000, 2000, true), (2000, 3000, true), (1000, 700, false), (300, 200, false)] {
+            let p = dir.path().join(format!("{w}x{h}.png"));
+            like_a_photo(w, h, lines).save(&p).unwrap();
+            let large = decoded(&p, PREVIEW);
+            for side in [SHARP, THUMB] {
+                let (of_photo, of_large) = (decoded(&p, side), smaller(&large, side));
+                let off = |a: u32, b: u32| a.abs_diff(b);
+                assert!(off(of_photo.width(), of_large.width()) <= 1 && off(of_photo.height(), of_large.height()) <= 1,
+                    "{w}x{h} at {side}: {:?} from the photo, {:?} from the large one", of_photo.dimensions(), of_large.dimensions());
+                let (wide, high) = (of_photo.width().min(of_large.width()), of_photo.height().min(of_large.height()));
+                let (mut sum, mut far) = (0u64, 0u64);
+                for (x, y) in (0..high).flat_map(|y| (0..wide).map(move |x| (x, y))) {
+                    let (a, b) = (of_photo.get_pixel(x, y).0, of_large.get_pixel(x, y).0);
+                    let each = [0, 1, 2].map(|c| a[c].abs_diff(b[c]));
+                    sum += each.iter().map(|&d| u64::from(d)).sum::<u64>();
+                    far += u64::from(each.iter().any(|&d| d > 24));
+                }
+                let pixels = u64::from(wide) * u64::from(high);
+                let (mean, share) = (sum as f64 / (pixels * 3) as f64, far as f64 / pixels as f64);
+                println!("figures {w}x{h} at {side}: mean {mean:.2}, off by more than 24: {:.3}%", share * 100.0);
+                assert!(mean <= 3.0 && share <= 0.01, "{w}x{h} at {side}: mean {mean:.2}, share {share:.4}");
+            }
+        }
     }
 }
