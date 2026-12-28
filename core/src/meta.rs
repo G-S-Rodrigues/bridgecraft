@@ -529,6 +529,7 @@ mod tests {
         instead(|new, old| { instead(stops_halfway); fs::rename(new, old) });
         let e = edit(&p, &[Edit::Rating(3)]).unwrap_err();
         assert!(e.contains("saved in the picture") && e.contains(".bridgecraft-"), "{e}");
+        assert!(!hidden_files().iter().any(|(photo, _, _)| *photo == p), "it was remembered");
         let tags = edit(&p, &[Edit::Label("Red".into())]).unwrap();
         assert_eq!((tags.rating, tags.label.as_str()), (3, "Red"));
         assert!(matches!(hidden(d.path(), "b.png.xmp").as_slice(), [h] if text(h) == older));
