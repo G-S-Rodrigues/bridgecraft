@@ -2673,3 +2673,12 @@ Resta da leggere {n} file. Riprova tra un attimo, o aggiorna se non cambia | Res
 
 Show or hide the photo bar
 Mostra o nascondi la barra delle foto
+
+Memory for photos
+Memoria per le foto
+
+{size}, about {n} photos
+{size}, circa {n} foto
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+Questo numero di foto intorno a quella attuale resta pronto. Con poca memoria libera sono meno

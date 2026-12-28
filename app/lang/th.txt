@@ -2673,3 +2673,12 @@ Rejected files that filters hide are included.
 
 Show or hide the photo bar
 แสดงหรือซ่อนแถบภาพ
+
+Memory for photos
+หน่วยความจำสำหรับภาพถ่าย
+
+{size}, about {n} photos
+{size} ประมาณ {n} ภาพ
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+ภาพถ่ายรอบภาพปัจจุบันจะถูกเตรียมไว้ตามจำนวนนี้ ถ้าหน่วยความจำว่างเหลือน้อย จำนวนจะลดลง

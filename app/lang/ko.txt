@@ -2674,3 +2674,12 @@ Rejected files that filters hide are included.
 
 Show or hide the photo bar
 사진 막대 보이기 또는 숨기기
+
+Memory for photos
+사진용 메모리
+
+{size}, about {n} photos
+{size}, 사진 약 {n}장
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+현재 사진 앞뒤의 사진을 이 수까지 준비해 둬요. 남은 메모리가 적으면 줄어들어요

@@ -2673,3 +2673,12 @@ Dotyczy to też odrzuconych plików ukrytych przez filtry.
 
 Show or hide the photo bar
 Pokaż lub ukryj pasek zdjęć
+
+Memory for photos
+Pamięć na zdjęcia
+
+{size}, about {n} photos
+{size}, około {n} zdjęć
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+Tyle zdjęć wokół bieżącego jest trzymanych w gotowości. Gdy wolnej pamięci jest mało, jest ich mniej

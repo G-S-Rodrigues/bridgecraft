@@ -78,6 +78,8 @@ pub struct Look {
     pub drag_to: Option<PathBuf>,
     /// The row of small photos in the large view.
     pub photo_bar: bool,
+    /// How many GB the photos may be kept and decoded in.
+    pub memory: u64,
     /// Remembered, unlike the rest here.
     pub hidden_files: bool,
     pub left_open: bool,
@@ -92,7 +94,7 @@ impl Default for Look {
     fn default() -> Look {
         Look {
             view: View::Thumbnails, cell: 170.0, columns: 1, captions: true, grid_lines: false, thumb: SHARP, reveal: false, on_screen: vec![], drag: None, drag_to: None,
-            photo_bar: true, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
+            photo_bar: true, memory: crate::ahead::USUAL, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
         }
     }
 }
@@ -380,6 +382,7 @@ const CELL: &str = "thumbnail size";
 const SORT: &str = "sort";
 const DOWN: &str = ", descending";
 const BAR: &str = "photo bar";
+const MEMORY: &str = "memory for photos";
 impl Bridge {
     /// Also without a frame, and with little held for a window that nobody sees.
     pub fn heed_memory(&mut self) { self.thumbs.heed_memory(self.tray.hidden) }
@@ -390,6 +393,9 @@ impl Bridge {
         if let Some(c) = cell { self.look.cell = c.clamp(*crate::bars::CELLS.start(), *crate::bars::CELLS.end()) }
         // Shown unless it was switched off.
         if from.get_string(BAR).as_deref() == Some("off") { self.look.photo_bar = false }
+        // One of those that can be chosen, or the usual one: never more than was asked for.
+        let memory = from.get_string(MEMORY).and_then(|m| m.parse().ok()).filter(|m| crate::ahead::CHOICES.contains(m));
+        if let Some(gb) = memory { self.look.memory = gb }
         let sort = from.get_string(SORT).unwrap_or_default();
         let (name, down) = sort.strip_suffix(DOWN).map_or((sort.as_str(), false), |s| (s, true));
         if let Some(by) = crate::bars::SORTS.iter().find(|s| s.1 == name) { self.files.sort_by(by.0, down) }
@@ -415,6 +421,7 @@ impl eframe::App for Bridge {
     fn save(&mut self, to: &mut dyn eframe::Storage) { 
         to.set_string(CELL, self.look.cell.round().to_string());
         to.set_string(BAR, if self.look.photo_bar { "on" } else { "off" }.into());
+        to.set_string(MEMORY, self.look.memory.to_string());
         to.set_string(SORT, format!("{}{}", crate::bars::sort_name(self.files.sort.0), if self.files.sort.1 { DOWN } else { "" }));
     }
     /// Only the window and what `save` says. What egui itself keeps isn't worth a file.
@@ -429,6 +436,7 @@ impl Bridge {
         self.self_shot(&ctx);
         // Every large picture brings the small one that the grid shows. A browser and a room have sizes of their own.
         self.thumbs.small = (!cfg!(target_arch = "wasm32") && !self.in_room()).then_some(self.look.thumb);
+        self.thumbs.memory = self.look.memory;
         self.thumbs.update(&ctx);
         if !self.review { self.thumbs.fill_bar(&[]) }
         // Not `review`: the Filmstrip view is as close, and would take back in each frame what it asked for.

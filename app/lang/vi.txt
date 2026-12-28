@@ -2673,3 +2673,12 @@ Gồm cả các tệp bị từ chối đang bị bộ lọc ẩn.
 
 Show or hide the photo bar
 Hiện hoặc ẩn thanh ảnh
+
+Memory for photos
+Bộ nhớ cho ảnh
+
+{size}, about {n} photos
+{size}, khoảng {n} ảnh
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+Chừng này ảnh quanh ảnh hiện tại được chuẩn bị sẵn. Khi còn ít bộ nhớ trống thì số ảnh ít hơn

@@ -1,5 +1,6 @@
 //! Photos further away, kept ready while there is memory for them.
 use super::*;
+use crate::ahead;
 use crate::thumbs::PREVIEW;
 use bridgecraft_core::entry::SortBy;
 
@@ -208,4 +209,46 @@ fn at_rest_nothing_is_drawn() {
     s.ctx.set_request_repaint_callback(move |_| { counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst); });
     for _ in 0..10 { b.thumbs.say_free(22 * G / 10) }
     assert_eq!(repaints.load(std::sync::atomic::Ordering::SeqCst), 0, "no frame is asked for");
+}
+
+#[test]
+fn the_memory_is_chosen_in_the_window_menu() {
+    let (_home, s, mut b) = folder(1);
+    let choose = |b: &mut Bridge| {
+        s.click_text(b, "Window");
+        s.click_text(b, "Memory for photos");
+    };
+    choose(&mut b);
+    s.click_text(&mut b, "8 GB, about 610 photos");
+    assert_eq!(b.look.memory, 8);
+    choose(&mut b);
+    // A radio button that is marked has a dot in its ring.
+    let rings = |b: &mut Bridge, row: &str| {
+        let at = s.rest(b).into_iter().find(|t| t.text == row).unwrap_or_else(|| panic!("{row} is not on screen")).at;
+        s.shapes(b, vec![]).into_iter().filter(|c| matches!(&c.shape, egui::Shape::Circle(o) if o.center.y > at.min.y && o.center.y < at.max.y && o.center.x < at.min.x && o.center.x > at.min.x - 30.0)).count()
+    };
+    let (marked, not) = (rings(&mut b, "8 GB, about 610 photos"), rings(&mut b, "4 GB, about 180 photos"));
+    assert!(marked > not, "the row is marked: {marked} and {not}");
+}
+
+#[test]
+fn less_memory_counts_at_once() {
+    let (_home, s, mut b) = all_kept(0);
+    let shown = texture(&mut b);
+    assert_eq!(b.thumbs.room(), ahead::most_kept(4));
+    b.look.memory = 2;
+    s.frame(&mut b, vec![]);
+    assert_eq!((b.thumbs.room(), b.thumbs.decoding_share()), (ahead::most_kept(2), Some(ahead::decoding(2))), "in the next frame");
+    b.look.memory = 4;
+    // Strips are too small to fill any setting, so the room itself is made small.
+    let one = b.thumbs.kept_bytes() / 60;
+    b.thumbs.keep_at_most(20 * one);
+    s.frame(&mut b, vec![]);
+    let left = b.thumbs.kept_photos();
+    assert!((18..=22).contains(&left), "room for 20: {left}");
+    let at = |b: &Bridge, name: &str| b.files.entries.iter().find(|e| e.name == name).unwrap().path.clone();
+    assert!(b.thumbs.is_kept(&at(&b, "p001.png")) && !b.thumbs.is_kept(&at(&b, "p059.png")), "the nearest stay");
+    assert_eq!(texture(&mut b), shown);
+    b.thumbs.keep_at_most(1 << 40);
+    frames(&s, &mut b, "all kept again", |b| b.thumbs.kept_photos() == 60);
 }

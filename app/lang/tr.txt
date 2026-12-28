@@ -2673,3 +2673,12 @@ Filtrelerin gizlediği reddedilen dosyalar da dahildir.
 
 Show or hide the photo bar
 Fotoğraf şeridini göster veya gizle
+
+Memory for photos
+Fotoğraflar için bellek
+
+{size}, about {n} photos
+{size}, yaklaşık {n} fotoğraf
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+Geçerli fotoğrafın çevresinde bu kadar fotoğraf hazır tutulur. Boş bellek azsa sayı düşer

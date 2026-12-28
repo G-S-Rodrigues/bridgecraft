@@ -2673,3 +2673,12 @@ Berkas ditolak yang disembunyikan filter juga termasuk.
 
 Show or hide the photo bar
 Tampilkan atau sembunyikan bilah foto
+
+Memory for photos
+Memori untuk foto
+
+{size}, about {n} photos
+{size}, sekitar {n} foto
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+Sebanyak ini foto di sekitar foto saat ini selalu disiapkan. Jika sisa memori sedikit, jumlahnya berkurang

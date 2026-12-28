@@ -271,6 +271,8 @@ pub struct Thumbs {
     requests: u64,
     /// The size of the small pictures. One comes along with every large one. None: each is made by itself, as in a browser.
     pub small: Option<u32>,
+    /// How many GB the photos may be kept and decoded in.
+    pub memory: u64,
     /// Photos kept in ordinary memory, beyond those that are textures.
     ahead: Ahead,
 }
@@ -295,7 +297,7 @@ impl Thumbs {
         start_workers(&queue, &tx, ctx, kept.clone(), MOST_DECODING);
         let mut ahead = Ahead::default();
         ahead.ctx = Some(ctx.clone());
-        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None, ahead }
+        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None, memory: ahead::USUAL, ahead }
     }
 
     pub fn get(&mut self, path: &Path, size: u32) -> &Pic { self.request((path.to_path_buf(), Want::Picture(size)), path) }
@@ -549,6 +551,9 @@ impl Thumbs {
     /// As if the thread that reads the free memory had found so much.
     #[cfg(test)]
     pub fn say_free(&mut self, bytes: u64) { hear(&self.ahead.watch, &self.queue, self.ahead.ctx.as_ref(), Some(bytes)) }
+    /// What decoding may hold together, if a setting says so.
+    #[cfg(test)]
+    pub fn decoding_share(&self) -> Option<u64> { self.queue.0.lock().unwrap().limit }
     #[cfg(test)]
     pub fn kept_bytes(&self) -> u64 { self.ahead.bytes() }
     /// How many photos are kept with their large picture.
@@ -609,7 +614,9 @@ impl Thumbs {
             self.take_back();
             self.ahead.arrived += 1;
         }
-        self.ahead.room = if self.ahead.hidden { 0 } else { self.ahead.free.at_most(ahead::most_kept(ahead::USUAL)) };
+        self.ahead.room = if self.ahead.hidden { 0 } else { self.ahead.free.at_most(ahead::most_kept(self.memory)) };
+        let decoding = Some(ahead::decoding(self.memory));
+        if std::mem::replace(&mut self.queue.0.lock().unwrap().limit, decoding) != decoding { self.queue.1.notify_all() }
         self.ahead.trim();
         let can_drop = self.ahead.can_drop();
         self.ahead.watch.lock().unwrap().can_drop = can_drop;
@@ -1071,7 +1078,7 @@ mod tests {
     fn picked(q: &mut Jobs, worker: Worker, most: u64) -> Option<u64> { q.pick(worker, most).map(|(j, _)| j.request) }
 
     fn without_workers() -> Thumbs {
-        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0, small: None, ahead: Default::default() }
+        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0, small: None, memory: ahead::USUAL, ahead: Default::default() }
     }
 
     /// As many files that claim to be 8000x5000 pixels, too small to be believed, so that they fail at once.
