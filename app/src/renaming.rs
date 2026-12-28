@@ -79,8 +79,10 @@ impl Bridge {
         // Until the end, also if it fails: what is decoded while names change isn't saved.
         let kept = self.thumbs.kept.clone();
         let _renaming = kept.as_ref().map(|k| k.renaming());
+        // Names may have changed halfway, and which ones isn't known, so no picture stays.
         if let Err(e) = rename::apply(&steps, &self.config) { self.load(); self.message = e; return }
         self.files.follow(&steps);
+        self.thumbs.follow(&steps);
         if let Some(k) = &kept { k.follow(&steps) }
         let lost = arranged::follow(&steps).err();
         self.files.selected = steps.iter().map(|s| s.to.clone()).collect();
@@ -89,7 +91,7 @@ impl Bridge {
         self.taking_back.remember(if undoing { vec![] } else { rename::undo(&steps) }, vec![]);
         self.change_library(move |l| l.follow(&steps));
         self.forms.dialog = Dialog::None;
-        self.load();
+        self.load_again();
         self.say_order(lost);
     }
 

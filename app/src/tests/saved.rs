@@ -179,3 +179,31 @@ fn a_raw_rotation_and_a_failed_rename_are_counted_too() {
     assert!(shoot.at("a.jpg").exists(), "{}", b.message);
     assert_ne!(kept.changes(), turned, "after the rename");
 }
+
+/// A rotation of a RAW photo is only a note beside it, so its facts tell the window to make it again.
+/// Without facts from before there is nothing to compare them with.
+#[test]
+fn a_raw_photo_rotated_before_it_was_read_is_made_again() {
+    let shoot = Shoot::new(&["a.jpg"]);
+    let [turned_here, read_first] = ["b.nef", "c.nef"].map(|n| shoot.at(n));
+    // A TIFF header that only says which way up the camera was.
+    for raw in [&turned_here, &read_first] { fs::write(raw, b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x01\0\0\0\0\0\0").unwrap() }
+    let mut b = shoot.open();
+    for raw in [&turned_here, &read_first] { assert!(matches!(b.thumbs.noted(raw), Some(Some(_))), "noted when it was listed") }
+
+    b.files.facts.clear();
+    b.tagger.turn(turned_here.clone(), true);
+    settle(&mut b);
+    assert_eq!(b.thumbs.noted(&turned_here), Some(None), "made again after the rotation");
+
+    // The folder's reader came after the write and before the writer's report: its facts have the new turn.
+    b.files.facts.clear();
+    bridgecraft_core::meta::turn::turn(&read_first, true).unwrap();
+    b.tagger.reports.read_facts(&read_first);
+    b.collect_tags();
+    assert!(matches!(b.thumbs.noted(&read_first), Some(Some(_))), "the first facts alone say nothing");
+    let done = crate::tagger::Done { path: read_first.clone(), ticket: 0, result: Ok(Default::default()), did: crate::tagger::Did::Turned, stamps: None };
+    b.tagger.reports.tags.send(done).unwrap();
+    b.collect_tags();
+    assert_eq!(b.thumbs.noted(&read_first), Some(None), "made again also with the facts there before the report");
+}
