@@ -222,13 +222,17 @@ pub fn edit_from(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> { 
 /// The same, and how the photo's file was and is.
 pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> {
     here(path)?;
-    let mut had = false;
-    let done = bring_back(path).and_then(|_| fsutil::twice(|| match edit_now(path, edits, &mut had) {
-        // Ends the looking: with the file away, a second try would save as if there had been none.
-        Err(Refused::Hidden(h)) => Ok(Err(Refused::Hidden(h))),
-        done => done.map(Ok),
-    }).and_then(|done| done));
-    noted(path, done)
+    let (mut had, mut look) = (false, None);
+    let done = bring_back(path).and_then(|_| {
+        // Before the save: another photo can have the name by the time it fails.
+        look = Look::at(path);
+        fsutil::twice(|| match edit_now(path, edits, &mut had) {
+            // Ends the looking: with the file away, a second try would save as if there had been none.
+            Err(Refused::Hidden(h)) => Ok(Err(Refused::Hidden(h))),
+            done => done.map(Ok),
+        }).and_then(|done| done)
+    });
+    noted(path, look, done)
 }
 
 fn edit_now(path: &Path, edits: &[Edit], had: &mut bool) -> Result<Edited, Refused> {
@@ -250,12 +254,12 @@ static HIDDEN: Mutex<Vec<(PathBuf, Option<Look>, StaysHidden)>> = Mutex::new(Vec
 fn hidden_files() -> MutexGuard<'static, Vec<(PathBuf, Option<Look>, StaysHidden)>> { HIDDEN.lock().unwrap_or_else(|e| e.into_inner()) }
 
 /// How a mark or a rotation ended. A file that it left hidden is noted for `bring_back`.
-fn noted<T>(photo: &Path, done: Result<T, Refused>) -> Result<T, String> {
-    if let Err(Refused::Hidden(h)) = &done { remember(photo, h) }
+fn noted<T>(photo: &Path, look: Option<Look>, done: Result<T, Refused>) -> Result<T, String> {
+    if let Err(Refused::Hidden(h)) = &done { remember(photo, look, h) }
     done.map_err(|e| e.to_string())
 }
 
-fn remember(photo: &Path, left: &StaysHidden) {
+fn remember(photo: &Path, look: Option<Look>, left: &StaysHidden) {
     // By then the picture has the newer tags, and those in a PNG's old `.xmp` come before them:
     // put back, it would replace them. By the ending, since the saved path need not be spelled like the photo's.
     if is_png(photo) && ext_of(&left.file) == "xmp" { return }
@@ -264,7 +268,9 @@ fn remember(photo: &Path, left: &StaysHidden) {
     if all.iter().any(|(_, _, h)| h.hidden == left.hidden) { return }
     let side = sidecar(photo);
     all.retain(|(p, _, _)| sidecar(p) != side);
-    all.push((photo.into(), Look::at(photo), left.clone()));
+    // A photo that is hidden itself isn't there at the next mark either.
+    let look = look.filter(|_| fsutil::is_taken(photo));
+    all.push((photo.into(), look, left.clone()));
 }
 
 /// A file that an earlier save left hidden gets its name back before anything is read or saved,
@@ -526,6 +532,22 @@ mod tests {
         let tags = edit(&p, &[Edit::Label("Red".into())]).unwrap();
         assert_eq!((tags.rating, tags.label.as_str()), (3, "Red"));
         assert!(matches!(hidden(d.path(), "b.png.xmp").as_slice(), [h] if text(h) == older));
+    }
+
+    #[test]
+    fn a_photo_that_gets_the_name_during_the_save_gets_no_edits_with_it() {
+        let d = tempfile::tempdir().unwrap();
+        let at = |n: &str| d.path().join(n);
+        let p = at("a.cr3");
+        fs::write(&p, "a photo").unwrap();
+        fs::write(at("c.cr3"), "another photo").unwrap();
+        fs::write(sidecar(&p), DEVELOPED).unwrap();
+        let (name, first, second) = (p.clone(), at("b.cr3"), at("c.cr3"));
+        instead(move |new, old| { fs::rename(&name, first)?; fs::rename(second, &name)?; stops_halfway(new, old) });
+        assert!(edit(&p, &[Edit::Rating(3)]).unwrap_err().contains(".bridgecraft-"));
+        edit(&p, &[Edit::Rating(2)]).unwrap();
+        assert!(!fs::read_to_string(sidecar(&p)).unwrap().contains("+0.65"), "another photo got its edits");
+        assert_eq!(hidden(d.path(), "a.xmp").len(), 1);
     }
 
     #[cfg(windows)]

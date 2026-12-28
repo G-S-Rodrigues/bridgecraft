@@ -7,6 +7,7 @@
 use crate::words::t;
 use super::{bring_back, here, jpeg, noted, png, retried, sidecar, sidecar_text, Opened, Refused, Stamps};
 use crate::entry::{ext_of, is_raw};
+use crate::rename::Look;
 use crate::{facts, files, fsutil, xmp};
 use std::io::Cursor;
 use std::path::Path;
@@ -26,8 +27,12 @@ pub fn turn(path: &Path, right: bool) -> Result<(), String> {
     here(path)?;
     if !can_turn(path) { return Err(t("only JPEG, PNG, TIFF and RAW photos can be rotated").into()) }
     let quarters = if right { 1 } else { 3 };
-    let done = bring_back(path).and_then(|_| retried(path, &mut false, |was| turn_now(path, quarters, was)));
-    noted(path, done)
+    let mut look = None;
+    let done = bring_back(path).and_then(|_| {
+        look = Look::at(path);
+        retried(path, &mut false, |was| turn_now(path, quarters, was))
+    });
+    noted(path, look, done)
 }
 
 fn turn_now(path: &Path, quarters: usize, was: Stamps) -> Result<(), Refused> {
