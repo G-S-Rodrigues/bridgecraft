@@ -261,7 +261,12 @@ fn less_memory_counts_at_once() {
 fn far_ones_are_asked_for_again_once_memory_is_back() {
     let (_home, s, mut b) = folder(60);
     b.thumbs.hold_far(true);
-    review_with_room(&mut b);
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    // Until a reading is known there is no room for far ones. So this waits for all others, the bar's too:
+    // one that came later would take the room, or be counted below.
+    loaded(&s, &mut b);
+    b.thumbs.say_free(64 * G);
     // The neighbours are decoded as ever, however long that takes here.
     frames(&s, &mut b, "the neighbours are kept", |b| b.thumbs.kept_photos() >= 9);
     // More is kept than a photo at its largest takes, so that there is room for one further away, and the
