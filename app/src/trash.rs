@@ -30,7 +30,8 @@ fn take_out(to_bin: fn(&[PathBuf]) -> Result<(), String>, going: &[PathBuf], cou
         if !files::is_online_only(p) && !files::is_online_only(&meta::sidecar(p)) && guarded(|| meta::read(p)).is_ok_and(|t| t.rating == -1) {
             let failed = to_bin(std::slice::from_ref(p)).err();
             // Gone also when it was its sidecar that couldn't follow.
-            if !fsutil::is_taken(p) { done.moved.push(p.clone()) }
+            // A file that is still there stayed, also when the Bin said that all went well.
+            if !fsutil::is_taken(p) { done.moved.push(p.clone()) } else if failed.is_none() { done.stayed += 1 }
             if failed.is_some() { done.problem = failed; break }
         } else { done.stayed += 1 }
         count.fetch_add(1, SeqCst);
@@ -230,6 +231,17 @@ mod tests {
             assert_eq!((done.moved.len(), done.stayed), (0, 3));
             assert!(online.iter().all(|p| p.exists()) && side.exists());
         }
+    }
+
+    #[test]
+    fn a_file_the_bin_leaves_behind_counts_as_stayed() {
+        fn says_yes(_: &[PathBuf]) -> Result<(), String> { Ok(()) }
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("a.png");
+        picture(&file);
+        rate(&file, -1);
+        let done = take_out(says_yes, std::slice::from_ref(&file), &AtomicUsize::new(0), &AtomicBool::new(false));
+        assert_eq!((done.moved.len(), done.stayed, done.problem), (0, 1, None));
     }
 
     #[test]
