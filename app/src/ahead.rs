@@ -1,6 +1,11 @@
 //! Photos kept in memory beyond those on the graphics chip, so that going to them needs no decoding:
 //! how much memory they may take, and which of them.
 use crate::thumbs::{PREVIEW, SHARP};
+use bridgecraft_core::background;
+use eframe::egui::{self, ColorImage};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// What can be chosen, in GB.
 pub const CHOICES: [u64; 6] = [2, 3, 4, 6, 8, 10];
@@ -97,6 +102,89 @@ impl Free {
         }
         self.limit = kept.saturating_add(free - CALM);
     }
+}
+
+/// A photo as it is kept: its large picture, and the small one of the size named.
+#[derive(Default)]
+struct Both { large: Option<Arc<ColorImage>>, small: Option<(u32, Arc<ColorImage>)> }
+
+impl Both {
+    fn bytes(&self) -> u64 { [self.large.as_ref(), self.small.as_ref().map(|s| &s.1)].into_iter().flatten().map(|i| bytes_of(i)).sum() }
+}
+fn bytes_of(i: &ColorImage) -> u64 { i.pixels().len() as u64 * 4 }
+
+/// The pictures kept in ordinary memory, which become textures when they come near.
+#[derive(Default)]
+pub struct Ahead {
+    /// To make textures with, once a frame has been drawn.
+    pub ctx: Option<egui::Context>,
+    kept: HashMap<PathBuf, Both>,
+    bytes: u64,
+    /// The most that the kept pictures may take together.
+    pub room: u64,
+    /// The nearer a photo, the lower its number. The furthest go first.
+    pub rank: HashMap<PathBuf, usize>,
+    /// The photo in sight and its neighbours, which are never dropped.
+    pub in_sight: Option<PathBuf>,
+    pub near: Vec<PathBuf>,
+    /// Those that the photo bar shows ahead, which are never dropped either.
+    pub shown: Vec<PathBuf>,
+    /// The requests for pictures that nobody waits for: they become no texture.
+    pub only: HashSet<u64>,
+    /// How many pictures have arrived, so that one may look again at what to ask for.
+    pub arrived: u64,
+    /// Small textures made from what is kept, in this frame.
+    pub small_uploads: u8,
+}
+
+impl Ahead {
+    pub fn large(&self, path: &Path) -> Option<&Arc<ColorImage>> { self.kept.get(path)?.large.as_ref() }
+    pub fn small(&self, path: &Path, side: u32) -> Option<&Arc<ColorImage>> { self.kept.get(path)?.small.as_ref().filter(|s| s.0 == side).map(|s| &s.1) }
+
+    pub fn put_large(&mut self, path: PathBuf, img: Arc<ColorImage>) { self.put(path, |both| both.large = Some(img)) }
+    pub fn put_small(&mut self, path: PathBuf, side: u32, img: Arc<ColorImage>) { self.put(path, |both| both.small = Some((side, img))) }
+    fn put(&mut self, path: PathBuf, change: impl FnOnce(&mut Both)) {
+        let both = self.kept.entry(path).or_default();
+        self.bytes -= both.bytes();
+        change(both);
+        self.bytes += both.bytes();
+    }
+
+    /// The file has changed.
+    pub fn forget(&mut self, path: &Path) {
+        if let Some(both) = self.kept.remove(path) { self.bytes -= both.bytes() }
+        self.arrived += 1;
+    }
+    pub fn forget_all(&mut self) {
+        let_go(self.kept.drain().map(|k| k.1).collect());
+        self.bytes = 0;
+        self.rank.clear();
+        (self.in_sight, self.near, self.shown) = (None, vec![], vec![]);
+        self.only.clear();
+        self.arrived += 1;
+    }
+
+    /// Drops what goes over the room: first what has no place in line, then the furthest. Never the photo
+    /// in sight, its neighbours, or what the bar shows ahead.
+    pub fn trim(&mut self) {
+        if self.bytes <= self.room { return }
+        let held: HashSet<&PathBuf> = self.in_sight.iter().chain(&self.near).chain(&self.shown).collect();
+        let mut out: Vec<(usize, PathBuf)> = self.kept.keys().filter(|p| !held.contains(p))
+            .map(|p| (self.rank.get(p).copied().unwrap_or(usize::MAX), p.clone())).collect();
+        out.sort_by_key(|(rank, _)| *rank);
+        let mut gone = vec![];
+        while self.bytes > self.room {
+            let Some(both) = out.pop().and_then(|(_, path)| self.kept.remove(&path)) else { break };
+            self.bytes -= both.bytes();
+            gone.push(both);
+        }
+        let_go(gone);
+    }
+}
+
+/// Giving much memory back to the system could cost a frame, so many at once go on a thread of their own.
+fn let_go(gone: Vec<Both>) {
+    if gone.len() > 8 { background::once("letting go of pictures", move || drop(gone)); }
 }
 
 #[cfg(test)]

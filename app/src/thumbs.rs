@@ -3,6 +3,7 @@
 use bridgecraft_core::background;
 use bridgecraft_core::entry::{self, ext_of, Entry, Kind, Stamp};
 use bridgecraft_core::icons::Session;
+use crate::ahead::Ahead;
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::kept::Kept;
 use bridgecraft_core::pictures::{self, can_show, Ours};
@@ -28,6 +29,8 @@ const PIECE: usize = 2048;
 /// The size system icons are fetched at.
 const ICON: u32 = 256;
 const KEEP_ICONS: usize = 200;
+/// Small pictures that are kept in ordinary memory, made into textures in one frame.
+const SMALL_A_FRAME: u8 = 4;
 /// Pictures being decoded at the same time may hold this much together. Named once, where the workers are started.
 const MOST_DECODING: u64 = 2 << 30;
 
@@ -226,6 +229,8 @@ pub struct Thumbs {
     requests: u64,
     /// The size of the small pictures. One comes along with every large one. None: each is made by itself, as in a browser.
     pub small: Option<u32>,
+    /// Photos kept in ordinary memory, beyond those that are textures.
+    ahead: Ahead,
 }
 
 /// Programs, shortcuts and folders each have their own icon. So may files with
@@ -246,7 +251,7 @@ impl Thumbs {
         let queue: Queue = Default::default();
         let (tx, results) = mpsc::channel();
         start_workers(&queue, &tx, ctx, kept.clone(), MOST_DECODING);
-        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None }
+        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None, ahead: Default::default() }
     }
 
     pub fn get(&mut self, path: &Path, size: u32) -> &Pic { self.request((path.to_path_buf(), Want::Picture(size)), path) }
@@ -260,12 +265,20 @@ impl Thumbs {
         let near = nearest_first.iter().rev().map(|p| (p.as_path(), PREVIEW, true));
         let shown = in_sight.into_iter().flat_map(|p| [THUMB, SHARP, OWN_SIZE, PREVIEW].map(|side| (p, side, false)));
         let mut waiting = vec![];
+        // Those of the near ones that need only a texture, the furthest first.
+        let mut kept = vec![];
+        let jumped = self.ahead.in_sight.as_deref() != in_sight;
+        self.ahead.in_sight = in_sight.map(Path::to_path_buf);
+        self.ahead.near = nearest_first.to_vec();
         let mut queue = self.queue.0.lock().unwrap();
         for (from, side, ask) in near.chain(shown) {
             let key = (from.to_path_buf(), Want::Picture(side));
             if let Some(slot) = self.slots.get_mut(&key) {
                 slot.used = clock;
+                self.ahead.only.remove(&slot.request);
                 if matches!(slot.pic, Pic::Loading) { waiting.push((key, from, None)) }
+            } else if ask && self.ahead.large(from).is_some() {
+                kept.push(key);
             } else if ask {
                 self.requests += 1;
                 let also = claim_small(&mut self.slots, &mut queue, self.small, from, self.requests, clock);
@@ -273,6 +286,13 @@ impl Thumbs {
                 waiting.push((key, from, Some((self.requests, also))));
             }
         }
+        // The frame that shows a new photo uploads only that one, and each frame after it one more.
+        if !jumped {
+            if let Some(key) = kept.pop() {
+                if let Some(pic) = self.from_kept(&key) { self.slots.insert(key, Slot { pic, used: clock, request: 0 }); }
+            }
+        }
+        if !kept.is_empty() { if let Some(ctx) = &self.ahead.ctx { ctx.request_repaint() } }
         if waiting.is_empty() { return }
         let Jobs { new: line, system, .. } = &mut *queue;
         for (key, from, new) in waiting {
@@ -294,6 +314,16 @@ impl Thumbs {
     /// What is there of a photo: small, or else large. Asks for nothing.
     pub fn there(&mut self, path: &Path) -> Option<&TextureHandle> {
         let small = self.small.unwrap_or(SHARP);
+        let wanted = (path.to_path_buf(), Want::Picture(small));
+        if !self.slots.contains_key(&wanted) && self.ahead.small(path, small).is_some() {
+            // Only a few a frame: a wide bar full of them would hold up the frame that shows the photo.
+            if self.ahead.small_uploads < SMALL_A_FRAME {
+                self.ahead.small_uploads += 1;
+                if let Some(pic) = self.from_kept(&wanted) { self.slots.insert(wanted, Slot { pic, used: self.clock, request: 0 }); }
+            } else if let Some(ctx) = &self.ahead.ctx {
+                ctx.request_repaint();
+            }
+        }
         let (side, key) = self.first_ready(path, [small, if small == SHARP { THUMB } else { SHARP }, PREVIEW])?;
         let clock = self.clock;
         let slot = self.slots.get_mut(&key)?;
@@ -331,7 +361,8 @@ impl Thumbs {
                 queue.bar.push_back(job);
                 continue
             }
-            let mut there = false;
+            // Of a kept photo only the small picture serves the bar, which uploads no large one for it.
+            let mut there = self.ahead.small(path, side).is_some();
             for other in [THUMB, SHARP, PREVIEW] {
                 let Some(slot) = self.slots.get_mut(&(path.clone(), Want::Picture(other))) else { continue };
                 there = true;
@@ -365,6 +396,9 @@ impl Thumbs {
         self.queue.0.lock().unwrap().most_for_bar = workers;
         self.queue.1.notify_all();
     }
+    /// Lets the kept photos take so much, whatever the free memory says.
+    #[cfg(test)]
+    pub fn keep_at_most(&mut self, bytes: u64) { self.ahead.room = bytes }
     #[cfg(test)]
     pub fn icons_asked(&self) -> usize { self.slots.keys().filter(|k| k.1 == Want::Icon).count() }
 
@@ -375,6 +409,14 @@ impl Thumbs {
     /// A picture that was made before. Asks for nothing.
     pub fn had(&mut self, path: &Path) -> Option<&TextureHandle> {
         let clock = self.clock;
+        if self.first_ready(path, [PREVIEW, SHARP, THUMB]).is_none() {
+            // The small one first, which is cheaper to upload.
+            for side in [self.small.unwrap_or(SHARP), PREVIEW] {
+                let key = (path.to_path_buf(), Want::Picture(side));
+                if self.slots.contains_key(&key) { continue }
+                if let Some(pic) = self.from_kept(&key) { self.slots.insert(key, Slot { pic, used: clock, request: 0 }); break }
+            }
+        }
         let (_, key) = self.first_ready(path, [PREVIEW, SHARP, THUMB])?;
         let slot = self.slots.get_mut(&key)?;
         slot.used = clock;
@@ -429,7 +471,12 @@ impl Thumbs {
 
     fn request(&mut self, key: Key, from: &Path) -> &Pic {
         let clock = self.clock;
-        if !self.slots.contains_key(&key) {
+        if let Some(slot) = self.slots.get(&key) {
+            // Someone looks at it after all.
+            self.ahead.only.remove(&slot.request);
+        } else if let Some(pic) = self.from_kept(&key) {
+            self.slots.insert(key.clone(), Slot { pic, used: clock, request: 0 });
+        } else {
             self.requests += 1;
             let mut queue = self.queue.0.lock().unwrap();
             let mut job = Job::new(key.clone(), from.to_path_buf(), self.requests);
@@ -443,6 +490,13 @@ impl Thumbs {
         &slot.pic
     }
 
+    /// A texture of a picture that is kept, if this one is.
+    fn from_kept(&self, key: &Key) -> Option<Pic> {
+        let Want::Picture(side) = key.1 else { return None };
+        let img = if side == PREVIEW { self.ahead.large(&key.0) } else { self.ahead.small(&key.0, side) }?;
+        Some(Pic::Ready(self.ahead.ctx.as_ref()?.load_texture("picture", img.clone(), TextureOptions::LINEAR)))
+    }
+
     /// The file has changed. What is on screen stays until its new picture is
     /// ready; the rest is made again when it is next shown.
     pub fn refresh(&mut self, path: &Path) {
@@ -453,7 +507,9 @@ impl Thumbs {
             if job.key.0 != path { queue.bar.push_back(job) }
             else if matches!(self.slots.get(&job.key), Some(s) if s.request == job.request && matches!(s.pic, Pic::Loading)) { self.slots.remove(&job.key); }
         }
-        self.slots.retain(|k, s| k.0 != path || s.used + 1 >= clock);
+        // What nobody waits for is asked for again where it belongs.
+        self.slots.retain(|k, s| k.0 != path || s.used + 1 >= clock && !self.ahead.only.contains(&s.request));
+        self.ahead.forget(path);
         let Jobs { new, system, .. } = &mut *queue;
         for jobs in [new, system] { jobs.retain(|job| job.key.0 != path) }
         let kind = Kind::of(path);
@@ -487,13 +543,20 @@ impl Thumbs {
     /// Call once a frame.
     pub fn update(&mut self, ctx: &egui::Context) {
         self.clock += 1;
+        self.ahead.ctx = Some(ctx.clone());
+        self.ahead.small_uploads = 0;
         while let Ok((key, request, img)) = self.results.try_recv() {
-            let Some(slot) = self.slots.get_mut(&key).filter(|s| s.request == request) else { continue };
+            self.ahead.arrived += 1;
+            let only = self.ahead.only.contains(&request);
+            // A small picture is kept with its large one, not when it was made for the grid alone.
+            let beside_large = matches!(key.1, Want::Picture(side) if Some(side) == self.small) && (only || self.ahead.large(&key.0).is_some()
+                || self.slots.get(&(key.0.clone(), Want::Picture(PREVIEW))).is_some_and(|s| s.request == request));
+            let Some(slot) = self.slots.get(&key).filter(|s| s.request == request) else { continue };
             // A picture that can't be made again is better old than missing.
             if img.is_none() && matches!(slot.pic, Pic::Ready(_) | Pic::Pieces(..)) { continue }
             // Icons are often drawn far smaller than they are; mipmaps keep them smooth.
             let how = if key.1 == Want::Icon { TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear)) } else { TextureOptions::LINEAR };
-            slot.pic = match img {
+            let pic = match img {
                 None => Pic::Failed,
                 Some(all) if key.1 == Want::Picture(OWN_SIZE) => {
                     // Enlarged, each pixel shows as it is.
@@ -506,9 +569,24 @@ impl Thumbs {
                     }).collect();
                     Pic::Pieces(size, Arc::new(pieces))
                 }
-                Some(mut all) => all.pop().map_or(Pic::Failed, |(_, i)| Pic::Ready(ctx.load_texture("picture", i, how))),
+                Some(mut all) => match all.pop() {
+                    None => Pic::Failed,
+                    Some((_, i)) => {
+                        let i = Arc::new(i);
+                        let kept = match key.1 {
+                            Want::Picture(PREVIEW) => { self.ahead.put_large(key.0.clone(), i.clone()); true }
+                            Want::Picture(side) if beside_large => { self.ahead.put_small(key.0.clone(), side, i.clone()); true }
+                            _ => false,
+                        };
+                        // One that nobody waits for becomes no texture.
+                        if kept && only { self.slots.remove(&key); continue }
+                        Pic::Ready(ctx.load_texture("picture", i, how))
+                    }
+                },
             };
+            if let Some(slot) = self.slots.get_mut(&key) { slot.pic = pic }
         }
+        self.ahead.trim();
         for (want, keep) in [(Want::Picture(THUMB), KEEP_THUMBS), (Want::Picture(SHARP), KEEP_SHARP), (Want::Icon, KEEP_ICONS), (Want::Picture(PREVIEW), KEEP_PREVIEWS), (Want::Picture(OWN_SIZE), 1)] { self.evict(want, keep) }
     }
 
@@ -533,6 +611,7 @@ impl Thumbs {
         queue.system.clear();
         queue.bar.clear();
         drop(queue);
+        self.ahead.forget_all();
         self.slots.retain(|k, s| k.1 == Want::Icon && !matches!(s.pic, Pic::Loading));
     }
     /// To make everything again, also what took too long before.
@@ -734,7 +813,7 @@ mod tests {
     fn picked(q: &mut Jobs, worker: Worker, most: u64) -> Option<u64> { q.pick(worker, most).map(|(j, _)| j.request) }
 
     fn without_workers() -> Thumbs {
-        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0, small: None }
+        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0, small: None, ahead: Default::default() }
     }
 
     /// As many files that claim to be 8000x5000 pixels, too small to be believed, so that they fail at once.
@@ -1293,5 +1372,139 @@ mod tests {
         let mut unsaved: Vec<PathBuf> = files.iter().enumerate().filter(|(i, _)| i % 3 != 0).map(|f| f.1.clone()).collect();
         unsaved.sort();
         assert_eq!(made, unsaved);
+    }
+
+    /// Without workers, and with a way to send what they would.
+    fn with_results() -> (Thumbs, mpsc::Sender<Made>) {
+        let (tx, results) = mpsc::channel();
+        (Thumbs { results, small: Some(SHARP), ..without_workers() }, tx)
+    }
+    fn square(side: usize) -> ColorImage { ColorImage::new([side, side], vec![egui::Color32::BLACK; side * side]) }
+    fn kept_picture() -> Arc<ColorImage> { Arc::new(square(10)) }
+    /// What one of `kept_picture` takes.
+    const ONE: u64 = 400;
+    fn loading_slot(t: &mut Thumbs, path: &str, side: u32, request: u64) { t.slots.insert((path.into(), Want::Picture(side)), Slot { pic: Pic::Loading, used: t.clock, request }); }
+    fn send(tx: &mpsc::Sender<Made>, path: &str, side: u32, request: u64, made: bool) { tx.send(((path.into(), Want::Picture(side)), request, made.then(|| vec![([0, 0], square(10))]))).unwrap() }
+    fn ready(t: &Thumbs, path: &str, side: u32) -> bool { matches!(t.slots.get(&(path.into(), Want::Picture(side))).map(|s| &s.pic), Some(Pic::Ready(_))) }
+
+    #[test]
+    fn a_kept_photo_is_shown_without_decoding() {
+        let (mut t, _tx) = with_results();
+        t.update(&egui::Context::default());
+        let path = Path::new("a");
+        t.ahead.put_large(path.into(), kept_picture());
+        t.ahead.put_small(path.into(), SHARP, kept_picture());
+        assert!(matches!(t.get(path, PREVIEW), Pic::Ready(_)), "in the same frame");
+        assert!(matches!(t.get(path, SHARP), Pic::Ready(_)), "the small one too");
+        assert!(line(&t).is_empty(), "{:?}", line(&t));
+        assert!(matches!(t.get(path, THUMB), Pic::Loading), "only the size that is asked for is kept");
+    }
+
+    #[test]
+    fn what_nobody_looks_at_is_no_texture() {
+        let (mut t, tx) = with_results();
+        let ctx = egui::Context::default();
+        t.keep_at_most(100 * ONE);
+        for (name, request) in [("far", 1), ("bad", 2), ("wanted", 3)] {
+            for side in [PREVIEW, SHARP] { loading_slot(&mut t, name, side, request) }
+            t.ahead.only.insert(request);
+        }
+        t.requests = 3;
+        assert!(matches!(t.get(Path::new("wanted"), PREVIEW), Pic::Loading));
+        for (name, request, made) in [("far", 1, true), ("bad", 2, false), ("wanted", 3, true)] {
+            for side in [PREVIEW, SHARP] { send(&tx, name, side, request, made) }
+        }
+        t.update(&ctx);
+        assert!(!ready(&t, "far", PREVIEW) && !ready(&t, "far", SHARP) && !t.asked_of(Path::new("far")), "kept only");
+        assert!(t.ahead.large(Path::new("far")).is_some() && t.ahead.small(Path::new("far"), SHARP).is_some());
+        assert!(matches!(t.get(Path::new("bad"), PREVIEW), Pic::Failed), "so that it isn't asked for again");
+        assert!(line(&t).is_empty(), "{:?}", line(&t));
+        assert!(ready(&t, "wanted", PREVIEW), "asked for before it arrived");
+        assert!(t.ahead.large(Path::new("wanted")).is_some());
+    }
+
+    #[test]
+    fn after_a_jump_one_a_frame() {
+        let (mut t, _tx) = with_results();
+        let ctx = egui::Context::default();
+        let near: Vec<PathBuf> = (0..11).map(|i| format!("{i}").into()).collect();
+        t.update(&ctx);
+        for p in &near { t.ahead.put_large(p.clone(), kept_picture()) }
+        let there = |t: &Thumbs| near.iter().map(|p| ready(t, p.to_str().unwrap(), PREVIEW)).collect::<Vec<_>>();
+        let first = |n: usize| (0..11).map(|i| i < n).collect::<Vec<_>>();
+        t.prepare(Some(Path::new("x")), &near);
+        assert!(line(&t).is_empty(), "nothing to decode: {:?}", line(&t));
+        assert_eq!(there(&t), first(0), "the frame that shows the new photo uploads only that one");
+        for n in 1..=11 {
+            t.update(&ctx);
+            t.prepare(Some(Path::new("x")), &near);
+            assert_eq!(there(&t), first(n), "frame {n}, the nearest first");
+        }
+        assert!(line(&t).is_empty());
+    }
+
+    #[test]
+    fn a_kept_photo_without_a_small_one_gets_it() {
+        let (mut t, _tx) = with_results();
+        t.update(&egui::Context::default());
+        t.keep_at_most(100 * ONE);
+        t.ahead.put_large("a".into(), kept_picture());
+        t.ahead.put_large("b".into(), kept_picture());
+        t.ahead.put_small("b".into(), SHARP, kept_picture());
+        t.fill_bar(&paths(&["a", "b"]));
+        assert_eq!(bar_line(&t), ["a"], "only the one that has no small picture");
+        assert!(t.there(Path::new("a")).is_none() && t.there(Path::new("b")).is_some());
+
+        // After a jump a wide bar shows many at once, which come out a few a frame.
+        let many: Vec<PathBuf> = (0..6).map(|i| format!("m{i}").into()).collect();
+        for p in &many { t.ahead.put_small(p.clone(), SHARP, kept_picture()) }
+        let shown = |t: &mut Thumbs| many.iter().filter(|p| t.there(p).is_some()).count();
+        t.update(&egui::Context::default());
+        assert_eq!(shown(&mut t), 4);
+        t.update(&egui::Context::default());
+        assert_eq!(shown(&mut t), 6);
+    }
+
+    #[test]
+    fn the_furthest_go_first() {
+        let (mut t, _tx) = with_results();
+        let ctx = egui::Context::default();
+        let names = ["0", "1", "2", "3", "4", "5"];
+        for (rank, n) in names.iter().enumerate() { t.ahead.rank.insert(n.into(), rank); }
+        (t.ahead.in_sight, t.ahead.near) = (Some("0".into()), paths(&["1"]));
+        for n in names.iter().chain(&["far from all"]) { t.ahead.put_large(n.into(), kept_picture()) }
+        let left = |t: &Thumbs| names.iter().chain(&["far from all"]).copied().filter(|n| t.ahead.large(Path::new(n)).is_some()).collect::<Vec<_>>();
+        t.keep_at_most(100 * ONE);
+        t.update(&ctx);
+        assert_eq!(left(&t).len(), 7);
+        t.keep_at_most(6 * ONE);
+        t.update(&ctx);
+        assert_eq!(left(&t), names, "first what has no place");
+        t.keep_at_most(3 * ONE);
+        t.update(&ctx);
+        assert_eq!(left(&t), ["0", "1", "2"]);
+        t.keep_at_most(0);
+        t.update(&ctx);
+        assert_eq!(left(&t), ["0", "1"], "in sight and near stay");
+    }
+
+    #[test]
+    fn a_changed_photo_is_forgotten() {
+        let (mut t, tx) = with_results();
+        let ctx = egui::Context::default();
+        t.requests = 1;
+        t.keep_at_most(100 * ONE);
+        loading_slot(&mut t, "a", PREVIEW, 1);
+        for n in ["a", "b"] { t.ahead.put_large(n.into(), kept_picture()) }
+        let before = t.ahead.arrived;
+        t.refresh(Path::new("a"));
+        assert!(t.ahead.large(Path::new("a")).is_none() && t.ahead.large(Path::new("b")).is_some());
+        assert!(t.ahead.arrived > before, "so that it is asked for again");
+        send(&tx, "a", PREVIEW, 1, true);
+        t.update(&ctx);
+        assert!(t.ahead.large(Path::new("a")).is_none(), "an old answer doesn't come back in");
+        let before = t.ahead.arrived;
+        t.clear();
+        assert!(t.ahead.large(Path::new("b")).is_none() && t.ahead.arrived > before);
     }
 }
