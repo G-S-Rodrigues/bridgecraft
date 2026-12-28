@@ -863,9 +863,12 @@ impl Thumbs {
         for line in [new, system, bar, ahead] { line.retain(|job| job.key.1 == Want::Icon || !to.contains_key(job.key.0.as_path())) }
         drop(queue);
         // Each map is taken apart and built again, so that a swap can't put one photo's picture over another's.
-        // Of a renamed photo only what is ready goes along: the rest is asked for again.
+        // Of a renamed photo only what is ready goes along, and only if the stamp of its file is known: one that
+        // was noticed to have changed still shows its old picture. The rest is asked for again. Without its
+        // request no answer from before finds it, also once it is back under its old name.
         self.slots = std::mem::take(&mut self.slots).into_iter().filter_map(|(key, slot)| match to.get(key.0.as_path()) {
-            Some(new) if key.1 != Want::Icon => matches!(slot.pic, Pic::Ready(_)).then(|| ((new.to_path_buf(), key.1), slot)),
+            Some(new) if key.1 != Want::Icon => (matches!(slot.pic, Pic::Ready(_)) && matches!(self.seen.get(&key.0), Some(Some(_))))
+                .then(|| ((new.to_path_buf(), key.1), Slot { request: 0, ..slot })),
             _ => Some((key, slot)),
         }).collect();
         self.seen = std::mem::take(&mut self.seen).into_iter().map(|(p, was)| (to.get(p.as_path()).map_or(p, |new| new.to_path_buf()), was)).collect();
@@ -2072,6 +2075,7 @@ mod tests {
         let (mut t, tx) = with_results();
         let ctx = egui::Context::default();
         t.keep_at_most(1 << 30);
+        t.note_files(&files_of(&an_entry(), &[("a", 10), ("b", 10)]));
         loading_slot(&mut t, "a", PREVIEW, 1);
         send(&tx, "a", PREVIEW, 1, true);
         both_of(&mut t, &ctx, "b", 2);
@@ -2093,6 +2097,18 @@ mod tests {
         let q = t.queue.0.lock().unwrap();
         let waiting = [&q.new, &q.system, &q.bar, &q.ahead].map(|line| line.iter().filter(|j| j.request >= 10).map(|j| (j.key.0.to_str().unwrap().to_owned(), j.request)).collect::<Vec<_>>());
         assert_eq!(waiting, [10, 11, 12, 13].map(|r| vec![("c".to_owned(), r)]));
+
+        // Back under its old name, a picture that went along has no request any more, so that no answer
+        // from before finds it.
+        let (mut t, tx) = with_results();
+        t.note_files(&files_of(&an_entry(), &[("a", 10), ("b", 10)]));
+        let texture = Pic::Ready(ctx.load_texture("t", square(2), TextureOptions::LINEAR));
+        t.slots.insert(("a".into(), Want::Picture(SHARP)), Slot { pic: texture, used: t.clock, request: 1 });
+        t.requests = 1;
+        for _ in 0..2 { t.follow(&steps(&[("a", "b"), ("b", "a")])) }
+        send(&tx, "a", SHARP, 1, true);
+        t.update(&ctx);
+        assert!(matches!(t.get(Path::new("a"), SHARP), Pic::Ready(p) if p.resolution()[0] == 2), "the answer for request 1 is from before");
     }
 
     #[test]
@@ -2106,6 +2122,7 @@ mod tests {
             both_of(&mut t, &ctx, "a", 2);
             if refreshed { t.refresh(Path::new("a")) }
             t.follow(&steps(&[("a", "b")]));
+            if refreshed { assert!(!has_picture(&t, "b"), "the old one doesn't go along, or it would be shown until the list comes") }
             t.retain_known(&files_of(&e, &[("b", listed)]));
             has_picture(&t, "b")
         };
