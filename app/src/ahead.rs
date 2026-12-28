@@ -1,0 +1,209 @@
+//! Photos kept in memory beyond those on the graphics chip, so that going to them needs no decoding:
+//! how much memory they may take, and which of them.
+use crate::thumbs::{PREVIEW, SHARP};
+
+/// What can be chosen, in GB.
+pub const CHOICES: [u64; 6] = [2, 3, 4, 6, 8, 10];
+pub const USUAL: u64 = 4;
+const G: u64 = 1 << 30;
+/// Set aside for what is on the graphics chip: 12 large pictures, 100 small ones and 200 icons.
+const ON_THE_CHIP: u64 = 3 * G / 10;
+/// A photo of 3 by 2 as it is kept: its large picture and its small one, 4 bytes a pixel.
+const USUAL_PHOTO: u64 = (PREVIEW as u64 * (PREVIEW as u64 * 2 / 3) + SHARP as u64 * (SHARP as u64 * 2 / 3)) * 4;
+/// The most a kept photo can take, that of a square one.
+const LARGEST_PHOTO: u64 = (PREVIEW as u64 * PREVIEW as u64 + SHARP as u64 * SHARP as u64) * 4;
+
+/// Free memory that kept photos never take.
+const SPARE: u64 = 2 * G;
+/// Nothing grows until more than this is free.
+const CALM: u64 = 5 * G / 2;
+/// How many readings in a row have to be that good after memory was given up.
+const CALM_READINGS: u32 = 10;
+
+/// How much of so many GB pictures being decoded may hold together.
+pub fn decoding(gb: u64) -> u64 { (gb * G / 2).min(2 * G) }
+/// How much of so many GB the kept photos may take.
+pub fn most_kept(gb: u64) -> u64 { gb * G - decoding(gb) - ON_THE_CHIP }
+/// About how many photos that is, rounded down to tens.
+pub fn about(gb: u64) -> u64 { most_kept(gb) / USUAL_PHOTO / 10 * 10 }
+
+/// Places from the current photo after the fixed ones, nearest first: three ahead for each one behind,
+/// and only the other side once one is used up.
+pub fn further(cursor: usize, all: usize) -> impl Iterator<Item = usize> {
+    // The fixed ones are the 8 after and the 3 before.
+    let (mut ahead, mut behind) = (cursor.saturating_add(9)..all, (0..cursor.saturating_sub(3)).rev());
+    let mut n = 0u64;
+    std::iter::from_fn(move || {
+        n += 1;
+        if n % 4 == 0 { behind.next().or_else(|| ahead.next()) } else { ahead.next().or_else(|| behind.next()) }
+    })
+}
+
+/// How many fit: `sizes` are the bytes of each photo in order, None for one that isn't made yet, which
+/// counts at the largest it can be.
+pub fn fits(sizes: impl Iterator<Item = Option<u64>>, room: u64) -> usize {
+    let mut taken = 0u64;
+    sizes.take_while(|size| { taken = taken.saturating_add(size.unwrap_or(LARGEST_PHOTO)); taken <= room }).count()
+}
+
+/// What the free memory has said so far.
+#[derive(Default)]
+pub struct Free {
+    /// The room that the readings allow. Nothing until one is known.
+    limit: u64,
+    /// Readings with little free, in a row.
+    low: u32,
+    /// Good readings in a row since memory was given up.
+    calm: u32,
+    gave_up: bool,
+    /// Whether the last reading was between the two marks, where the room stays as it was on entering.
+    between: bool,
+}
+
+impl Free {
+    /// The room for kept photos after one more reading: `free` memory, the bytes `kept` now, and the
+    /// `most` that the setting allows.
+    pub fn room(&mut self, free: Option<u64>, kept: u64, most: u64) -> u64 {
+        self.heed(free, kept);
+        self.at_most(most)
+    }
+
+    /// The room without a new reading.
+    pub fn at_most(&self, most: u64) -> u64 { self.limit.min(most) }
+
+    fn heed(&mut self, free: Option<u64>, kept: u64) {
+        let Some(free) = free else { return *self = Free::default() };
+        if free < SPARE {
+            (self.calm, self.between) = (0, false);
+            self.low += 1;
+            // One low reading only stops it from growing. At the second, that much is given up, and the
+            // count begins anew, since the memory just let go needs a moment to come back.
+            if self.low < 2 { self.limit = kept }
+            else { (self.limit, self.low, self.gave_up) = (kept.saturating_sub(SPARE - free), 0, true) }
+            return
+        }
+        self.low = 0;
+        if free <= CALM {
+            self.calm = 0;
+            // Only on entering: set anew at each reading, it would shrink with every step.
+            if !self.between { (self.limit, self.between) = (kept, true) }
+            return
+        }
+        self.between = false;
+        if self.gave_up {
+            self.calm += 1;
+            if self.calm < CALM_READINGS { return }
+            (self.gave_up, self.calm) = (false, 0);
+        }
+        self.limit = kept.saturating_add(free - CALM);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MB: u64 = 1_000_000;
+    /// Tenths of a GB.
+    fn g(tenths: u64) -> u64 { tenths * G / 10 }
+    const MOST: u64 = 10 * G;
+
+    #[test]
+    fn the_setting_is_shared_out() {
+        for (gb, decodes) in [(2, g(10)), (4, g(20)), (10, g(20))] {
+            assert_eq!(decoding(gb), decodes, "{gb} GB");
+            assert_eq!(most_kept(gb), gb * G - decodes - g(3), "{gb} GB");
+        }
+        assert_eq!([2, 4, 10].map(about), [70, 180, 820]);
+    }
+
+    #[test]
+    fn three_ahead_for_one_behind() {
+        let first = |cursor, all, n| further(cursor, all).take(n).collect::<Vec<_>>();
+        assert_eq!(first(50, 1000, 8), [59, 60, 61, 46, 62, 63, 64, 45]);
+        assert_eq!(first(0, 1000, 4), [9, 10, 11, 12]);
+        assert_eq!(first(999, 1000, 3), [995, 994, 993], "only below");
+        for (cursor, all) in [(0, 40), (20, 40), (39, 40), (2, 5), (0, 0)] {
+            let mut places: Vec<usize> = further(cursor, all).collect();
+            let fixed = |at: usize| at + 3 >= cursor && at <= cursor + 8;
+            let wanted: Vec<usize> = (0..all).filter(|&at| !fixed(at)).collect();
+            places.sort();
+            assert_eq!(places, wanted, "every place once, from {cursor} of {all}");
+        }
+    }
+
+    #[test]
+    fn one_not_made_yet_counts_at_its_largest() {
+        let made = Some(10 * MB);
+        assert_eq!(fits([made, None, made, made].into_iter(), 40 * MB), 3);
+        assert_eq!(fits([made, made, None, made].into_iter(), 40 * MB), 3);
+        assert_eq!(fits([made; 4].into_iter(), 40 * MB), 4);
+    }
+
+    #[test]
+    fn memory_is_given_up_when_little_is_free() {
+        let mut f = Free::default();
+        assert_eq!(f.room(Some(g(15)), g(30), MOST), g(30), "one reading gives nothing up");
+        assert_eq!(f.room(Some(g(15)), g(30), MOST), g(30) - (2 * G - g(15)));
+        let mut f = Free::default();
+        for _ in 0..2 { f.room(Some(0), g(10), MOST); }
+        assert_eq!(f.room(Some(0), 0, MOST), 0, "never below nothing");
+    }
+
+    #[test]
+    fn it_grows_again_only_after_a_calm_time() {
+        let mut f = Free::default();
+        for _ in 0..2 { f.room(Some(g(15)), g(30), MOST); }
+        let after = g(30) - (2 * G - g(15));
+        for reading in 0..9 { assert_eq!(f.room(Some(g(40)), after, MOST), after, "reading {reading}") }
+        assert_eq!(f.room(Some(g(40)), after, MOST), after + (g(40) - g(25)));
+
+        for _ in 0..2 { f.room(Some(g(15)), g(30), MOST); }
+        for _ in 0..5 { f.room(Some(g(40)), after, MOST); }
+        f.room(Some(g(22)), after, MOST);
+        for reading in 0..9 { assert_eq!(f.room(Some(g(40)), after, MOST), after, "counted anew, reading {reading}") }
+        assert!(f.room(Some(g(40)), after, MOST) > after);
+    }
+
+    /// A computer on which what the app keeps lowers what is free. `others` says at each reading how much
+    /// would be free with nothing kept. Gives the room at each reading.
+    fn on_a_computer(others: impl Fn(usize) -> u64) -> Vec<u64> {
+        let (mut f, mut kept, mut low, mut rooms) = (Free::default(), 0u64, 0, vec![]);
+        for reading in 0..200 {
+            let free = others(reading).saturating_sub(kept);
+            low = if free < 2 * G { low + 1 } else { 0 };
+            assert!(low <= 3, "little is free for {low} readings at reading {reading}");
+            let room = f.room(Some(free), kept, MOST);
+            // It fills a bit at a time, and lets go at once.
+            kept = room.min(kept + g(2));
+            rooms.push(room);
+        }
+        rooms
+    }
+
+    #[test]
+    fn nothing_swings() {
+        let rooms = on_a_computer(|_| 8 * G);
+        assert!(rooms[50..].iter().all(|&r| r == rooms[50]) && rooms[50] > 0, "{:?}", &rooms[..60]);
+        let rooms = on_a_computer(|reading| 8 * G - if reading / 3 % 2 == 1 { G } else { 0 });
+        let grown = rooms.windows(2).skip(50).filter(|w| w[1] > w[0]).count();
+        assert!(grown <= 20 && rooms[199] > 0, "grew {grown} times, and ends at {}", rooms[199]);
+    }
+
+    #[test]
+    fn unknown_means_nothing_further() {
+        let mut f = Free::default();
+        assert_eq!(f.room(None, 0, MOST), 0);
+        f.room(Some(8 * G), 0, MOST);
+        assert_eq!(f.room(None, G, MOST), 0, "also after it was known");
+    }
+
+    #[test]
+    fn steps_in_between_do_not_wear_it_down() {
+        let mut f = Free::default();
+        let first = f.room(Some(g(22)), g(30), MOST);
+        let mut last = first;
+        for _ in 1..100 { last = f.room(Some(g(22)), last - 10 * MB, MOST) }
+        assert_eq!((first, last), (g(30), g(30)));
+    }
+}
