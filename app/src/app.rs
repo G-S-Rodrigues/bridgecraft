@@ -289,6 +289,9 @@ impl Bridge {
         let mut news = self.refilter.catch_up(&mut self.files, changed);
         // Every time, since a reading can end without any news.
         let takes_over = self.files.sort_now() != self.files.sort;
+        // Wakes the window when rewritten dates have settled. Asked before the sort: should the
+        // time run out in between, the sort sees that too.
+        if let Some(wait) = self.files.calm_left() { self.ctx.request_repaint_after(wait) }
         if self.order_by_date() {
             news = true;
             // The view follows once, when the date order takes over from another.

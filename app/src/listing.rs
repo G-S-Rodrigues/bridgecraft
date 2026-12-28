@@ -50,6 +50,9 @@ impl Refilter {
     pub fn just_ran(&mut self, took: Duration) { self.filtered = (Instant::now(), took) }
 }
 
+/// How long dates rewritten by another program must stop coming before the order follows them.
+const CALM: Duration = Duration::from_millis(500);
+
 /// How far the reading of the files' tags and facts has come.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Progress { pub read: usize, pub total: usize, /** Read, but their tags can't be. */ pub failed: usize }
@@ -119,6 +122,10 @@ pub struct Listing {
     /// Where a Shift-click selects from.
     anchor: usize,
     pub sort: (SortBy, bool),
+    /// When another program last gave a file another date, while the date order was in place.
+    rewritten: Option<Instant>,
+    /// Another wait for such dates than the usual one, for tests.
+    pub calm: Option<Duration>,
     /// The order made by dragging, if this place has one.
     pub order: Vec<PathBuf>,
     /// For the timeline: by when they were taken instead, and whether the oldest comes first.
@@ -271,7 +278,7 @@ impl Listing {
         self.reading.clear();
         self.came.clear();
         self.dateless.clear();
-        (self.due, self.before) = (false, None);
+        (self.due, self.before, self.rewritten) = (false, None, None);
         self.selected.clear();
         (self.cursor, self.anchor, self.from_map, self.map_trace) = (0, 0, false, false);
         if !self.keep_filter { self.filter.clear() }
@@ -314,6 +321,8 @@ impl Listing {
     /// By date taken nothing moves here: `settle_dates` does that once the dates are there.
     pub fn sort_by(&mut self, by: SortBy, down: bool) {
         let was = std::mem::replace(&mut self.sort, (by, down));
+        // The owner's own choice doesn't wait for dates to stop changing.
+        self.rewritten = None;
         self.version += 1;
         let at = self.marks();
         if by == SortBy::Taken {
@@ -356,6 +365,7 @@ impl Listing {
     pub fn await_dates(&mut self, paths: Vec<PathBuf>, from: Ticket) {
         (self.reading, self.reading_from) = (paths.into_iter().collect(), from);
         self.came.clear();
+        self.rewritten = None;
     }
     /// Whether the date order is chosen and has something left to wait for or to sort.
     pub fn waits_for_dates(&self) -> bool { self.sort.0 == SortBy::Taken && (self.due || !self.reading.is_empty() || !self.came.is_empty()) }
@@ -363,9 +373,14 @@ impl Listing {
     pub fn owes_dates(&self) -> bool { !self.reading.is_empty() }
     /// How many files that came in since are still to be read.
     pub fn newcomers(&self) -> usize { self.came.len() }
-    /// Puts the files in the order they were taken if that is due and every date is there. Says whether anything moved.
+    /// While dates that another program rewrote are left to settle, how long that still takes.
+    pub fn calm_left(&self) -> Option<Duration> {
+        self.calm.unwrap_or(CALM).checked_sub(self.rewritten?.elapsed()).filter(|left| !left.is_zero())
+    }
+    /// Puts the files in the order they were taken if that is due and every date is there, and
+    /// none has just been rewritten. Says whether anything moved.
     pub fn settle_dates(&mut self) -> bool {
-        if self.sort.0 != SortBy::Taken || !self.due || !self.reading.is_empty() || !self.came.is_empty() { return false }
+        if self.sort.0 != SortBy::Taken || !self.due || !self.reading.is_empty() || !self.came.is_empty() || self.calm_left().is_some() { return false }
         let at = self.marks();
         let (facts, dateless) = (&self.facts, &mut self.dateless);
         dateless.clear();
@@ -381,7 +396,7 @@ impl Listing {
         if moved { self.version += 1 }
         self.places = now;
         self.show(at);
-        (self.due, self.before) = (false, None);
+        (self.due, self.before, self.rewritten) = (false, None, None);
         moved
     }
     /// The order the files are really in, which is the one before while the date order waits to take over.
@@ -468,12 +483,17 @@ impl Listing {
     pub fn take_facts(&mut self, path: PathBuf, ticket: Ticket, facts: Facts) -> bool {
         if !newer(&mut self.newest_facts, &path, ticket) { return false }
         self.facts_version += 1;
+        let awaited = self.reading.contains(&path);
         if ticket >= self.reading_from {
             self.reading.remove(&path);
             self.came.remove(&path);
         }
         let was = self.facts.insert(path, facts.clone());
-        if self.sort.0 == SortBy::Taken && was.as_ref().is_none_or(|w| w.taken != facts.taken || w.unreadable != facts.unreadable) { self.due = true }
+        if self.sort.0 == SortBy::Taken && was.as_ref().is_none_or(|w| w.taken != facts.taken || w.unreadable != facts.unreadable) {
+            self.due = true;
+            // A date that changes by itself, while the order is in place: more may follow.
+            if was.is_some() && !awaited && self.before.is_none() { self.rewritten = Some(Instant::now()) }
+        }
         was != Some(facts)
     }
 
@@ -863,6 +883,8 @@ mod tests {
         still(&mut l, "a mark that waits");
         assert_eq!(l.tags_of(&a).rating, -1);
         let version = l.version;
+        // Without the wait for more rewritten dates.
+        l.calm = Some(Duration::ZERO);
         l.take_facts(a, 6, taken(9));
         assert!(l.settle_dates() && l.version > version);
         assert_eq!(order(&l), ["b.jpg", "c.jpg", "a.jpg"]);

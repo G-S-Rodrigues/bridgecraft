@@ -348,3 +348,78 @@ fn assistants_are_told_an_order_they_know() {
     b.act(Act::Sort(SortBy::Name, false));
     assert_eq!(told(&mut b), (SortBy::Name, false));
 }
+
+/// How long the window says it may sleep before it draws again.
+fn sleeps(s: &Screen, b: &mut Bridge) -> Duration {
+    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), s.size)), ..Default::default() };
+    let mut delay = Duration::ZERO;
+    // What scrolls takes some frames to come to rest.
+    for _ in 0..100 {
+        let mut out = s.ctx.run_ui(input.clone(), |ui| b.frame(ui));
+        out.textures_delta.clear();
+        delay = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        if !delay.is_zero() { break }
+    }
+    delay
+}
+
+#[test]
+fn dates_rewritten_by_another_program_change_the_order_once() {
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let all = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"];
+    let (_empty, files, _home, mut b) = handed(&s.ctx, all.into_iter().map(String::from));
+    b.act(Act::Sort(SortBy::Taken, false));
+    for (i, n) in all.iter().enumerate() { give(&mut b, n, 1, facts_at(i)) }
+    taken_in(&mut b);
+    assert_eq!(names(&b), all);
+    // So long that no frame of this test outlasts it.
+    let hour = Duration::from_secs(3600);
+    b.files.calm = Some(hour);
+    // One by one, as the watcher reads them, with a frame after each.
+    let mut seen = vec![names(&b).join(" ")];
+    for (i, n) in all.iter().enumerate() {
+        give(&mut b, n, 10 + i as u64, facts_at(20 - i));
+        taken_in(&mut b);
+        if seen.last() != Some(&names(&b).join(" ")) { seen.push(names(&b).join(" ")) }
+    }
+    assert_eq!(seen, ["a.jpg b.jpg c.jpg d.jpg"]);
+    assert!(b.waits_for_dates());
+    // Asleep until the time is up.
+    let left = sleeps(&s, &mut b);
+    assert!(left <= hour && left > hour / 2, "{left:?}");
+    // The usual time again, which is soon up.
+    b.files.calm = None;
+    until(&mut b, "sorted once they stop", |b| {
+        let now = names(b).join(" ");
+        if seen.last() != Some(&now) { seen.push(now) }
+        !b.waits_for_dates()
+    });
+    assert_eq!(seen, ["a.jpg b.jpg c.jpg d.jpg", "d.jpg c.jpg b.jpg a.jpg"]);
+    assert_eq!(sleeps(&s, &mut b), Duration::MAX);
+
+    // The owner's own choice doesn't wait.
+    b.files.calm = Some(hour);
+    give(&mut b, "a.jpg", 30, facts_at(0));
+    taken_in(&mut b);
+    assert_eq!(names(&b), ["d.jpg", "c.jpg", "b.jpg", "a.jpg"]);
+    b.act(Act::Sort(SortBy::Taken, true));
+    assert_eq!(names(&b), ["b.jpg", "c.jpg", "d.jpg", "a.jpg"]);
+    // Nor does a new file.
+    fs::write(files.join("e.jpg"), "x").unwrap();
+    let mut entries = b.files.entries.clone();
+    entries.push(bridgecraft_core::entry::load(&files.join("e.jpg")).unwrap());
+    b.files.replace(entries);
+    give(&mut b, "e.jpg", 40, facts_at(30));
+    taken_in(&mut b);
+    assert_eq!(names(&b), ["e.jpg", "b.jpg", "c.jpg", "d.jpg", "a.jpg"]);
+    // Nor a Refresh, also while rewritten dates are waiting.
+    give(&mut b, "a.jpg", 50, facts_at(40));
+    taken_in(&mut b);
+    assert!(b.waits_for_dates());
+    let paths = b.files.entries.iter().map(|e| e.path.clone()).collect();
+    b.files.await_dates(paths, 100);
+    for (i, n) in ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"].iter().enumerate() { give(&mut b, n, 100, facts_at(i)) }
+    taken_in(&mut b);
+    assert_eq!(names(&b), ["e.jpg", "d.jpg", "c.jpg", "b.jpg", "a.jpg"]);
+    assert!(!b.waits_for_dates());
+}
