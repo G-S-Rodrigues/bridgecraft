@@ -2,7 +2,8 @@
 //! They are small JPEGs that only this user can read. Their names don't say what they show,
 //! and a photo that changes gets a new one. The oldest go when there are too many.
 use crate::disk as fs;
-use crate::entry::stamp;
+use crate::entry::{ext_of, is_raw, stamp, Stamp};
+use crate::rename::Step;
 use crate::{files, fsutil, library, meta::turn, pictures};
 use image::{ImageFormat, RgbaImage};
 use std::collections::HashSet;
@@ -19,19 +20,29 @@ const LARGEST: u64 = 4 << 20;
 /// Goes up when pictures are made another way, so that old ones aren't used any more.
 const VERSION: u32 = 2;
 
+pub const THUMB: u32 = 360;
+/// For large thumbnails and high-density screens.
+pub const SHARP: u32 = 720;
+/// The sizes that are kept.
+pub const TIERS: [u32; 2] = [THUMB, SHARP];
+
 pub struct Kept { dir: PathBuf, most: u64, made: AtomicU32 }
 
 fn hash(what: &impl Hash) -> u64 { let mut h = DefaultHasher::new(); what.hash(&mut h); h.finish() }
 /// All those of a photo begin the same, also when it was changed in between.
 fn start(path: &Path) -> String { format!("{:016x}", hash(&(VERSION, path))) }
+/// What a picture of this photo is called, made when it had this stamp and was to be turned so.
+fn name(path: &Path, stamp: Stamp, turns: u8, side: u32) -> String {
+    format!("{}{:016x}.jpg", start(path), hash(&(VERSION, path, stamp, turns, side)))
+}
+/// The quarter turns that a name of this photo can stand for: only a RAW photo is turned by asking.
+fn turns_of(path: &Path) -> std::ops::Range<u8> { 0..if is_raw(&ext_of(path)) { 4 } else { 1 } }
+fn ours(p: &Path) -> bool { p.extension().is_some_and(|e| e == "jpg") && p.file_stem().is_some_and(|s| s.len() == 32 && s.to_string_lossy().bytes().all(|b| b.is_ascii_hexdigit())) }
 
 impl Kept {
     pub fn new(dir: PathBuf, most: u64) -> Kept { Kept { dir, most, made: AtomicU32::new(0) } }
 
-    fn file(&self, path: &Path, side: u32) -> Option<PathBuf> {
-        let what = (VERSION, path, stamp(path)?, turn::beside(path), side);
-        Some(self.dir.join(format!("{}{:016x}.jpg", start(path), hash(&what))))
-    }
+    fn file(&self, path: &Path, side: u32) -> Option<PathBuf> { Some(self.dir.join(name(path, stamp(path)?, turn::beside(path), side))) }
 
     pub fn get(&self, path: &Path, side: u32) -> Option<RgbaImage> {
         let b = files::read(&self.file(path, side)?, LARGEST).ok()?;
@@ -40,8 +51,15 @@ impl Kept {
 
     /// Not one with see-through parts, which a JPEG can't have.
     pub fn put(&self, path: &Path, side: u32, img: &RgbaImage) {
+        let Some(stamp) = stamp(path) else { return };
+        self.put_with(path, stamp, turn::beside(path), side, img)
+    }
+
+    /// Keeps a picture made from the photo when it had this stamp. `turns` is what
+    /// `turn::beside` said then.
+    pub fn put_with(&self, path: &Path, stamp: Stamp, turns: u8, side: u32, img: &RgbaImage) {
         if img.pixels().any(|p| p.0[3] < 255) { return }
-        let Some(file) = self.file(path, side) else { return };
+        let file = self.dir.join(name(path, stamp, turns, side));
         let Ok(b) = pictures::jpeg(img.clone(), LARGEST as usize) else { return };
         if library::make_home(&file).is_err() { return }
         // Without room on the disk, it is made again next time.
@@ -49,9 +67,57 @@ impl Kept {
         if self.made.fetch_add(1, Ordering::Relaxed).is_multiple_of(EVERY) { self.tidy() }
     }
 
+    /// BridgeCraft changed the file and not the picture: its thumbnails get their new names.
+    pub fn carry(&self, from: (&Path, Stamp), to: (&Path, Stamp)) {
+        // With a coarse clock and the same size there is nothing to do.
+        if from == to { return }
+        for side in TIERS {
+            for turns in turns_of(from.0) {
+                // What isn't there is skipped, and what can't be renamed is made again.
+                let _ = fs::rename(self.dir.join(name(from.0, from.1, turns, side)), self.dir.join(name(to.0, to.1, turns, side)));
+            }
+        }
+    }
+
+    /// These photos have new names. Call it after the rename.
+    pub fn follow(&self, steps: &[Step]) {
+        let steps: Vec<&Step> = steps.iter().filter(|s| s.from != s.to).collect();
+        if steps.is_empty() { return }
+        let starts: HashSet<String> = steps.iter().flat_map(|s| [start(&s.from), start(&s.to)]).collect();
+        let there: HashSet<String> = fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| ours(p))
+            .filter_map(|p| p.file_name()?.to_str().map(str::to_owned)).filter(|n| starts.contains(&n[..16])).collect();
+        let saved: HashSet<&str> = there.iter().map(|n| &n[..16]).collect();
+        let mut moves = Vec::new();
+        for s in steps {
+            // A photo without a thumbnail costs no look at the disk.
+            if !saved.contains(start(&s.from).as_str()) { continue }
+            let Some(stamp) = stamp(&s.to) else { continue };
+            for side in TIERS {
+                for turns in turns_of(&s.from) {
+                    let old = name(&s.from, stamp, turns, side);
+                    if there.contains(&old) { moves.push((old, name(&s.to, stamp, turns, side))) }
+                }
+            }
+        }
+        // A new name that is also an old one means two photos that look alike from outside: neither
+        // thumbnail can be told from the other, so it goes.
+        let olds: HashSet<String> = moves.iter().map(|m| m.0.clone()).collect();
+        moves.retain(|m| !olds.contains(&m.1));
+        // Everything else under these names goes first. No new name is an old one now.
+        let stays: HashSet<&String> = moves.iter().map(|m| &m.0).collect();
+        for n in there.iter().filter(|n| !stays.contains(n)) { let _ = fs::remove_file(self.dir.join(n)); }
+        for (old, new) in &moves { let _ = fs::rename(self.dir.join(old), self.dir.join(new)); }
+    }
+
+    /// The photo was rotated: what was saved for it with these stamps isn't right any more.
+    pub fn turned(&self, path: &Path, stamps: [Stamp; 2]) {
+        for stamp in stamps {
+            for side in TIERS { for turns in turns_of(path) { let _ = fs::remove_file(self.dir.join(name(path, stamp, turns, side))); } }
+        }
+    }
+
     /// Only files of ours, whatever else is in the folder.
     fn all(&self) -> Vec<(SystemTime, u64, PathBuf)> {
-        let ours = |p: &Path| p.extension().is_some_and(|e| e == "jpg") && p.file_stem().is_some_and(|s| s.len() == 32 && s.to_string_lossy().bytes().all(|b| b.is_ascii_hexdigit()));
         fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| ours(p))
             .filter_map(|p| { let (len, when) = stamp(&p)?; Some((when?, len, p)) }).collect()
     }
@@ -112,6 +178,135 @@ mod tests {
         assert!(again.get(&p, 90).is_none());
         k.put(&p, 90, &RgbaImage::new(9, 9));
         assert!(k.get(&p, 90).is_none(), "a see-through one isn't kept");
+    }
+
+    fn store(d: &tempfile::TempDir) -> Kept { Kept::new(d.path().join("kept"), MOST) }
+    /// A photo file of this many bytes, last changed at the same moment as every other one, with a
+    /// thumbnail of this shade.
+    fn shot(k: &Kept, p: &Path, bytes: usize, shade: u8) {
+        std::fs::write(p, vec![0; bytes]).unwrap();
+        dated(p);
+        for side in TIERS { k.put(p, side, &RgbaImage::from_pixel(90, 60, image::Rgba([shade, 0, 0, 255]))) }
+    }
+    fn dated(p: &Path) { std::fs::File::options().write(true).open(p).unwrap().set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1000)).unwrap() }
+    /// The shade of its thumbnails, which both sizes have to agree on.
+    fn shade(k: &Kept, p: &Path) -> Option<u8> {
+        let [small, large] = TIERS.map(|side| k.get(p, side).map(|i| i.get_pixel(5, 5).0[0]));
+        assert_eq!(small, large);
+        small.map(|s| (s + 5) / 10 * 10)
+    }
+    fn step(d: &Path, from: &str, to: &str) -> Step { Step { from: d.join(from), to: d.join(to) } }
+    /// As a rename does, so that two photos can change places.
+    fn renamed(steps: &[Step]) {
+        for (n, s) in steps.iter().enumerate() { std::fs::rename(&s.from, s.from.with_file_name(format!("on the way {n}"))).unwrap() }
+        for (n, s) in steps.iter().enumerate() { std::fs::rename(s.from.with_file_name(format!("on the way {n}")), &s.to).unwrap() }
+    }
+
+    #[test]
+    fn a_thumbnail_goes_along_with_a_new_stamp() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, p) = (store(&d), d.path().join("a.jpg"));
+        shot(&k, &p, 10, 100);
+        let before = stamp(&p).unwrap();
+        std::fs::write(&p, [1; 20]).unwrap();
+        k.carry((&p, before), (&p, stamp(&p).unwrap()));
+        assert_eq!((shade(&k, &p), k.all().len()), (Some(100), 2));
+        // A coarse clock can give the same stamp: then nothing happens, and nothing is lost.
+        let now = stamp(&p).unwrap();
+        k.carry((&p, now), (&p, now));
+        assert_eq!((shade(&k, &p), k.all().len()), (Some(100), 2));
+    }
+
+    #[test]
+    fn a_raw_photo_keeps_its_turn() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, p, to) = (store(&d), d.path().join("a.nef"), d.path().join("b.nef"));
+        std::fs::write(&p, turn::alone(1)).unwrap();
+        turn::turn(&p, true).unwrap();
+        assert_eq!(turn::beside(&p), 1);
+        k.put(&p, THUMB, &RgbaImage::from_pixel(9, 9, image::Rgba([9, 9, 9, 255])));
+        renamed(&[step(d.path(), "a.nef", "b.nef"), step(d.path(), "a.xmp", "b.xmp")]);
+        k.follow(&[step(d.path(), "a.nef", "b.nef")]);
+        assert!(k.get(&to, THUMB).is_some());
+    }
+
+    #[test]
+    fn thumbnails_follow_a_swap_and_a_row() {
+        let d = tempfile::tempdir().unwrap();
+        let k = store(&d);
+        let at = |n: &str| d.path().join(n);
+        for (name, bytes, shade) in [("a.jpg", 10, 30), ("b.jpg", 20, 60), ("c.jpg", 30, 90), ("d.jpg", 40, 120)] { shot(&k, &at(name), bytes, shade) }
+        let steps = [("a.jpg", "b.jpg"), ("b.jpg", "a.jpg"), ("c.jpg", "d.jpg"), ("d.jpg", "e.jpg")].map(|(from, to)| step(d.path(), from, to));
+        renamed(&steps);
+        k.follow(&steps);
+        let shades = |names: [&str; 4]| names.map(|n| shade(&k, &at(n)));
+        assert_eq!(shades(["a.jpg", "b.jpg", "d.jpg", "e.jpg"]), [Some(60), Some(30), Some(90), Some(120)]);
+        let back = crate::rename::undo(&steps);
+        renamed(&back);
+        k.follow(&back);
+        assert_eq!(shades(["a.jpg", "b.jpg", "c.jpg", "d.jpg"]), [Some(30), Some(60), Some(90), Some(120)]);
+        assert_eq!(k.all().len(), 8);
+    }
+
+    #[test]
+    fn photos_that_look_alike_from_outside_get_none() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, a, b) = (store(&d), d.path().join("a.jpg"), d.path().join("b.jpg"));
+        shot(&k, &a, 10, 30);
+        shot(&k, &b, 10, 60);
+        let steps = [step(d.path(), "a.jpg", "b.jpg"), step(d.path(), "b.jpg", "a.jpg")];
+        renamed(&steps);
+        k.follow(&steps);
+        assert_eq!((shade(&k, &a), shade(&k, &b), k.all().len()), (None, None, 0));
+    }
+
+    #[test]
+    fn nothing_is_left_of_a_name() {
+        let d = tempfile::tempdir().unwrap();
+        let k = store(&d);
+        let at = |n: &str| d.path().join(n);
+        // A photo that was deleted, one that was changed since its thumbnail, and two that stay.
+        shot(&k, &at("b.jpg"), 10, 30);
+        std::fs::remove_file(at("b.jpg")).unwrap();
+        shot(&k, &at("a.jpg"), 20, 60);
+        shot(&k, &at("a.jpg"), 25, 90);
+        shot(&k, &at("other.jpg"), 30, 120);
+        shot(&k, &at("same.jpg"), 40, 150);
+        assert_eq!(k.all().len(), 10);
+        let steps = [step(d.path(), "a.jpg", "b.jpg")];
+        renamed(&steps);
+        k.follow(&[steps[0].clone(), step(d.path(), "same.jpg", "same.jpg")]);
+        assert_eq!((shade(&k, &at("b.jpg")), shade(&k, &at("other.jpg")), shade(&k, &at("same.jpg"))), (Some(90), Some(120), Some(150)));
+        assert_eq!(k.all().len(), 6);
+    }
+
+    #[test]
+    fn a_picture_is_kept_for_the_photo_it_was_made_from() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, p) = (store(&d), d.path().join("a.jpg"));
+        let img = RgbaImage::from_pixel(9, 9, image::Rgba([9, 9, 9, 255]));
+        std::fs::write(&p, "old").unwrap();
+        let old = stamp(&p).unwrap();
+        std::fs::write(&p, "the new one").unwrap();
+        k.put_with(&p, old, 0, THUMB, &img);
+        assert!(k.get(&p, THUMB).is_none(), "made from the file as it was");
+        k.put_with(&p, stamp(&p).unwrap(), 1, THUMB, &img);
+        assert!(k.get(&p, THUMB).is_none(), "made while it was to be turned another way");
+        k.put_with(&p, stamp(&p).unwrap(), 0, THUMB, &img);
+        assert!(k.get(&p, THUMB).is_some());
+    }
+
+    #[test]
+    fn a_rotation_within_one_tick_of_the_clock() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, p, other) = (store(&d), d.path().join("a.jpg"), d.path().join("b.jpg"));
+        shot(&k, &p, 10, 30);
+        shot(&k, &other, 10, 60);
+        let before = stamp(&p).unwrap();
+        std::fs::write(&p, [7; 10]).unwrap();
+        dated(&p);
+        k.turned(&p, [before, stamp(&p).unwrap()]);
+        assert_eq!((shade(&k, &p), shade(&k, &other), k.all().len()), (None, Some(60), 2));
     }
 
     #[test]
