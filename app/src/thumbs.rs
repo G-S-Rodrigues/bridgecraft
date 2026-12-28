@@ -476,7 +476,7 @@ impl Thumbs {
         let half = queue.limit.unwrap_or(MOST_DECODING).min(MOST_DECODING) / 2;
         let (mut far_waiting, most_waiting) = (0, 2 * queue.most_ahead);
         let named = order.iter().enumerate().skip(near.len().min(order.len())).filter_map(|(rank, &path)| {
-            if shown.iter().any(|p| p == path) { Some((path, BarJob::Any)) } else { (rank < fits && !self.ahead.low).then_some((path, BarJob::Far)) }
+            if rank < first_far { Some((path, BarJob::Any)) } else { (rank < fits && !self.ahead.low).then_some((path, BarJob::Far)) }
         });
         for (path, mark) in named {
             let far = mark == BarJob::Far;
