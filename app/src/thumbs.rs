@@ -273,6 +273,9 @@ pub struct Thumbs {
     pub memory: u64,
     /// Photos kept in ordinary memory, beyond those that are textures.
     ahead: Ahead,
+    /// How each file was when it was listed, before any picture of it in memory was read.
+    /// None: one of them may be older than the file.
+    seen: HashMap<PathBuf, Option<Stamp>>,
 }
 
 /// Programs, shortcuts and folders each have their own icon. So may files with
@@ -295,7 +298,7 @@ impl Thumbs {
         start_workers(&queue, &tx, ctx, kept.clone(), MOST_DECODING);
         let mut ahead = Ahead::default();
         ahead.ctx = Some(ctx.clone());
-        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None, memory: ahead::USUAL, ahead }
+        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None, memory: ahead::USUAL, ahead, seen: HashMap::new() }
     }
 
     pub fn get(&mut self, path: &Path, size: u32) -> &Pic { self.request((path.to_path_buf(), Want::Picture(size)), path) }
@@ -757,6 +760,8 @@ impl Thumbs {
         // What nobody waits for is asked for again where it belongs.
         self.slots.retain(|k, s| k.0 != path || s.used + 1 >= clock && !self.ahead.only.contains(&s.request));
         self.ahead.forget(path);
+        // The old picture may be on screen until the new one is ready.
+        self.seen.insert(path.to_path_buf(), None);
         let Jobs { new, system, ahead, .. } = &mut *queue;
         for jobs in [new, system, ahead] { jobs.retain(|job| job.key.0 != path) }
         let kind = Kind::of(path);
@@ -789,14 +794,53 @@ impl Thumbs {
 
     /// The file is no longer there. Nothing of its pictures stays, or another of the same name would be
     /// shown as this one.
-    pub fn gone(&mut self, path: &Path) {
-        let picture = |key: &Key| key.0 == path && key.1 != Want::Icon;
+    pub fn gone(&mut self, path: &Path) { self.drop_of(|p| p == path) }
+
+    /// Nothing stays of the pictures of these files, nor of what waits for them.
+    fn drop_of(&mut self, gone: impl Fn(&Path) -> bool) {
+        let picture = |key: &Key| key.1 != Want::Icon && gone(&key.0);
         let mut queue = self.queue.0.lock().unwrap();
         let Jobs { new, system, bar, ahead, .. } = &mut *queue;
         for line in [new, system, bar, ahead] { line.retain(|job| !picture(&job.key)) }
         drop(queue);
         self.slots.retain(|key, _| !picture(key));
-        self.ahead.forget(path);
+        self.seen.retain(|path, _| !gone(path));
+        self.ahead.forget_where(gone);
+    }
+
+    /// These files are listed. Pictures of them are read from now on.
+    pub fn note_files(&mut self, files: &[Entry]) {
+        // One that was asked for before it was listed may be older than what was listed.
+        let pictured: HashSet<&Path> = self.slots.keys().filter(|k| k.1 != Want::Icon).map(|k| k.0.as_path()).collect();
+        for f in files {
+            if self.seen.contains_key(&f.path) { continue }
+            let early = pictured.contains(f.path.as_path()) || self.ahead.holds(&f.path);
+            self.seen.insert(f.path.clone(), (!early).then(|| f.stamp()));
+        }
+    }
+
+    /// Icons still on their way are asked for again: the file they were to be read from may be gone.
+    pub fn forget_waiting_icons(&mut self) {
+        self.queue.0.lock().unwrap().new.retain(|job| job.key.1 != Want::Icon);
+        self.slots.retain(|k, s| k.1 != Want::Icon || !matches!(s.pic, Pic::Loading));
+    }
+
+    /// BridgeCraft changed this file, and not its picture.
+    pub fn tagged(&mut self, path: &Path, before: Stamp, after: Stamp) {
+        if let Some(was) = self.seen.get_mut(path).filter(|was| **was == Some(before)) { *was = Some(after) }
+    }
+
+    /// The place was listed again. Pictures stay only for files that are as they were before those were read.
+    pub fn retain_known(&mut self, files: &[Entry]) {
+        let listed: HashMap<&Path, Stamp> = files.iter().map(|f| (f.path.as_path(), f.stamp())).collect();
+        let mut seen = std::mem::take(&mut self.seen);
+        // Without `is_some` a file that is not known and no longer listed would count as unchanged.
+        seen.retain(|path, was| was.is_some() && listed.get(path.as_path()) == was.as_ref());
+        self.drop_of(|path| !seen.contains_key(path));
+        self.seen = seen;
+        // Failed ones get another chance.
+        self.slots.retain(|k, s| k.1 == Want::Icon || !matches!(s.pic, Pic::Failed));
+        self.note_files(files);
     }
 
     /// Call once a frame.
@@ -872,6 +916,7 @@ impl Thumbs {
         queue.ahead.clear();
         drop(queue);
         self.ahead.forget_all();
+        self.seen.clear();
         self.slots.retain(|k, s| k.1 == Want::Icon && !matches!(s.pic, Pic::Loading));
     }
     /// To make everything again, also what took too long before.
@@ -1126,7 +1171,7 @@ mod tests {
     fn picked(q: &mut Jobs, worker: Worker, most: u64) -> Option<u64> { q.pick(worker, most).map(|(j, _)| j.request) }
 
     fn without_workers() -> Thumbs {
-        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0, small: None, memory: ahead::USUAL, ahead: Default::default() }
+        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0, small: None, memory: ahead::USUAL, ahead: Default::default(), seen: HashMap::new() }
     }
 
     /// As many files that claim to be 8000x5000 pixels, too small to be believed, so that they fail at once.
@@ -1852,6 +1897,84 @@ mod tests {
         let before = t.ahead.arrived;
         t.clear();
         assert!(t.ahead.large(Path::new("b")).is_none() && t.ahead.arrived > before);
+    }
+
+    /// An entry as a list of a folder gives it. Copies with another name and size stand for other
+    /// files: the size stands for the stamp.
+    fn an_entry() -> Entry {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("a.jpg");
+        std::fs::write(&file, "a photo").unwrap();
+        entry::load(&file).unwrap()
+    }
+    fn files_of(e: &Entry, files: &[(&str, u64)]) -> Vec<Entry> { files.iter().map(|&(name, size)| Entry { path: name.into(), size, ..e.clone() }).collect() }
+    fn a_texture(t: &mut Thumbs, ctx: &egui::Context, path: &str, side: u32) { t.slots.insert((path.into(), Want::Picture(side)), Slot { pic: a_ready(ctx), used: t.clock, request: 0 }); }
+    fn has_picture(t: &Thumbs, path: &str) -> bool { t.ahead.large(Path::new(path)).is_some() || t.slots.keys().any(|k| k.0 == Path::new(path)) }
+
+    #[test]
+    fn a_picture_stays_while_its_file_is_as_it_was() {
+        let (mut t, _tx) = with_results();
+        let ctx = egui::Context::default();
+        t.keep_at_most(100 * ONE);
+        let e = an_entry();
+        let at = |name: &str, size| files_of(&e, &[(name, size)]).remove(0);
+        let names = ["same", "changed", "missing", "refreshed", "starred", "both", "unlisted", "refreshed_missing", "early"];
+        t.note_files(&files_of(&e, &["same", "changed", "missing", "refreshed", "starred", "both", "refreshed_missing"].map(|n| (n, 10))));
+        for name in names {
+            if name.starts_with("refreshed") { a_texture(&mut t, &ctx, name, PREVIEW); continue }
+            t.ahead.put_large(name.into(), kept_picture());
+            t.ahead.put_small(name.into(), SHARP, kept_picture());
+        }
+        for name in ["same", "changed"] { a_texture(&mut t, &ctx, name, PREVIEW) }
+        for name in ["refreshed", "refreshed_missing"] { t.refresh(Path::new(name)) }
+        t.tagged(Path::new("starred"), at("starred", 10).stamp(), at("starred", 20).stamp());
+        t.tagged(Path::new("both"), at("both", 15).stamp(), at("both", 20).stamp());
+        t.note_files(&files_of(&e, &[("early", 10)]));
+        let now = files_of(&e, &[("same", 10), ("changed", 20), ("refreshed", 10), ("starred", 20), ("both", 20), ("unlisted", 10), ("early", 10)]);
+        // Listed once more before it is looked at, as while folders are still read.
+        t.note_files(&now);
+        t.retain_known(&now);
+        let left: Vec<&str> = names.into_iter().filter(|n| has_picture(&t, n)).collect();
+        assert_eq!(left, ["same", "starred"]);
+        assert_eq!(t.ahead.bytes(), 4 * ONE);
+    }
+
+    #[test]
+    fn what_waits_for_other_files_goes_on() {
+        let (mut t, _tx) = with_results();
+        let ctx = egui::Context::default();
+        let e = an_entry();
+        t.note_files(&files_of(&e, &[("a.jpg", 10), ("b.jpg", 10)]));
+        let mut request = 0;
+        for line in 0..4 {
+            for name in ["a.jpg", "b.jpg", "a.jpg"] {
+                request += 1;
+                let key = (PathBuf::from(name), Want::Picture(request as u32));
+                t.slots.insert(key.clone(), Slot { pic: Pic::Loading, used: 0, request });
+                let job = Job::new(key, name.into(), request);
+                let mut q = t.queue.0.lock().unwrap();
+                let Jobs { new, system, bar, ahead, .. } = &mut *q;
+                [new, system, bar, ahead][line].push_back(job);
+            }
+        }
+        t.slots.insert(("a.jpg".into(), Want::Picture(PREVIEW)), Slot { pic: Pic::Failed, used: 0, request: 0 });
+        let lines = |t: &Thumbs| {
+            let q = t.queue.0.lock().unwrap();
+            [&q.new, &q.system, &q.bar, &q.ahead].map(|line| line.iter().map(|j| (j.key.0.to_str().unwrap().to_owned(), j.request)).collect::<Vec<_>>())
+        };
+        t.retain_known(&files_of(&e, &[("a.jpg", 10)]));
+        let of_a = |first: u64| vec![("a.jpg".to_owned(), first), ("a.jpg".to_owned(), first + 2)];
+        assert_eq!(lines(&t), [of_a(1), of_a(4), of_a(7), of_a(10)]);
+        assert!(!has_picture(&t, "b.jpg"));
+        assert!(t.slots.values().all(|s| !matches!(s.pic, Pic::Failed)), "a failed one gets another chance");
+
+        // An icon that waits goes with its job. One that is there stays.
+        t.slots.insert(("*.txt".into(), Want::Icon), Slot { pic: Pic::Loading, used: 0, request: 20 });
+        t.queue.0.lock().unwrap().new.push_back(Job::new(("*.txt".into(), Want::Icon), "c.txt".into(), 20));
+        t.slots.insert(("*.pdf".into(), Want::Icon), Slot { pic: a_ready(&ctx), used: 0, request: 0 });
+        t.forget_waiting_icons();
+        assert_eq!(lines(&t)[0], of_a(1), "the pictures' jobs stay, the icon's is gone");
+        assert!(!has_picture(&t, "*.txt") && has_picture(&t, "*.pdf"));
     }
 
     fn far_job(n: u64, needs: u64) -> Job { Job { bar: Some(BarJob::Far), ..job(n, needs) } }

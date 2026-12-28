@@ -203,6 +203,9 @@ impl Ahead {
         self.bytes += both.bytes();
     }
 
+    /// Whether any picture of this file is kept.
+    pub fn holds(&self, path: &Path) -> bool { self.kept.contains_key(path) }
+
     /// What all the kept pictures take together.
     pub fn bytes(&self) -> u64 { self.bytes }
     #[cfg(test)]
@@ -214,6 +217,14 @@ impl Ahead {
     /// The file has changed.
     pub fn forget(&mut self, path: &Path) {
         if let Some(both) = self.kept.remove(path) { self.bytes -= both.bytes() }
+        self.arrived += 1;
+    }
+    /// The same for all of these at once.
+    pub fn forget_where(&mut self, gone: impl Fn(&Path) -> bool) {
+        let paths: Vec<PathBuf> = self.kept.keys().filter(|p| gone(p)).cloned().collect();
+        let out: Vec<Both> = paths.iter().filter_map(|p| self.kept.remove(p)).collect();
+        self.bytes -= out.iter().map(Both::bytes).sum::<u64>();
+        let_go(out);
         self.arrived += 1;
     }
     pub fn forget_all(&mut self) {
