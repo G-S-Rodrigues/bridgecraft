@@ -118,7 +118,8 @@ fn needs_for(pixels: Option<u64>, kind: Kind, side: u32) -> u64 {
     if !can_show(kind) { return 0 }
     let pixels = match pixels { Some(n) if kind == Kind::Raw => n.max(LEAST_RAW), Some(n) => n, None => LEAST_RAW };
     let bytes = pixels.saturating_mul(if side == OWN_SIZE { 8 } else { 4 });
-    if bytes <= NOT_COUNTED { 0 } else { bytes }
+    // A header may claim any size, and what is in use is added to this.
+    if bytes <= NOT_COUNTED { 0 } else { bytes.min(1 << 40) }
 }
 
 /// Reads the file's header, so never under the lock.
@@ -557,6 +558,15 @@ mod tests {
         assert_eq!([picked(&mut q, Worker::Quick, most), picked(&mut q, Worker::Quick, most)], [Some(3), None], "while it runs");
         let mut q = in_line([job(2, LARGE), job(3, most + 1)], LARGE);
         assert_eq!(picked(&mut q, Worker::Quick, most), None, "an older one doesn't overtake it");
+    }
+
+    #[test]
+    fn a_claimed_giant_size_does_not_overflow_the_sum() {
+        let most = 1 << 30;
+        let mut q = in_line([job(1, needs_for(Some(u64::MAX), Kind::Image, OWN_SIZE))], LARGE);
+        assert_eq!(picked(&mut q, Worker::Quick, most), None, "it is made alone");
+        q.in_use = 0;
+        assert_eq!(picked(&mut q, Worker::Quick, most), Some(1));
     }
 
     /// What waits, the next to be made first.
