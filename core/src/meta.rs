@@ -204,21 +204,27 @@ pub fn edit(path: &Path, edits: &[Edit]) -> Result<Tags, String> { edit_from(pat
 pub fn edit_from(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> { edit_seen(path, edits).map(|e| (e.old, e.new)) }
 
 /// The same, and how the photo's file was and is.
-pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> { fsutil::twice(|| edit_now(path, edits)) }
+pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> { fsutil::twice(|| edit_now(path, edits)).map_err(|e| e.to_string()) }
 
-fn edit_now(path: &Path, edits: &[Edit]) -> Result<Edited, String> {
-    const TRIES: u32 = 5;
+fn edit_now(path: &Path, edits: &[Edit]) -> Result<Edited, Refused> {
     here(path)?;
-    for n in 1.. {
-        let was = stamps(path);
+    retried(path, |was| {
         let old = read(path)?;
         let mut tags = old.clone();
         let change = combine(&mut tags, edits);
         if change == Change::default() { return Ok(Edited { old, new: tags, rewritten: None }) }
-        match save(path, &change, was) {
-            Ok(rewritten) => return Ok(Edited { old, new: tags, rewritten }),
+        let rewritten = save(path, &change, was)?;
+        Ok(Edited { old, new: tags, rewritten })
+    })
+}
+
+/// Tries again if another app got there first.
+fn retried<T>(path: &Path, mut once: impl FnMut(Stamps) -> Result<T, Refused>) -> Result<T, Refused> {
+    const TRIES: u32 = 5;
+    for n in 1.. {
+        match once(stamps(path)) {
             Err(Refused::Changed) if n < TRIES => background::pause(std::time::Duration::from_millis(10 * n as u64)),
-            Err(e) => return Err(e.to_string()),
+            done => return done,
         }
     }
     unreachable!()
