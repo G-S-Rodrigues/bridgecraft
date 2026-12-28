@@ -454,3 +454,29 @@ fn the_timeline_waits_while_its_order_is_rationed() {
     b.collect_tags();
     assert!(!b.waits_for_dates());
 }
+
+#[test]
+fn the_filmstrips_row_follows_a_later_sort() {
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let (_empty, files, _home, mut b) = handed(&s.ctx, (0..300).map(|i| format!("{i:03}.png")));
+    b.act(Act::View(View::Filmstrip));
+    b.act(Act::Pick(150));
+    b.act(Act::Sort(SortBy::Taken, false));
+    for i in 0..300 { give(&mut b, &format!("{i:03}.png"), 1, facts_at(1000 + i)) }
+    b.files.refilter();
+    s.rest(&mut b);
+    // A hundred more, all taken before these.
+    let mut entries = b.files.entries.clone();
+    for i in 0..100 {
+        let p = files.join(format!("x{i:02}.png"));
+        fs::write(&p, "x").unwrap();
+        entries.push(bridgecraft_core::entry::load(&p).unwrap());
+    }
+    b.files.replace(entries);
+    for i in 0..100 { give(&mut b, &format!("x{i:02}.png"), 5, facts_at(i)) }
+    b.files.refilter();
+    let shown = s.rest(&mut b);
+    assert_eq!((current(&b), b.files.cursor), ("150.png", 250));
+    // Its neighbour, since the panels name the chosen one wherever the row is.
+    assert!(shown.iter().any(|t| t.text == "151.png" && t.clip.contains(t.at.center())), "not on screen");
+}

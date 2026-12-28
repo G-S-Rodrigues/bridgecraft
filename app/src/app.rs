@@ -297,10 +297,13 @@ impl Bridge {
         // Wakes the window when rewritten dates have settled. Asked before the sort: should the
         // time run out in between, the sort sees that too.
         if let Some(wait) = self.files.calm_left() { self.ctx.request_repaint_after(wait) }
+        let at = self.files.cursor;
         if self.order_by_date() {
             news = true;
-            // The view follows once, when the date order takes over from another.
-            if takes_over && !self.files.selected.is_empty() && self.look.view != View::Timeline { self.look.reveal = true }
+            // The view follows once, when the date order takes over from another. The Filmstrip's row
+            // also follows later sorts, or it would no longer show the photo that is shown large.
+            let follows = takes_over && self.look.view != View::Timeline || self.look.view == View::Filmstrip && self.files.cursor != at;
+            if follows && !self.files.selected.is_empty() { self.look.reveal = true }
         }
         if news { self.keep_reviewing() }
     }
