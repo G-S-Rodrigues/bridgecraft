@@ -40,7 +40,7 @@ pub fn further(cursor: usize, all: usize) -> impl Iterator<Item = usize> {
     let mut n = 0u64;
     std::iter::from_fn(move || {
         n += 1;
-        if n % 4 == 0 { behind.next().or_else(|| ahead.next()) } else { ahead.next().or_else(|| behind.next()) }
+        if n.is_multiple_of(4) { behind.next().or_else(|| ahead.next()) } else { ahead.next().or_else(|| behind.next()) }
     })
 }
 
@@ -70,6 +70,7 @@ pub struct Free {
 impl Free {
     /// The room for kept photos after one more reading: `free` memory, the bytes `kept` now, and the
     /// `most` that the setting allows.
+    #[cfg(test)]
     pub fn room(&mut self, free: Option<u64>, kept: u64, most: u64) -> u64 {
         self.heed(free, kept);
         self.at_most(most)

@@ -335,7 +335,7 @@ impl Thumbs {
         // The frame that shows a new photo uploads only that one, and each frame after it one more.
         if !jumped {
             if let Some(key) = kept.pop() {
-                if let Some(pic) = self.from_kept(&key) { self.slots.insert(key, Slot { pic, used: clock, request: 0 }); }
+                if let Some(pic) = self.pic_of_kept(&key) { self.slots.insert(key, Slot { pic, used: clock, request: 0 }); }
             }
         }
         if !kept.is_empty() { if let Some(ctx) = &self.ahead.ctx { ctx.request_repaint() } }
@@ -365,7 +365,7 @@ impl Thumbs {
             // Only a few a frame: a wide bar full of them would hold up the frame that shows the photo.
             if self.ahead.small_uploads < SMALL_A_FRAME {
                 self.ahead.small_uploads += 1;
-                if let Some(pic) = self.from_kept(&wanted) { self.slots.insert(wanted, Slot { pic, used: self.clock, request: 0 }); }
+                if let Some(pic) = self.pic_of_kept(&wanted) { self.slots.insert(wanted, Slot { pic, used: self.clock, request: 0 }); }
             } else if let Some(ctx) = &self.ahead.ctx {
                 ctx.request_repaint();
             }
@@ -636,7 +636,7 @@ impl Thumbs {
             for side in [self.small.unwrap_or(SHARP), PREVIEW] {
                 let key = (path.to_path_buf(), Want::Picture(side));
                 if self.slots.contains_key(&key) { continue }
-                if let Some(pic) = self.from_kept(&key) { self.slots.insert(key, Slot { pic, used: clock, request: 0 }); break }
+                if let Some(pic) = self.pic_of_kept(&key) { self.slots.insert(key, Slot { pic, used: clock, request: 0 }); break }
             }
         }
         let (_, key) = self.first_ready(path, [PREVIEW, SHARP, THUMB])?;
@@ -699,7 +699,7 @@ impl Thumbs {
                 self.queue.0.lock().unwrap().wanted(slot.request);
                 self.queue.1.notify_all();
             }
-        } else if let Some(pic) = self.from_kept(&key) {
+        } else if let Some(pic) = self.pic_of_kept(&key) {
             self.slots.insert(key.clone(), Slot { pic, used: clock, request: 0 });
         } else {
             self.requests += 1;
@@ -726,7 +726,7 @@ impl Thumbs {
     }
 
     /// A texture of a picture that is kept, if this one is.
-    fn from_kept(&self, key: &Key) -> Option<Pic> {
+    fn pic_of_kept(&self, key: &Key) -> Option<Pic> {
         let Want::Picture(side) = key.1 else { return None };
         let img = if side == PREVIEW { self.ahead.large(&key.0) } else { self.ahead.small(&key.0, side) }?;
         Some(Pic::Ready(self.ahead.ctx.as_ref()?.load_texture("picture", img.clone(), TextureOptions::LINEAR)))

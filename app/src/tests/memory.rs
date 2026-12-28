@@ -153,7 +153,7 @@ fn little_free_memory_gives_the_furthest_up() {
     say_little(&mut b);
     s.frame(&mut b, vec![]);
     let left = b.thumbs.kept_photos();
-    assert!(left < 45 && left >= 12, "about half is left: {left}");
+    assert!((12..45).contains(&left), "about half is left: {left}");
     let at = |b: &mut Bridge, name: &str| b.files.entries.iter().find(|e| e.name == name).unwrap().path.clone();
     let (near, far) = (at(&mut b, "p001.png"), at(&mut b, "p059.png"));
     assert!(b.thumbs.is_kept(&near) && !b.thumbs.is_kept(&far), "the furthest went first");
