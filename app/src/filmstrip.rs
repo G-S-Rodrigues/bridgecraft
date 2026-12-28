@@ -121,7 +121,12 @@ impl Bridge {
         // An ordinary wheel only turns up and down.
         ui.style_mut().always_scroll_the_only_direction = true;
         let mut scroll = ScrollArea::horizontal().id_salt(id).auto_shrink(false).scroll_bar_visibility(bar).scroll_source(ScrollSource { drag: DragScroll::Always, ..Default::default() });
-        if let Some(x) = to { scroll = scroll.horizontal_scroll_offset(x) }
+        if let Some(x) = to {
+            scroll = scroll.horizontal_scroll_offset(x);
+            // How long the row was before, and how fast it was moving, no longer count.
+            let k = &mut ui.spacing_mut().scroll.kinetic;
+            (k.rubber_band, k.decay_time) = (false, 0.0);
+        }
         let out = scroll.show_viewport(ui, |ui, sight| {
             // With nothing in view there is no gap to take off.
             ui.set_min_size(vec2((all as f32 * step - GAP).max(0.0), size.y));

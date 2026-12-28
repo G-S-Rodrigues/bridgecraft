@@ -495,3 +495,46 @@ fn f_does_nothing_elsewhere() {
     tap(&s, &mut b, F);
     assert!(!b.look.photo_bar, "and here it works");
 }
+
+/// Frames for as long as a row that slides on takes to stop.
+fn glide(s: &Screen, b: &mut Bridge) { for _ in 0..180 { s.frame(b, vec![]); } }
+
+#[test]
+fn the_bar_finds_the_photo_when_the_row_changes() {
+    let (_home, mut s, mut b) = desk_of(60, vec2(1360.0, 860.0));
+    // The list is changed by hand here, and the watcher would put the real one back.
+    b.watcher.rest();
+    let all = b.files.entries.clone();
+    b.files.replace(all.iter().filter(|e| e.name.as_str() < "p014.png").cloned().collect());
+    b.act(Act::Pick(5));
+    b.act(Act::Review(true));
+    glide(&s, &mut b);
+    b.act(Act::Review(false));
+    b.files.replace(all);
+    b.act(Act::Pick(40));
+    b.act(Act::Review(true));
+    glide(&s, &mut b);
+    middle_at(&s, &mut b, 680.0);
+
+    s.size = vec2(1936.0, 860.0);
+    b.act(Act::Pick(59));
+    glide(&s, &mut b);
+    s.size = vec2(1360.0, 860.0);
+    glide(&s, &mut b);
+    let last = outline(&s, &mut b);
+    assert!(last.max.x <= 1360.0 && last.max.x >= 1348.0, "{last:?}");
+
+    // Thrown with the mouse, and an arrow key while the row still moves.
+    b.act(Act::Pick(30));
+    glide(&s, &mut b);
+    let y = outline(&s, &mut b).center().y;
+    let button = |x: f32, pressed| egui::Event::PointerButton { pos: pos2(x, y), button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    s.frame(&mut b, vec![egui::Event::PointerMoved(pos2(900.0, y))]);
+    s.frame(&mut b, vec![button(900.0, true)]);
+    for x in [860.0, 820.0, 780.0] { s.frame(&mut b, vec![egui::Event::PointerMoved(pos2(x, y))]); }
+    s.frame(&mut b, vec![button(780.0, false)]);
+    tap(&s, &mut b, Key::ArrowRight);
+    assert_eq!(b.files.cursor, 31);
+    glide(&s, &mut b);
+    middle_at(&s, &mut b, 680.0);
+}
