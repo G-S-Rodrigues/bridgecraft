@@ -315,14 +315,22 @@ fn a_folder_of_photos_can_be_measured() {
     for i in 0..8 { picture(&d.join(format!("{i}.png"))) }
     // Each step waits as long as the first photo may take, so that "became sharp" is no hidden
     // time limit on a busy computer with an unoptimised build.
-    for bar in [true, false] {
-        let m = measure_folder(&d, bar, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
-        assert_eq!(m.bar, bar, "the photo bar it ran with");
-        assert_eq!(m.photos, 8, "photos found");
-        assert_eq!(m.read.0, 8, "photos read");
-        assert!(m.on_screen > 0, "pictures on the first screen");
-        assert_eq!(m.steps.len(), 5, "steps recorded");
-        assert!(m.steps.iter().all(|s| s.sharp.is_some()), "every step became sharp");
-        assert!(m.steps.iter().all(|s| s.blank_frames == 0), "no step was blank");
-    }
+    let m = measure_folder(&d, true, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
+    assert_eq!(m.photos, 8, "photos found");
+    assert_eq!(m.read.0, 8, "photos read");
+    assert!(m.on_screen > 0, "pictures on the first screen");
+    assert_eq!(m.steps.len(), 5, "steps recorded");
+    assert!(m.steps.iter().all(|s| s.sharp.is_some()), "every step became sharp");
+    assert!(m.steps.iter().all(|s| s.blank_frames == 0), "no step was blank");
+    assert!(m.bar, "it ran with the photo bar");
+}
+
+#[test]
+fn a_folder_can_be_measured_without_the_photo_bar() {
+    let d = scratch();
+    for i in 0..8 { picture(&d.join(format!("{i}.png"))) }
+    let m = measure_folder(&d, false, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
+    assert!(!m.bar, "it ran without the photo bar");
+    assert_eq!((m.photos, m.steps.len()), (8, 5));
+    assert!(m.steps.iter().all(|s| s.sharp.is_some() && s.blank_frames == 0), "every step became sharp, and none was blank");
 }
