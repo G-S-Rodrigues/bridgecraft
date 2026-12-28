@@ -434,6 +434,11 @@ impl Thumbs {
         let all = first.chain(further.map(|p| (p as &Path, true)));
         self.ahead.shown = shown.to_vec();
         self.ahead.rank.clear();
+        // A photo that can't be decoded will never be kept, so it takes nobody's place.
+        let size = |thumbs: &Thumbs, path: &Path| {
+            let failed = thumbs.slots.get(&(path.to_path_buf(), Want::Picture(PREVIEW))).is_some_and(|s| matches!(s.pic, Pic::Failed));
+            if failed { Some(0) } else { thumbs.ahead.size(path) }
+        };
         let (mut order, mut taken): (Vec<&Path>, u64) = (vec![], 0);
         // Where the far ones begin, and whether some of them have no room.
         let (mut first_far, mut left_out) = (0, false);
@@ -444,15 +449,17 @@ impl Thumbs {
             self.ahead.rank.insert(path.to_path_buf(), order.len());
             order.push(path);
             if !far { first_far = order.len() }
-            taken = taken.saturating_add(self.ahead.size(path).unwrap_or(ahead::LARGEST_PHOTO));
+            taken = taken.saturating_add(size(self, path).unwrap_or(ahead::LARGEST_PHOTO));
         }
         // Of the far ones only as many as there is room for, each at its largest until it is made.
-        let fits = ahead::fits(order.iter().map(|p| self.ahead.size(p)), self.ahead.room);
+        let fits = ahead::fits(order.iter().map(|p| size(self, p)), self.ahead.room);
         self.ahead.trim();
         {
             let can_drop = self.ahead.can_drop();
             let mut watch = self.ahead.watch.lock().unwrap();
-            (watch.can_drop, watch.wants_more) = (can_drop, left_out || order.len() > fits.max(first_far));
+            // More free memory gives no more room than the setting does.
+            let more = (left_out || order.len() > fits.max(first_far)) && self.ahead.room < ahead::most_kept(self.memory);
+            (watch.can_drop, watch.wants_more) = (can_drop, more);
         }
 
         let (clock, small) = (self.clock, self.small);
@@ -1904,5 +1911,27 @@ mod tests {
         for _ in 0..10 { ask(&mut t, &far) }
         assert_eq!(requests_of(&t, &far)[0], 1, "not asked for again");
         assert_eq!(far_line(&t), ["f1.jpg", "f2.jpg"], "the others go on");
+    }
+
+    #[test]
+    fn a_full_setting_wakes_nobody() {
+        let (mut t, _tx) = with_room();
+        t.memory = 2;
+        t.heed();
+        ask(&mut t, &many("f", 100)); // about 50 fit
+        assert!(!t.ahead.watch.lock().unwrap().heard(Some(5 << 30)), "more memory would change nothing");
+        t.keep_at_most(100 * MB);
+        ask(&mut t, &many("f", 100));
+        assert!(t.ahead.watch.lock().unwrap().heard(Some(5 << 30)), "here it would");
+    }
+
+    #[test]
+    fn a_damaged_photo_takes_nobodys_place() {
+        let (mut t, _tx) = with_room();
+        t.keep_at_most(2 * ahead::LARGEST_PHOTO);
+        t.slots.insert(("f0.jpg".into(), Want::Picture(PREVIEW)), Slot { pic: Pic::Failed, used: t.clock, request: 0 });
+        ask(&mut t, &many("f", 3));
+        assert_eq!(far_line(&t), ["f1.jpg", "f2.jpg"]);
+        assert!(!t.ahead.watch.lock().unwrap().heard(Some(5 << 30)), "and nothing is left out");
     }
 }
