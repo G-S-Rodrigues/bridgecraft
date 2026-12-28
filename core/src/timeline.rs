@@ -1,20 +1,41 @@
 //! Photos and videos by when they were taken, a heading for each day, in rows that fill the
 //! width with every picture in its own shape. Nothing here draws or touches a file.
-use crate::entry::{Entry, Kind};
+use crate::entry::{self, Entry, Kind};
 use crate::facts::Facts;
 use jiff::civil::{Date, DateTime};
 use jiff::{tz::TimeZone, Timestamp};
+use std::cmp::Ordering;
 use std::ops::Range;
 
 pub fn belongs(kind: Kind) -> bool { kind.is_photo() || kind == Kind::Video }
 
 /// When it was taken, and whether the picture says so itself. If not, it is the file's own date.
 pub fn when(e: &Entry, f: Option<&Facts>) -> (DateTime, bool) {
-    // Some cameras write zeros when their clock isn't set, which is no date at all.
-    let said = f.and_then(|f| f.taken.as_deref()).and_then(|t| t.trim().parse::<DateTime>().ok()).filter(|t| t.year() > 0);
-    if let Some(t) = said { return (t, true) }
+    if let Some(t) = f.and_then(said) { return (t, true) }
     let file = e.modified.and_then(|t| Timestamp::try_from(t).ok()).unwrap_or(Timestamp::UNIX_EPOCH);
     (file.to_zoned_datetime(TimeZone::system()).datetime(), false)
+}
+
+/// When the picture itself says it was taken.
+pub fn said(f: &Facts) -> Option<DateTime> {
+    // Some cameras write zeros when their clock isn't set, which is no date at all.
+    f.taken.as_deref().and_then(|t| t.trim().parse::<DateTime>().ok()).filter(|t| t.year() > 0)
+}
+
+/// Folders first. Without a date last, whichever way it goes. The same second goes by name.
+pub fn by_taken(a: (&Entry, Option<DateTime>), b: (&Entry, Option<DateTime>), down: bool) -> Ordering {
+    let folders = (b.0.kind == Kind::Folder).cmp(&(a.0.kind == Kind::Folder));
+    folders.then_with(|| match (a.1, b.1) {
+        (Some(x), Some(y)) => if down { y.cmp(&x) } else { x.cmp(&y) },
+        (x, y) => y.is_some().cmp(&x.is_some()),
+    }).then_with(|| entry::by_name(a.0, b.0)).then_with(|| a.0.path.cmp(&b.0.path))
+}
+
+/// Asks for each date once.
+pub fn sort_by_taken(items: &mut Vec<Entry>, down: bool, mut taken: impl FnMut(&Entry) -> Option<DateTime>) {
+    let mut dated: Vec<_> = std::mem::take(items).into_iter().map(|e| (taken(&e), e)).collect();
+    dated.sort_by(|(a, x), (b, y)| by_taken((x, *a), (y, *b), down));
+    items.extend(dated.into_iter().map(|d| d.1));
 }
 
 pub fn today() -> Date { Timestamp::now().to_zoned_datetime(TimeZone::system()).date() }
@@ -131,6 +152,50 @@ mod tests {
         assert_eq!((r.beside(5, false), r.beside(9, true), r.of(4), r.of(99)), (Some(1), Some(11), Some(2), None));
         assert_eq!(r.between(0.0, 10.0), 0..1);
         assert_eq!(r.between(-5.0, 1e9), 0..r.all.len());
+    }
+
+    /// Files that are only in this list, as if in one folder.
+    fn made_up(names: impl Iterator<Item = String>) -> Vec<Entry> {
+        let one = crate::entry::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        names.map(|n| Entry { path: one.path.join(&n), name: n, kind: Kind::Image, ..one.clone() }).collect()
+    }
+
+    #[test]
+    fn photos_are_put_in_the_order_they_were_taken() {
+        // The file's name, what it says, and seconds since 1970 for the file's own date, which never counts.
+        let all = [("a.jpg", "2025-06-14 09:00:00", 1), ("b.jpg", "2024-01-01 00:00:00", 5), ("shot10.jpg", "2025-06-14 08:00:00", 2),
+            ("shot2.jpg", "2025-06-14 08:00:00", 3), ("m.jpg", "0000-00-00 00:00:00", 0), ("n.jpg", "", 0), ("z", "", 9)];
+        let mut items = made_up(all.iter().map(|f| f.0.to_string()));
+        for (e, f) in items.iter_mut().zip(&all) { e.modified = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(f.2)) }
+        items[6].kind = Kind::Folder;
+        let taken = |e: &Entry| all.iter().find(|f| f.0 == e.name).and_then(|f| said(&Facts { taken: Some(f.1.into()), ..Default::default() }));
+        let order = |down| {
+            let mut items = items.clone();
+            sort_by_taken(&mut items, down, taken);
+            items.into_iter().map(|e| e.name).collect::<Vec<_>>()
+        };
+        assert_eq!(order(false), ["z", "b.jpg", "shot2.jpg", "shot10.jpg", "a.jpg", "m.jpg", "n.jpg"]);
+        assert_eq!(order(true), ["z", "a.jpg", "shot2.jpg", "shot10.jpg", "b.jpg", "m.jpg", "n.jpg"]);
+    }
+
+    #[test]
+    fn each_date_is_looked_up_once() {
+        const ALL: usize = 10_000;
+        let items = made_up((0..ALL).map(|i| format!("{i:05}.jpg")));
+        for same in [false, true] {
+            let mut sorted = items.clone();
+            let mut asked = 0;
+            sort_by_taken(&mut sorted, false, |e| {
+                asked += 1;
+                let i: usize = e.name[..5].parse().unwrap();
+                // Later names were taken earlier.
+                let second = if same { 0 } else { ALL - i };
+                said(&Facts { taken: Some(format!("2025-06-14 {:02}:{:02}:{:02}", second / 3600, second / 60 % 60, second % 60)), ..Default::default() })
+            });
+            assert_eq!(asked, ALL);
+            let want: Vec<_> = if same { (0..ALL).collect() } else { (0..ALL).rev().collect() };
+            assert!(sorted.iter().map(|e| e.name[..5].parse::<usize>().unwrap()).eq(want), "{same}");
+        }
     }
 
     #[test]

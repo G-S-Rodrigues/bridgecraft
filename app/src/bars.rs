@@ -26,7 +26,7 @@ pub const SORTS: [(SortBy, &str); 5] = [(SortBy::Manual, "Your own order"), (Sor
 fn times() -> [(&'static str, bool); 2] { [(t("Newest first"), false), (t("Oldest first"), true)] }
 /// The name that is kept from one start to the next, so it stays English. `sort_label` is what is shown.
 pub fn sort_name(by: SortBy) -> &'static str { SORTS.iter().find(|s| s.0 == by).map_or("", |s| s.1) }
-pub fn sort_label(by: SortBy) -> &'static str { match by { SortBy::Manual => t("Your own order"), SortBy::Name => t("Name"), SortBy::Modified => t("Date modified"), SortBy::Size => t("Size"), SortBy::Type => t("Type") } }
+pub fn sort_label(by: SortBy) -> &'static str { match by { SortBy::Manual => t("Your own order"), SortBy::Name => t("Name"), SortBy::Modified => t("Date modified"), SortBy::Size => t("Size"), SortBy::Type => t("Type"), SortBy::Taken => t("Date taken") } }
 pub const VIEWS: [(View, Icon); 6] = [(View::Thumbnails, Icon::Grid), (View::Filmstrip, Icon::Filmstrip), (View::Details, Icon::Details), (View::List, Icon::List), (View::Timeline, Icon::Timeline), (View::Map, Icon::Map)];
 pub fn view_name(v: View) -> &'static str { match v { View::Thumbnails => t("Thumbnails"), View::Filmstrip => t("Filmstrip"), View::Details => t("Details"), View::List => t("List"), View::Timeline => t("Timeline"), View::Map => t("Map") } }
 
