@@ -1233,8 +1233,8 @@ Pilih beberapa berkas dulu.
 Rename {n} files
 Ganti nama {n} berkas
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Klik memperbesar   Tombol panah menggeser   1–5 bintang   0 menghapus   6–9 label
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Klik memperbesar   Tombol panah menggeser   1–5 bintang   X menolak   0 menghapus   6–9 label
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Beberapa perubahan pada favorit atau koleksi tidak bisa disimpan saat BridgeCraft terakhir ditutup
@@ -2652,3 +2652,18 @@ token tidak dikenal {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Folder ini milik sebuah aplikasi. Mengeluarkan file darinya akan merusaknya
+
+Move {n} rejected to the {trash}
+Pindahkan {n} yang ditolak ke {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+Pindahkan {n} item yang ditolak dari {folder} ke {trash}?
+
+Rejected files that filters hide are included.
+Berkas ditolak yang disembunyikan filter juga termasuk.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} berkas masih harus dibaca. Coba lagi sebentar lagi, atau segarkan jika tetap begitu
+
+{n} stayed: no longer rejected, or can't be read
+{n} tetap di tempatnya: tidak lagi ditolak, atau tidak bisa dibaca

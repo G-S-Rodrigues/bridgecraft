@@ -7,7 +7,15 @@ use std::path::PathBuf;
 
 impl Bridge {
     /// Files that are online only stay as they are: they may have tags we can't see.
-    pub fn tag(&mut self, edit: Edit) { for p in self.writable(false, |_| true) { self.tagger.edit(p, edit.clone()) } }
+    pub fn tag(&mut self, edit: Edit) { for p in self.writable(false, |_| true) { self.mark(p, edit.clone()) } }
+
+    /// X, and Reject in the menu and the panel. A mark is taken back only when every file that can
+    /// be marked has it, so no star is cleared by taking a reject back.
+    pub fn reject(&mut self) {
+        // Looked at now, not when the key was read: two presses in one frame cancel out.
+        let all = self.files.selection().filter(|e| e.kind != Kind::Folder && !e.online_only && !e.sidecar_online_only).all(|e| self.files.tags_of(&e.path).rating == -1);
+        self.tag(Edit::Rating(if all { 0 } else { -1 }))
+    }
 
     pub fn turn(&mut self, right: bool) {
         let all = self.files.selection().filter(|e| e.kind != Kind::Folder).count();

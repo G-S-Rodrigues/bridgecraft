@@ -1233,8 +1233,8 @@ Selecione alguns arquivos primeiro.
 Rename {n} files
 Renomear {n} arquivo | Renomear {n} arquivos
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Clique aproxima   Setas movem   1–5 estrelas   0 limpa   6–9 rótulos
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Clique aproxima   Setas movem   1–5 estrelas   X rejeita   0 limpa   6–9 rótulos
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Algumas mudanças em favoritos ou coleções não puderam ser salvas quando o BridgeCraft foi fechado pela última vez
@@ -2652,3 +2652,18 @@ O {app} já está aberto e só recebe arquivos ao iniciar. Feche o {app} e tente
 
 This folder belongs to an app. Taking files out of it would break it
 Esta pasta pertence a um aplicativo. Tirar arquivos dela a danificaria
+
+Move {n} rejected to the {trash}
+Mover {n} rejeitado para {trash} | Mover {n} rejeitados para {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+Mover {n} item rejeitado de {folder} para {trash}? | Mover {n} itens rejeitados de {folder} para {trash}?
+
+Rejected files that filters hide are included.
+Isso inclui os arquivos rejeitados que os filtros ocultam.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} arquivo ainda não foi lido. Tente de novo em instantes ou atualize se continuar assim | {n} arquivos ainda não foram lidos. Tente de novo em instantes ou atualize se continuar assim
+
+{n} stayed: no longer rejected, or can't be read
+{n} ficou: não está mais rejeitado ou não pode ser lido | {n} ficaram: não estão mais rejeitados ou não podem ser lidos

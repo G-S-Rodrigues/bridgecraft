@@ -1233,8 +1233,8 @@ Hãy chọn vài tệp trước.
 Rename {n} files
 Đổi tên {n} tệp
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Nhấp để phóng to   Phím mũi tên di chuyển   1–5 sao   0 xóa   6–9 nhãn
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Nhấp để phóng to   Phím mũi tên di chuyển   1–5 sao   X từ chối   0 xóa   6–9 nhãn
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Một số thay đổi với mục yêu thích hoặc bộ sưu tập không lưu được khi BridgeCraft đóng lần trước
@@ -2652,3 +2652,18 @@ mã thông báo lạ {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Thư mục này thuộc về một ứng dụng. Lấy tệp ra khỏi đó sẽ làm hỏng nó
+
+Move {n} rejected to the {trash}
+Chuyển {n} mục bị từ chối vào {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+Chuyển {n} mục bị từ chối từ {folder} vào {trash}?
+
+Rejected files that filters hide are included.
+Gồm cả các tệp bị từ chối đang bị bộ lọc ẩn.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} tệp vẫn cần đọc. Hãy thử lại sau giây lát, hoặc làm mới nếu vẫn như vậy
+
+{n} stayed: no longer rejected, or can't be read
+{n} mục ở lại: không còn bị từ chối, hoặc không đọc được

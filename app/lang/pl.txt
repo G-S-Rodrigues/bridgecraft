@@ -1233,8 +1233,8 @@ Najpierw zaznacz kilka plików.
 Rename {n} files
 Zmień nazwę {n} pliku | Zmień nazwy {n} plików | Zmień nazwy {n} plików
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Kliknięcie powiększa   Strzałki przesuwają   1–5 gwiazdek   0 czyści   6–9 etykiety
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Kliknięcie powiększa   Strzałki przesuwają   1–5 gwiazdek   X odrzuca   0 czyści   6–9 etykiety
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Niektórych zmian w ulubionych lub kolekcjach nie udało się zapisać, gdy BridgeCraft był zamykany ostatnio
@@ -2652,3 +2652,18 @@ nieznany token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Ten folder należy do aplikacji. Wyjęcie z niego plików uszkodziłoby go
+
+Move {n} rejected to the {trash}
+Przenieś {n} odrzucony do: {trash} | Przenieś {n} odrzucone do: {trash} | Przenieś {n} odrzuconych do: {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+Przenieść {n} odrzucony element z {folder} do: {trash}? | Przenieść {n} odrzucone elementy z {folder} do: {trash}? | Przenieść {n} odrzuconych elementów z {folder} do: {trash}?
+
+Rejected files that filters hide are included.
+Dotyczy to też odrzuconych plików ukrytych przez filtry.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} plik czeka na odczytanie. Spróbuj ponownie za chwilę albo odśwież, jeśli nic się nie zmieni | {n} pliki czekają na odczytanie. Spróbuj ponownie za chwilę albo odśwież, jeśli nic się nie zmieni | {n} plików czeka na odczytanie. Spróbuj ponownie za chwilę albo odśwież, jeśli nic się nie zmieni
+
+{n} stayed: no longer rejected, or can't be read
+{n} został: nie jest już odrzucony albo nie można go odczytać | {n} zostały: nie są już odrzucone albo nie można ich odczytać | {n} zostało: nie są już odrzucone albo nie można ich odczytać

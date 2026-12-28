@@ -141,6 +141,8 @@ impl Bridge {
     }
 
     pub fn start_room(&mut self) {
+        // Saving a room's stars doesn't ask whether files are moving.
+        if self.moving.is_busy() && self.still_saving() { return }
         let photos = self.photos_to_share();
         if photos.is_empty() || self.in_room() { return }
         self.enter_room(Role::Host(photos), keys::new_code());
@@ -192,13 +194,15 @@ impl Bridge {
     /// Puts the host's own stars in the files, the way any other stars get there.
     pub fn save_room_stars(&mut self) {
         let Some(r) = self.together.room.as_mut().filter(|r| r.hosting) else { return };
-        let mut n = 0;
+        // The room is borrowed here, so the marks come after.
+        let mut saving = vec![];
         for i in r.items.iter_mut().filter(|i| i.mine != i.saved) {
             let Some(p) = i.path.clone() else { continue };
-            self.tagger.edit(p, Edit::Rating(i.mine as i8));
+            saving.push((p, i.mine as i8));
             i.saved = i.mine;
-            n += 1;
         }
+        let n = saving.len();
+        for (p, stars) in saving { self.mark(p, Edit::Rating(stars)) }
         self.message = tn("Saved your stars in {n} file", "Saved your stars in {n} files", n);
     }
 

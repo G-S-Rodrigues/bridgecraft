@@ -1233,8 +1233,8 @@ Sélectionnez d'abord des fichiers.
 Rename {n} files
 Renommer {n} fichier | Renommer {n} fichiers
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Clic : zoom   Flèches : déplacer   1–5 étoiles   0 efface   6–9 étiquettes
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Clic : zoom   Flèches : déplacer   1–5 étoiles   X rejette   0 efface   6–9 étiquettes
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Certains changements de favoris ou de collections n'ont pas pu être enregistrés à la dernière fermeture de BridgeCraft
@@ -2652,3 +2652,18 @@ symbole inconnu {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Ce dossier appartient à une application. En retirer des fichiers l'endommagerait
+
+Move {n} rejected to the {trash}
+Placer {n} rejeté dans la {trash} | Placer {n} rejetés dans la {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+Placer {n} élément rejeté de {folder} dans la {trash} ? | Placer {n} éléments rejetés de {folder} dans la {trash} ?
+
+Rejected files that filters hide are included.
+Les fichiers rejetés que les filtres masquent sont compris.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} fichier reste à lire. Réessayez dans un instant, ou actualisez si rien ne change | {n} fichiers restent à lire. Réessayez dans un instant, ou actualisez si rien ne change
+
+{n} stayed: no longer rejected, or can't be read
+{n} est resté : il n'est plus rejeté, ou est illisible | {n} sont restés : ils ne sont plus rejetés, ou sont illisibles

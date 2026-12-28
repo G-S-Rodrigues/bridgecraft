@@ -218,7 +218,7 @@ fn edit_now(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> {
 }
 
 /// Applies the edits to `tags`, and says what that changes in the file.
-fn combine(tags: &mut Tags, edits: &[Edit]) -> Change {
+pub fn combine(tags: &mut Tags, edits: &[Edit]) -> Change {
     let mut change = Change::default();
     for e in edits {
         match e {
@@ -265,5 +265,31 @@ mod tests {
         fs::File::options().write(true).open(&p).unwrap().set_len(64 * 1024 * 1024).unwrap();
         assert!(jpeg_header(&p).unwrap().len() <= 32 * 1024 * 1024);
         assert!(read(&p).unwrap_err().contains("damaged"));
+    }
+
+    /// The app marks photos while other threads decode them, and every save replaces the file.
+    #[test]
+    fn a_photo_can_be_tagged_while_it_is_being_read() {
+        use std::io::Read;
+        const FIRST: usize = 4096;
+        let d = tempfile::tempdir().unwrap();
+        // Noise, so that neither format packs it into one read buffer.
+        let img = image::RgbImage::from_fn(640, 480, |x, y| {
+            let n = (x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503)).wrapping_mul(2_246_822_519);
+            image::Rgb([(n >> 8) as u8, (n >> 16) as u8, (n >> 24) as u8])
+        });
+        for name in ["a.jpg", "b.png"] {
+            let p = d.path().join(name);
+            img.save(&p).unwrap();
+            let old = fs::read(&p).unwrap();
+            assert!(old.len() > 64 * 1024, "{name}: {} bytes", old.len());
+            let mut reader = files::open(&p).unwrap();
+            let mut got = vec![0; FIRST];
+            reader.read_exact(&mut got).unwrap();
+            edit(&p, &[Edit::Rating(-1)]).unwrap();
+            reader.read_to_end(&mut got).unwrap();
+            assert!(got == old, "{name}: the reader got something else than the old photo");
+            assert_eq!(read(&p).unwrap().rating, -1, "{name}");
+        }
     }
 }

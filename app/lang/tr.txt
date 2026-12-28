@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 {n} dosyayı yeniden adlandır | {n} dosyayı yeniden adlandır
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Tık yakınlaştırır   Ok tuşları hareket ettirir   1–5 yıldız   0 temizler   6–9 etiket
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Tık yakınlaştırır   Ok tuşları hareket ettirir   1–5 yıldız   X reddeder   0 temizler   6–9 etiket
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 BridgeCraft son kapandığında sık kullanılanlardaki veya koleksiyonlardaki bazı değişiklikler kaydedilemedi
@@ -2652,3 +2652,18 @@ bilinmeyen belirteç {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Bu klasör bir uygulamaya ait. İçinden dosya almak onu bozar
+
+Move {n} rejected to the {trash}
+Reddedilen {n} öğeyi {trash} içine taşı | Reddedilen {n} öğeyi {trash} içine taşı
+
+Move {n} rejected items from {folder} to the {trash}?
+{folder} içindeki reddedilen {n} öğe {trash} içine taşınsın mı? | {folder} içindeki reddedilen {n} öğe {trash} içine taşınsın mı?
+
+Rejected files that filters hide are included.
+Filtrelerin gizlediği reddedilen dosyalar da dahildir.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} dosya henüz okunmadı. Birazdan yeniden deneyin, değişmezse yenileyin | {n} dosya henüz okunmadı. Birazdan yeniden deneyin, değişmezse yenileyin
+
+{n} stayed: no longer rejected, or can't be read
+{n} öğe kaldı: artık reddedilmiş değil veya okunamıyor | {n} öğe kaldı: artık reddedilmiş değil veya okunamıyor

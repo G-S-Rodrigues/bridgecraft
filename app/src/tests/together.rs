@@ -208,3 +208,15 @@ fn a_room_stays_when_something_is_dropped() {
     dropped::frame(&t.s, &mut t.a, &[], &[&there]);
     assert!(t.a.in_room() && t.a.history.place == was);
 }
+
+/// Saving a room's stars writes without asking whether files are moving, and a star given
+/// between the reading of a reject and its move would go to the Recycle Bin with it.
+#[test]
+fn a_room_waits_until_files_have_moved() {
+    let mut t = windows();
+    t.a.copy_until_stopped(t.d.to_path_buf());
+    t.a.act(Act::StartRoom);
+    assert!(!t.a.in_room());
+    assert_eq!(t.a.message, "Files are still being moved. Try again in a moment.");
+    t.a.moving.stop();
+}

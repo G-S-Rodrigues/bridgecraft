@@ -1,5 +1,5 @@
 //! What is known about the current file: Preview, Metadata and Keywords.
-use crate::act::{Act, label, rate};
+use crate::act::{Act, label};
 use crate::app::Bridge;
 use crate::commands::Command;
 use crate::filters::MOST_ROWS;
@@ -59,7 +59,7 @@ impl Bridge {
         ui.horizontal(|ui| {
             rating_buttons(ui, t.rating, acts);
             ui.add_space(6.0);
-            if ui.selectable_label(t.rating == -1, crate::lang::t("Reject")).clicked() { acts.push(rate(t.rating, -1)) }
+            if ui.selectable_label(t.rating == -1, crate::lang::t("Reject")).clicked() { acts.push(Act::Reject) }
         });
         ui.horizontal(|ui| for (name, color) in LABELS {
             let (r, resp) = ui.allocate_exact_size(vec2(24.0, 18.0), Sense::click());

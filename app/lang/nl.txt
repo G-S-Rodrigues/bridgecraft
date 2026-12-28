@@ -1233,8 +1233,8 @@ Selecteer eerst een paar bestanden.
 Rename {n} files
 {n} bestand hernoemen | {n} bestanden hernoemen
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Klikken zoomt   Pijltoetsen verplaatsen   1–5 sterren   0 wist   6–9 labels
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Klikken zoomt   Pijltoetsen verplaatsen   1–5 sterren   X wijst af   0 wist   6–9 labels
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Sommige wijzigingen aan favorieten of verzamelingen konden niet worden opgeslagen toen BridgeCraft voor het laatst sloot
@@ -2652,3 +2652,18 @@ onbekend token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Deze map hoort bij een app. Bestanden eruit halen zou die beschadigen
+
+Move {n} rejected to the {trash}
+{n} afgewezen naar de {trash} verplaatsen | {n} afgewezen naar de {trash} verplaatsen
+
+Move {n} rejected items from {folder} to the {trash}?
+{n} afgewezen item uit {folder} naar de {trash} verplaatsen? | {n} afgewezen items uit {folder} naar de {trash} verplaatsen?
+
+Rejected files that filters hide are included.
+Afgewezen bestanden die filters verbergen, horen erbij.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} bestand moet nog worden gelezen. Probeer het zo meteen opnieuw, of vernieuw als het zo blijft | {n} bestanden moeten nog worden gelezen. Probeer het zo meteen opnieuw, of vernieuw als het zo blijft
+
+{n} stayed: no longer rejected, or can't be read
+{n} is gebleven: niet meer afgewezen, of niet te lezen | {n} zijn gebleven: niet meer afgewezen, of niet te lezen

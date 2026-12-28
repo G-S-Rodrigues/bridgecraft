@@ -31,6 +31,7 @@ mod map;
 mod moving;
 mod online;
 mod place;
+mod rejects;
 mod remote;
 mod review;
 mod selection;

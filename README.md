@@ -47,7 +47,7 @@ and for nothing else. $5 is plenty. BridgeCraft is free either way.
 ## What you can do with it
 
 **Find the good ones.** Look at your photos full size and go through them from the keyboard: 1 to 5
-gives stars, and the arrow keys go to the next one. Then show only the best.
+gives stars, X rejects, and the arrow keys go to the next one. Then show only the best.
 
 ![One photo, full size, with its stars and label in the bar below](docs/images/review.webp)
 

@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 重命名 {n} 个文件
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-点击缩放   方向键移动   1–5 颗星   0 清除   6–9 标签
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+点击缩放   方向键移动   1–5 颗星   X 拒绝   0 清除   6–9 标签
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 上次 BridgeCraft 关闭时，对收藏夹或收藏集的一些更改没能保存
@@ -2653,3 +2653,18 @@ unknown token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 这个文件夹属于某个应用。从中取出文件会损坏它
+
+Move {n} rejected to the {trash}
+将已拒绝的 {n} 项移到{trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+要将 {folder} 中已拒绝的 {n} 项移到{trash}吗？
+
+Rejected files that filters hide are included.
+包括被筛选隐藏的已拒绝文件。
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+还有 {n} 个文件待读取。请稍后再试，如果没有变化请刷新
+
+{n} stayed: no longer rejected, or can't be read
+{n} 项留下了：不再是已拒绝，或无法读取

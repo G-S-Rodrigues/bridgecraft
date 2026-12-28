@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 ປ່ຽນຊື່ {n} ໄຟລ
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-ກົດເພື່ອຊູມ   ປຸ່ມລູກສອນເພື່ອເລື່ອນ   1–5 ດາວ   0 ລ້າງ   6–9 ປ້າຍສີ
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+ກົດເພື່ອຊູມ   ປຸ່ມລູກສອນເພື່ອເລື່ອນ   1–5 ດາວ   X ປະຕິເສດ   0 ລ້າງ   6–9 ປ້າຍສີ
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 ການປ່ຽນແປງລາຍການທີ່ມັກ ຫຼື ຄໍເລັກຊັນບາງຢ່າງບັນທຶກບໍ່ໄດ້ ຕອນທີ່ BridgeCraft ປິດຄັ້ງຫຼ້າສຸດ
@@ -2652,3 +2652,18 @@ unknown token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 ໂຟນເດີນີ້ເປັນຂອງແອັບ. ການເອົາໄຟລ໌ອອກຈະເຮັດໃຫ້ມັນເສຍຫາຍ
+
+Move {n} rejected to the {trash}
+ຍ້າຍ {n} ລາຍການທີ່ປະຕິເສດໄປ {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+ຍ້າຍ {n} ລາຍການທີ່ປະຕິເສດຈາກ {folder} ໄປ {trash} ບໍ?
+
+Rejected files that filters hide are included.
+ລວມທັງໄຟລທີ່ປະຕິເສດທີ່ຖືກຕົວກອງເຊື່ອງໄວ້
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+ຍັງເຫຼືອ {n} ໄຟລທີ່ຕ້ອງອ່ານ ລອງອີກຄັ້ງໃນອີກບໍ່ດົນ ຫຼື ໂຫຼດໃໝ່ຖ້າຍັງຄືເກົ່າ
+
+{n} stayed: no longer rejected, or can't be read
+{n} ລາຍການຍັງຢູ່: ບໍ່ໄດ້ປະຕິເສດແລ້ວ ຫຼື ອ່ານບໍ່ໄດ້

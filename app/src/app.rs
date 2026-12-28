@@ -25,6 +25,7 @@ use bridgecraft_core::clock::Instant;
 use bridgecraft_core::disk;
 use bridgecraft_core::entry::{Entry, Kind};
 use bridgecraft_core::kept::{self, Kept};
+use bridgecraft_core::meta::Edit;
 use bridgecraft_core::library::{Library, Place};
 use bridgecraft_core::drives::{self, Drives};
 use bridgecraft_core::{fsutil, handoff};
@@ -38,7 +39,7 @@ pub use bridgecraft_core::library::View;
 
 /// The small window that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates }
+pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, Rejects, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates }
 
 /// What the app is told when it starts. Tests use folders of their own.
 pub struct Setup { pub start: Option<PathBuf>, pub home: PathBuf, pub config: PathBuf, /** Where thumbnails are kept, if they are. */ pub thumbnails: Option<PathBuf>, pub web: Web, pub drives: Arc<dyn drives::Source>, pub updates: Source }
@@ -107,6 +108,8 @@ pub struct Forms {
     pub to_app: Option<handoff::App>,
     /// The folder of the tree that would go to the trash.
     pub going: PathBuf,
+    /// The rejected files that the question is about.
+    pub rejects: Vec<PathBuf>,
     /// What would be downloaded, by itself or by opening files.
     pub download: Plan,
     pub rename: RenameBox,
@@ -119,7 +122,7 @@ pub struct Forms {
 
 impl Default for Forms {
     fn default() -> Forms {
-        Forms { dialog: Dialog::None, find: false, to_open: vec![], risky: false, to_app: None, going: PathBuf::new(), download: Plan::default(), rename: RenameBox::default(), new_folder: String::new(), move_to: String::new(), new_keyword: String::new(), new_collection: String::new() }
+        Forms { dialog: Dialog::None, find: false, to_open: vec![], risky: false, to_app: None, going: PathBuf::new(), rejects: vec![], download: Plan::default(), rename: RenameBox::default(), new_folder: String::new(), move_to: String::new(), new_keyword: String::new(), new_collection: String::new() }
     }
 }
 
@@ -192,7 +195,7 @@ impl Bridge {
             history: History::new(Place::Folder(at)), files: Listing::default(), look: Look { hidden_files: disk::is_file(&hidden_files(&config)), ..Look::default() }, map: MapView::default(), timeline: Default::default(), forms: Forms::default(),
             review: false, closeup: Default::default(), film: Default::default(), message, taking_back: Default::default(), library,
             sidebar: Sidebar::new(&home, drives), home, patience: Patience::default(), open: Default::default(), apps: handoff::installed(),
-            thumbs: Thumbs::new(ctx, thumbnails.map(|d| Kept::new(d, kept::MOST))), watcher: Watcher::new(tagger.reports.clone()), to_bin: bridgecraft_core::discard::to_trash, tagger, refilter: Default::default(),
+            thumbs: Thumbs::new(ctx, thumbnails.map(|d| Kept::new(d, kept::MOST))), watcher: Watcher::new(tagger.reports.clone()), to_bin: if cfg!(test) { |_| Err("a test reached the real Recycle Bin".into()) } else { bridgecraft_core::discard::to_trash }, tagger, refilter: Default::default(),
             tray: Tray::new(ctx, &config), streets: Streets::new(ctx, config.clone(), web), remote: Remote::new(ctx, config.clone()), updates: Updates::new(ctx, config.clone(), updates), config, fetching: None, duplicates: Default::default(), moving: Default::default(), sharing: Default::default(), adding: Default::default(), colors, graphics: None, together: Together::new(),
             #[cfg(debug_assertions)]
             shot: std::env::var_os("BRIDGECRAFT_SHOT").map(|p| (p.into(), Instant::now())),
@@ -231,6 +234,14 @@ impl Bridge {
     /// Whether what is in the place is all read. Whatever needs every file's tags and facts asks this.
     pub fn is_all_read(&self) -> bool { self.open.opening.is_none() && self.files.progress.read == self.files.progress.total }
 
+    /// Every change of tags goes through here: it shows at once and is saved behind.
+    pub fn mark(&mut self, path: PathBuf, edit: Edit) {
+        if !self.tagger.edit(path.clone(), edit.clone()) { return }
+        let changed = self.files.mark(&path, edit);
+        self.refilter.note(changed);
+        self.ctx.request_repaint();
+    }
+
     /// Takes in tags that finished reading or saving in the background.
     pub fn collect_tags(&mut self) {
         let mut changed = false;
@@ -243,10 +254,13 @@ impl Bridge {
                     if let Some((before, after)) = d.stamps { self.watcher.tagged(d.path.clone(), before, after) }
                     // For a RAW photo, what is asked for beside it says so below, whoever wrote that.
                     if d.did == Did::Turned && !bridgecraft_core::entry::is_raw(&bridgecraft_core::entry::ext_of(&d.path)) { self.thumbs.refresh(&d.path) }
-                    changed |= self.files.take_tags(d.path, d.ticket, t);
+                    changed |= if d.did == Did::Tagged { self.files.written(d.path, d.ticket, Some(t)) } else { self.files.take_tags(d.path, d.ticket, t) };
                 }
                 Err(e) if d.did == Did::Turned => self.message = tr!("Couldn't rotate {name}: {why}", name = fsutil::name_of(&d.path), why = e),
-                Err(e) if d.did == Did::Tagged => self.message = tr!("Couldn't tag {name}: {why}", name = fsutil::name_of(&d.path), why = e),
+                Err(e) if d.did == Did::Tagged => {
+                    self.message = tr!("Couldn't tag {name}: {why}", name = fsutil::name_of(&d.path), why = e);
+                    changed |= self.files.written(d.path, d.ticket, None);
+                }
                 Err(e) => changed |= self.files.take_problem(d.path, d.ticket, e),
             }
         }
@@ -309,6 +323,9 @@ impl Bridge {
         self.look.reveal = true;
         self.review = false;
         self.message.clear();
+        // The question about the rejects was about the place that is left.
+        if self.forms.dialog == Dialog::Rejects { self.forms.dialog = Dialog::None }
+        self.forms.rejects.clear();
         // There is nothing to put on a map or a timeline there.
         if self.at_computer() && matches!(self.look.view, View::Map | View::Timeline) { self.set_view(View::Thumbnails) }
         self.remember();

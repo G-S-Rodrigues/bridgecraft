@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 เปลี่ยนชื่อ {n} ไฟล์
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-คลิกเพื่อซูม   ปุ่มลูกศรเพื่อเลื่อน   1–5 ดาว   0 ล้าง   6–9 ป้ายสี
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+คลิกเพื่อซูม   ปุ่มลูกศรเพื่อเลื่อน   1–5 ดาว   X ปฏิเสธ   0 ล้าง   6–9 ป้ายสี
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 การเปลี่ยนแปลงรายการโปรดหรือคอลเลกชันบางอย่างบันทึกไม่ได้ตอนที่ BridgeCraft ปิดครั้งล่าสุด
@@ -2652,3 +2652,18 @@ unknown token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 โฟลเดอร์นี้เป็นของแอป การนำไฟล์ออกจะทำให้เสียหาย
+
+Move {n} rejected to the {trash}
+ย้าย {n} รายการที่ปฏิเสธไป {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+ย้าย {n} รายการที่ปฏิเสธจาก {folder} ไป {trash} ไหม
+
+Rejected files that filters hide are included.
+รวมไฟล์ที่ปฏิเสธซึ่งถูกตัวกรองซ่อนไว้ด้วย
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} ไฟล์ยังต้องอ่าน ลองอีกครั้งในอีกสักครู่ หรือรีเฟรชถ้ายังเป็นเหมือนเดิม
+
+{n} stayed: no longer rejected, or can't be read
+{n} รายการยังอยู่: ไม่ได้ปฏิเสธแล้ว หรืออ่านไม่ได้

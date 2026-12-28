@@ -17,12 +17,12 @@ use crate::tr;
 pub enum Act {
     Go(Place), /** Dragged in from another app. */ Dropped(Vec<PathBuf>), Back, Forward, Up, Refresh,
     Click(usize, Modifiers), Pick(usize), PickAll(Vec<usize>, usize), Step(isize), SelectAll, SelectNone,
-    Open, OpenAnyway, OpenIn(usize), Tag(Edit), Review(bool),
+    Open, OpenAnyway, OpenIn(usize), Tag(Edit), /** The selected files, or takes that back once all are rejected. */ Reject, Review(bool),
     Sort(SortBy, bool), /** Right, or else left. */ Turn(bool), ClearKept, Droplet, /** The selected files, in front of the one at this place. */ MoveTo(usize), /** One place later, or else earlier. */ Shift(bool), /** The photo in review. */ Zoom(crate::closeup::Zoom), /** On the timeline. */ OldestFirst(bool), Favorite(PathBuf),
     NewCollection(String), AddTo(String), TakeOut, DeleteCollection(String),
     /// Look for them, and move those that aren't kept to the trash.
     FindDuplicates, ClearDuplicates,
-    Rename, UndoRename, PutBack, KeepNames, NewFolder(String), Bin, /** A folder of the tree: ask first, then do it. */ AskBinFolder(PathBuf), BinFolder,
+    Rename, UndoRename, PutBack, KeepNames, NewFolder(String), Bin, /** Ask whether the rejects of the folder may go, then move them. */ AskRejects, BinRejects, /** A folder of the tree: ask first, then do it. */ AskBinFolder(PathBuf), BinFolder,
     /// The selected files to this folder, as copies if asked for.
     MoveFiles(PathBuf, bool),
     /// Some names are taken there: whether to leave those files, or else give them a number.
@@ -112,6 +112,8 @@ impl Bridge {
             Act::Streets(on) => self.turn_streets(on),
             Act::NewFolder(name) => self.new_folder(&name),
             Act::Bin => self.discard(),
+            Act::AskRejects => self.ask_rejects(),
+            Act::BinRejects => self.bin_rejects(),
             Act::AskBinFolder(p) => self.ask_bin_folder(p),
             Act::BinFolder => self.discard_folder(),
             Act::MoveFiles(to, copy) => self.move_files(to, copy),
@@ -121,6 +123,7 @@ impl Bridge {
             Act::OpenAnyway => self.open_anyway(),
             Act::OpenIn(i) => self.open_in(i),
             Act::Tag(edit) => self.tag(edit),
+            Act::Reject => self.reject(),
             Act::Turn(right) => self.turn(right),
             Act::Droplet => self.droplet(),
             Act::MoveTo(to) => self.move_in_order(to),

@@ -1233,8 +1233,8 @@ Wählen Sie zuerst einige Dateien aus.
 Rename {n} files
 {n} Datei umbenennen | {n} Dateien umbenennen
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Klick vergrößert   Pfeiltasten bewegen   1–5 Sterne   0 löscht   6–9 Beschriftungen
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Klick vergrößert   Pfeiltasten bewegen   1–5 Sterne   X lehnt ab   0 löscht   6–9 Beschriftungen
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Einige Änderungen an Favoriten oder Sammlungen ließen sich beim letzten Beenden von BridgeCraft nicht speichern
@@ -2652,3 +2652,18 @@ unbekanntes Token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Dieser Ordner gehört zu einer App. Dateien herauszunehmen würde sie beschädigen
+
+Move {n} rejected to the {trash}
+{n} abgelehntes in den {trash} verschieben | {n} abgelehnte in den {trash} verschieben
+
+Move {n} rejected items from {folder} to the {trash}?
+{n} abgelehntes Objekt aus {folder} in den {trash} verschieben? | {n} abgelehnte Objekte aus {folder} in den {trash} verschieben?
+
+Rejected files that filters hide are included.
+Abgelehnte Dateien, die Filter ausblenden, gehören dazu.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} Datei ist noch zu lesen. Versuchen Sie es gleich noch einmal, oder aktualisieren Sie, wenn es so bleibt | {n} Dateien sind noch zu lesen. Versuchen Sie es gleich noch einmal, oder aktualisieren Sie, wenn es so bleibt
+
+{n} stayed: no longer rejected, or can't be read
+{n} ist geblieben: nicht mehr abgelehnt oder nicht lesbar | {n} sind geblieben: nicht mehr abgelehnt oder nicht lesbar

@@ -110,7 +110,7 @@ impl Bridge {
     fn label_menu(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let files = self.files.has_files();
         for (n, key) in DIGITS.iter().take(6).enumerate() { item(ui, acts, files, &facet_text(Facet::Rating, &n.to_string()), Some(*key), digit_act(n)) }
-        item(ui, acts, files, t("Reject"), None, Act::Tag(Edit::Rating(-1)));
+        self.row(ui, acts, Command::Reject);
         ui.separator();
         item(ui, acts, files, t("No label"), None, Act::Tag(Edit::Label(String::new())));
         for (n, (name, _)) in LABELS.iter().enumerate() {
