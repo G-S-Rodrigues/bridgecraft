@@ -206,7 +206,9 @@ fn a_large_folder_stays_quick() {
 }
 
 /// What a folder of photos took. Holds counts and times only, never a name.
-struct Measured { bar: bool, photos: usize, screen: Option<Duration>, on_screen: usize, read: (usize, Duration), steps: Vec<Step> }
+struct Measured { bar: bool, photos: usize, screen: Option<Duration>, on_screen: usize, read: (usize, Duration), steps: Vec<Step>, after: Option<After> }
+/// The photos kept ready 10 s after the last step, and how long the jump took to be sharp, if it was.
+struct After { kept: usize, jump: Option<Duration> }
 /// `sharp` is None if the next step came first.
 struct Step { sharp: Option<Duration>, blank_frames: usize }
 
@@ -216,7 +218,11 @@ const FRAME: Duration = Duration::from_millis(7);
 /// Opens `folder` in a window of 1920 by 1080, reads it, and goes through its photos in review,
 /// one every `pace`. A step waits up to `most_waiting` for its photo to be sharp: the next press
 /// is held back only if that is longer than the pace. Only reads the folder.
-fn measure_folder(folder: &Path, bar: bool, steps: usize, pace: Duration, most_waiting: Duration, most_reading: Duration) -> Measured {
+///
+/// With `memory`, two more figures are taken at the end: how many photos are kept after a rest, and how
+/// long a jump takes. So many GB are then what photos may be kept in, and the computer's free memory is
+/// read, as in the app. At 0 nothing is read and nothing further is kept, which is what they compare with.
+fn measure_folder(folder: &Path, bar: bool, steps: usize, pace: Duration, most_waiting: Duration, most_reading: Duration, memory: Option<u64>) -> Measured {
     let home = scratch();
     let s = Screen::new(vec2(1920.0, 1080.0));
     // A frame, or a wait for the next one. A slow frame is followed at once.
@@ -227,6 +233,10 @@ fn measure_folder(folder: &Path, bar: bool, steps: usize, pace: Duration, most_w
     let start = Instant::now();
     let mut b = open(&s.ctx, folder, &home);
     b.look.photo_bar = bar;
+    if let Some(gb) = memory.filter(|&gb| gb > 0) {
+        b.look.memory = gb;
+        b.thumbs.watch_memory();
+    }
     let (mut screen, mut on_screen, mut read) = (None, 0, None);
     while (screen.is_none() || read.is_none()) && start.elapsed() < most_reading {
         let began = frame(&mut b, vec![]);
@@ -274,7 +284,22 @@ fn measure_folder(folder: &Path, bar: bool, steps: usize, pace: Duration, most_w
             rest(began);
         }
     }
-    Measured { bar: b.look.photo_bar, photos, screen, on_screen, read: (files_read, read_in), steps: made }
+    let after = memory.filter(|_| !made.is_empty()).map(|_| {
+        let run = |b: &mut Bridge, long: Duration| { let from = Instant::now(); while from.elapsed() < long { let began = frame(b, vec![]); rest(began); } };
+        run(&mut b, Duration::from_secs(10));
+        let kept = b.thumbs.kept_photos();
+        // The first jump leads where nothing is kept, so that far ones are being made at the second.
+        let away = |b: &mut Bridge| {
+            b.act(Act::Pick((b.files.cursor + 300) % b.files.shown.len()));
+            b.files.current().expect("a photo is picked").path.clone()
+        };
+        away(&mut b);
+        run(&mut b, Duration::from_secs(1));
+        let (path, jumped) = (away(&mut b), Instant::now());
+        while !b.thumbs.state_of(&path, b.look.thumb).0 && jumped.elapsed() < Duration::from_secs(20) { let began = frame(&mut b, vec![]); rest(began); }
+        After { kept, jump: b.thumbs.state_of(&path, b.look.thumb).0.then(|| jumped.elapsed()) }
+    });
+    Measured { bar: b.look.photo_bar, photos, screen, on_screen, read: (files_read, read_in), steps: made, after }
 }
 
 /// The figures of one run on the owner's photos. Prints counts and times, never a name.
@@ -288,7 +313,10 @@ fn real_photos_keep_up() {
     // "off" measures without the photo bar.
     let bar = std::env::var_os("BRIDGECRAFT_BAR").is_none_or(|v| v != "off");
     println!("photo bar: {}", if bar { "on" } else { "off" });
-    let m = measure_folder(Path::new(&folder), bar, STEPS, pace, pace, Duration::from_secs(25));
+    // GB for the photos, or 0 to compare with. Without it nothing is kept further, and there are no more figures.
+    let memory = std::env::var("BRIDGECRAFT_MEMORY").ok().map(|m| m.parse::<u64>().expect("BRIDGECRAFT_MEMORY is a number of GB"));
+    if let Some(gb) = memory { println!("memory for photos: {gb} GB") }
+    let m = measure_folder(Path::new(&folder), bar, STEPS, pace, pace, Duration::from_secs(25), memory);
     assert!(m.photos > STEPS, "the folder has {} photos, and {} are needed", m.photos, STEPS + 1);
     println!("photos: {}", m.photos);
     println!("first screen: {:?}", m.screen);
@@ -307,15 +335,24 @@ fn real_photos_keep_up() {
     for (what, percent) in [("median", 50), ("95th percentile", 95)] {
         match times[(times.len() * percent).div_ceil(100) - 1] { Duration::MAX => println!("{what}: never"), d => println!("{what}: {d:?}") }
     }
+    if let Some(after) = m.after {
+        println!("photos kept ready 10 s after the last step: {}", after.kept);
+        match after.jump { None => println!("jump sharp after: never"), Some(d) => println!("jump sharp after: {d:?}") }
+    }
+}
+
+/// Eight flat pictures, quick to enlarge also in an unoptimised build.
+fn eight_strips(dir: &Path) {
+    for i in 0..8 { image::RgbImage::from_fn(360, 24, |x, y| image::Rgb([x as u8, y as u8, 90])).save(dir.join(format!("{i}.png"))).unwrap() }
 }
 
 #[test]
 fn a_folder_of_photos_can_be_measured() {
     let d = scratch();
-    for i in 0..8 { picture(&d.join(format!("{i}.png"))) }
+    eight_strips(&d);
     // Each step waits as long as the first photo may take, so that "became sharp" is no hidden
     // time limit on a busy computer with an unoptimised build.
-    let m = measure_folder(&d, true, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
+    let m = measure_folder(&d, true, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20), None);
     assert_eq!(m.photos, 8, "photos found");
     assert_eq!(m.read.0, 8, "photos read");
     assert!(m.on_screen > 0, "pictures on the first screen");
@@ -328,8 +365,8 @@ fn a_folder_of_photos_can_be_measured() {
 #[test]
 fn a_folder_can_be_measured_without_the_photo_bar() {
     let d = scratch();
-    for i in 0..8 { picture(&d.join(format!("{i}.png"))) }
-    let m = measure_folder(&d, false, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
+    eight_strips(&d);
+    let m = measure_folder(&d, false, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20), None);
     assert!(!m.bar, "it ran without the photo bar");
     assert_eq!((m.photos, m.steps.len()), (8, 5));
     assert!(m.steps.iter().all(|s| s.sharp.is_some() && s.blank_frames == 0), "every step became sharp, and none was blank");

@@ -353,6 +353,42 @@ fn no_photo_is_decoded_twice() {
 }
 
 #[test]
+fn flicking_forward_decodes_nothing_twice() {
+    for wide in [1360.0, 1920.0, 2560.0] {
+        let (_home, s, mut b) = unseen_of(60, vec2(wide, 860.0));
+        b.act(Act::Pick(0));
+        b.act(Act::Review(true));
+        loaded(&s, &mut b);
+        for _ in 0..20 {
+            b.act(Act::Step(1));
+            s.frame(&mut b, vec![]);
+        }
+        loaded(&s, &mut b);
+        assert_eq!(twice(&b.thumbs.decoded()), Vec::<&PathBuf>::new(), "{wide} wide");
+    }
+}
+
+#[test]
+fn a_bar_slid_far_away_still_gets_small_ones() {
+    let (_home, s, mut b) = unseen_of(60, vec2(1360.0, 860.0));
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    loaded(&s, &mut b);
+    let sizes = |b: &Bridge, at: usize| {
+        let p = &b.files.at(at).unwrap().path;
+        b.thumbs.decoded().into_iter().filter(|d| d.0 == *p).map(|d| d.1).collect::<Vec<_>>()
+    };
+    // Just ahead, where an arrow key gets to: one decoding for both.
+    for at in 9..=11 { assert_eq!(sizes(&b, at), [crate::thumbs::PREVIEW], "place {at}") }
+    let over = outline(&s, &mut b).center();
+    turn_wheel(&s, &mut b, over, -4000.0);
+    loaded(&s, &mut b);
+    assert_eq!(b.files.cursor, 0);
+    assert_eq!(sizes(&b, 35), [b.look.thumb], "far away, small");
+    assert!((15..60).all(|at| !sizes(&b, at).contains(&crate::thumbs::PREVIEW)), "and no large one");
+}
+
+#[test]
 fn other_files_have_an_icon_in_the_bar() {
     let (_home, s, mut b) = unseen(&["a/", "b.png", "c.txt", "d.png", "e.mp4", "f.pdf", "g.png"], vec2(1360.0, 860.0));
     pick(&mut b, "d.png");

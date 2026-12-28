@@ -1,8 +1,9 @@
 //! The menu bar, the path row under it, and the bar below the files.
 use crate::act::Act;
+use crate::ahead;
 use crate::app::{Bridge, Dialog, View};
 use crate::commands::{Command, digit_act, DIGITS, item};
-use crate::lang::{self, spaced, t, tn_spaced};
+use crate::lang::{self, fill, spaced, t, tn_spaced};
 use crate::tr;
 use crate::draw::{icon, Icon, icon_button};
 use crate::streets::report;
@@ -138,6 +139,7 @@ impl Bridge {
         ui.separator();
         ui.menu_button(t("Language"), |ui| self.language_menu(ui, acts));
         if crate::WEB { return }
+        ui.menu_button(t("Memory for photos"), |ui| self.memory_menu(ui, acts));
         ui.separator();
         let mut on = self.remote.is_on();
         let tip = t("An AI assistant that you set up with bridgecraft-mcp can then see what this window shows and change what it shows");
@@ -157,6 +159,15 @@ impl Bridge {
         for l in lang::ALL {
             let name = if ui.fonts_mut(|f| f.has_glyphs(&font, l.name)) { l.name } else { l.english };
             if outlined(ui, |ui| ui.radio(chosen.is_some_and(|c| c.code == l.code), name)).clicked() { acts.push(Act::Language(Some(l))); ui.close() }
+        }
+    }
+
+    /// What can be chosen, each with about how many photos it keeps ready.
+    fn memory_menu(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        let tip = t("This many photos around the current one are kept ready. With little free memory it is fewer");
+        for gb in ahead::CHOICES {
+            let name = fill(t("{size}, about {n} photos"), &[("size", &format!("{gb} {}", t("GB"))), ("n", &ahead::about(gb).to_string())]);
+            if outlined(ui, |ui| ui.radio(self.look.memory == gb, name)).on_hover_text(tip).clicked() { acts.push(Act::Memory(gb)); ui.close() }
         }
     }
 

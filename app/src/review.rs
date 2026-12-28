@@ -9,6 +9,7 @@ use crate::theme::{color, label_color};
 use crate::tr;
 use crate::views::{fit, rating_row, stand_in, told, GAP};
 use crate::widgets::{middle, WHOLE};
+use bridgecraft_core::entry::Kind;
 use bridgecraft_core::filter::Facet;
 use eframe::egui::scroll_area::ScrollBarVisibility;
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Sense, Ui, UiBuilder, Vec2};
@@ -34,18 +35,35 @@ impl Bridge {
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| self.review_line(ui));
             });
         }));
-        // The photos in the bar without a picture, the nearest first.
-        let mut wanted = vec![];
+        // The photos in the bar without a picture, the nearest first, and how many places wide the bar is.
+        let (mut wanted, mut wide) = (vec![], 0);
         if self.look.photo_bar {
-            egui::Panel::bottom("photo bar").exact_size(BAR).show_separator_line(false).show(ui, |ui| wanted = self.photo_bar(ui, acts));
+            egui::Panel::bottom("photo bar").exact_size(BAR).show_separator_line(false).show(ui, |ui| {
+                wide = (ui.available_width() / (CELL.x + GAP)) as usize;
+                wanted = self.photo_bar(ui, acts);
+            });
         }
         egui::CentralPanel::default().show(ui, |ui| {
             let area = ui.available_rect_before_wrap();
             if let Some(e) = self.files.current().cloned() { self.reviewed(ui, &e, area, acts) }
             self.ready_neighbours();
+            // What is ahead in the bar is decoded once for both sizes, since an arrow key gets there.
+            let ahead = self.shown_ahead(wide, &wanted);
+            self.ready_further(&ahead);
         });
         // After the large ones are asked for, so that it asks for none of those.
         self.thumbs.fill_bar(&asked_for(wanted, cfg!(target_arch = "wasm32")));
+    }
+
+    /// Of the photos after the current one, no further than `wide` places: those the bar lacks (`wanted`),
+    /// and those whose large picture it had decoded before, which are kept until passed. A RAW photo's small
+    /// picture is another one inside the file, so it is left to the bar.
+    fn shown_ahead(&self, wide: usize, wanted: &[PathBuf]) -> Vec<PathBuf> {
+        let next = self.files.cursor + 1;
+        (next..next + wide).filter_map(|at| self.files.at(at))
+            .filter(|e| e.kind.is_photo() && e.kind != Kind::Raw && !e.online_only && e.drive.is_none())
+            .filter(|e| wanted.contains(&e.path) || self.thumbs.has_large(&e.path))
+            .map(|e| e.path.clone()).collect()
     }
 
     /// The row of small photos, which keeps the current one in the middle. Gives those that it has no

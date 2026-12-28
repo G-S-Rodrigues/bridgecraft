@@ -2674,3 +2674,12 @@ Rejected files that filters hide are included.
 
 Show or hide the photo bar
 显示或隐藏照片条
+
+Memory for photos
+照片使用的内存
+
+{size}, about {n} photos
+{size}，{n} 张照片左右
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+会预先准备好当前照片前后这么多张照片。可用内存不足时会减少

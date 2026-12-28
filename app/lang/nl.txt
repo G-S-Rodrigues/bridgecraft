@@ -2673,3 +2673,12 @@ Afgewezen bestanden die filters verbergen, horen erbij.
 
 Show or hide the photo bar
 Fotobalk tonen of verbergen
+
+Memory for photos
+Geheugen voor foto's
+
+{size}, about {n} photos
+{size}, ongeveer {n} foto's
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+Zoveel foto's rond de huidige worden klaargehouden. Bij weinig vrij geheugen zijn het er minder

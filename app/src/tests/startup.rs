@@ -105,6 +105,25 @@ fn the_photo_bar_is_remembered() {
 }
 
 #[test]
+fn the_memory_setting_is_remembered() {
+    let (home, mut kept) = (scratch(), Kept::default());
+    let recalled = |kept: &Kept| {
+        let mut b = start(&home, None);
+        b.recall_look(kept);
+        b
+    };
+    let mut b = recalled(&kept);
+    assert_eq!(b.look.memory, 4, "the first time");
+    b.look.memory = 8;
+    eframe::App::save(&mut b, &mut kept);
+    assert_eq!(recalled(&kept).look.memory, 8);
+    for odd in ["big", "-4", "3.5", "0", "99"] {
+        for v in kept.0.values_mut() { *v = odd.into() }
+        assert_eq!(recalled(&kept).look.memory, 4, "{odd}: never the largest");
+    }
+}
+
+#[test]
 fn the_kept_sort_order_is_read_again_in_another_language() {
     let (home, mut kept) = (scratch(), Kept::default());
     let mut b = start(&home, None);

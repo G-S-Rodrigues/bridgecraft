@@ -2673,3 +2673,12 @@ Les fichiers rejetés que les filtres masquent sont compris.
 
 Show or hide the photo bar
 Afficher ou masquer la barre de photos
+
+Memory for photos
+Mémoire pour les photos
+
+{size}, about {n} photos
+{size}, environ {n} photos
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+Ce nombre de photos autour de la photo actuelle reste prêt. S'il y a peu de mémoire libre, il y en a moins

@@ -31,6 +31,7 @@ pub mod library;
 pub mod link;
 pub mod locations;
 pub mod map;
+pub mod memory;
 pub mod meta;
 pub mod moving;
 pub mod photoshop;

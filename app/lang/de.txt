@@ -2673,3 +2673,12 @@ Abgelehnte Dateien, die Filter ausblenden, gehören dazu.
 
 Show or hide the photo bar
 Fotoleiste ein- oder ausblenden
+
+Memory for photos
+Arbeitsspeicher für Fotos
+
+{size}, about {n} photos
+{size}, etwa {n} Fotos
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+So viele Fotos rund um das aktuelle werden bereitgehalten. Bei wenig freiem Arbeitsspeicher sind es weniger

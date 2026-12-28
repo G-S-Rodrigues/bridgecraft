@@ -2673,3 +2673,12 @@ Queda {n} archivo por leer. Inténtalo de nuevo en un momento, o actualiza si si
 
 Show or hide the photo bar
 Mostrar u ocultar la barra de fotos
+
+Memory for photos
+Memoria para fotos
+
+{size}, about {n} photos
+{size}, unas {n} fotos
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+Se mantienen listas todas estas fotos alrededor de la actual. Con poca memoria libre son menos

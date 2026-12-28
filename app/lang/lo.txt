@@ -2673,3 +2673,12 @@ Rejected files that filters hide are included.
 
 Show or hide the photo bar
 ສະແດງ ຫຼື ເຊື່ອງແຖບຮູບ
+
+Memory for photos
+ຄວາມຈຳສຳລັບຮູບຖ່າຍ
+
+{size}, about {n} photos
+{size}, ປະມານ {n} ຮູບ
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+ຮູບຖ່າຍອ້ອມຮູບປັດຈຸບັນຈະຖືກກຽມໄວ້ຕາມຈຳນວນນີ້. ຖ້າຄວາມຈຳຫວ່າງໜ້ອຍ ຈຳນວນຈະຫຼຸດລົງ

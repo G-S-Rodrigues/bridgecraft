@@ -78,6 +78,8 @@ pub struct Look {
     pub drag_to: Option<PathBuf>,
     /// The row of small photos in the large view.
     pub photo_bar: bool,
+    /// How many GB the photos may be kept and decoded in.
+    pub memory: u64,
     /// Remembered, unlike the rest here.
     pub hidden_files: bool,
     pub left_open: bool,
@@ -92,7 +94,7 @@ impl Default for Look {
     fn default() -> Look {
         Look {
             view: View::Thumbnails, cell: 170.0, columns: 1, captions: true, grid_lines: false, thumb: SHARP, reveal: false, on_screen: vec![], drag: None, drag_to: None,
-            photo_bar: true, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
+            photo_bar: true, memory: crate::ahead::USUAL, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
         }
     }
 }
@@ -139,6 +141,8 @@ pub struct Bridge {
     pub review: bool,
     pub closeup: crate::closeup::Closeup,
     pub film: crate::filmstrip::Film,
+    /// What the photos to keep were last worked out from.
+    pub further: Option<crate::filmstrip::Asked>,
     pub message: String,
     pub taking_back: TakingBack,
     /// Change it with `change_library`, which saves it too.
@@ -195,7 +199,7 @@ impl Bridge {
         Bridge {
             ctx: ctx.clone(),
             history: History::new(Place::Folder(at)), files: Listing::default(), look: Look { hidden_files: disk::is_file(&hidden_files(&config)), ..Look::default() }, map: MapView::default(), timeline: Default::default(), forms: Forms::default(),
-            review: false, closeup: Default::default(), film: Default::default(), message, taking_back: Default::default(), library,
+            review: false, closeup: Default::default(), film: Default::default(), further: None, message, taking_back: Default::default(), library,
             sidebar: Sidebar::new(&home, drives), home, patience: Patience::default(), open: Default::default(), apps: handoff::installed(),
             thumbs: Thumbs::new(ctx, thumbnails.map(|d| Kept::new(d, kept::MOST))), watcher: Watcher::new(tagger.reports.clone()), to_bin: if cfg!(test) { |_| Err("a test reached the real Recycle Bin".into()) } else { bridgecraft_core::discard::to_trash }, tagger, refilter: Default::default(),
             tray: Tray::new(ctx, &config), streets: Streets::new(ctx, config.clone(), web), remote: Remote::new(ctx, config.clone()), updates: Updates::new(ctx, config.clone(), updates), config, fetching: None, duplicates: Default::default(), moving: Default::default(), sharing: Default::default(), adding: Default::default(), colors, graphics: None, together: Together::new(),
@@ -304,6 +308,8 @@ impl Bridge {
         self.open.trouble = None;
         // Something that assistants may not see could have come in while a picture is taken.
         self.remote.moved_on();
+        let there: HashSet<&Path> = entries.iter().map(|e| e.path.as_path()).collect();
+        for old in self.files.entries.iter().filter(|e| !there.contains(e.path.as_path())) { self.thumbs.gone(&old.path) }
         self.files.replace(entries);
         self.keep_reviewing();
     }
@@ -378,13 +384,20 @@ const CELL: &str = "thumbnail size";
 const SORT: &str = "sort";
 const DOWN: &str = ", descending";
 const BAR: &str = "photo bar";
+const MEMORY: &str = "memory for photos";
 impl Bridge {
+    /// Also without a frame, and with little held for a window that nobody sees.
+    pub fn heed_memory(&mut self) { self.thumbs.heed_memory(self.tray.hidden) }
+
     /// How things looked when the app was last closed.
     pub fn recall_look(&mut self, from: &dyn eframe::Storage) {
         let cell = from.get_string(CELL).and_then(|c| c.parse::<f32>().ok()).filter(|c| c.is_finite());
         if let Some(c) = cell { self.look.cell = c.clamp(*crate::bars::CELLS.start(), *crate::bars::CELLS.end()) }
         // Shown unless it was switched off.
         if from.get_string(BAR).as_deref() == Some("off") { self.look.photo_bar = false }
+        // One of those that can be chosen, or the usual one: never more than was asked for.
+        let memory = from.get_string(MEMORY).and_then(|m| m.parse().ok()).filter(|m| crate::ahead::CHOICES.contains(m));
+        if let Some(gb) = memory { self.look.memory = gb }
         let sort = from.get_string(SORT).unwrap_or_default();
         let (name, down) = sort.strip_suffix(DOWN).map_or((sort.as_str(), false), |s| (s, true));
         if let Some(by) = crate::bars::SORTS.iter().find(|s| s.1 == name) { self.files.sort_by(by.0, down) }
@@ -401,6 +414,7 @@ impl eframe::App for Bridge {
         if crate::mac_menu::about_asked() { self.act(crate::act::Act::Ask(Dialog::About)) }
         self.heed_tray(ctx);
         self.mind_closing(ctx);
+        self.heed_memory();
         self.answer_assistants(ctx);
         self.report_start();
     }
@@ -409,6 +423,7 @@ impl eframe::App for Bridge {
     fn save(&mut self, to: &mut dyn eframe::Storage) { 
         to.set_string(CELL, self.look.cell.round().to_string());
         to.set_string(BAR, if self.look.photo_bar { "on" } else { "off" }.into());
+        to.set_string(MEMORY, self.look.memory.to_string());
         to.set_string(SORT, format!("{}{}", crate::bars::sort_name(self.files.sort.0), if self.files.sort.1 { DOWN } else { "" }));
     }
     /// Only the window and what `save` says. What egui itself keeps isn't worth a file.
@@ -423,8 +438,11 @@ impl Bridge {
         self.self_shot(&ctx);
         // Every large picture brings the small one that the grid shows. A browser and a room have sizes of their own.
         self.thumbs.small = (!cfg!(target_arch = "wasm32") && !self.in_room()).then_some(self.look.thumb);
+        self.thumbs.memory = self.look.memory;
         self.thumbs.update(&ctx);
         if !self.review { self.thumbs.fill_bar(&[]) }
+        // Not `review`: the Filmstrip view is as close, and would take back in each frame what it asked for.
+        if !self.is_close_up() || self.in_room() { self.stop_further() }
         self.collect_news();
         self.collect_tags();
         self.collect_downloads();

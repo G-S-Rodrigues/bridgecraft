@@ -2674,3 +2674,12 @@ Rejected files that filters hide are included.
 
 Show or hide the photo bar
 写真バーを表示または非表示
+
+Memory for photos
+写真用のメモリ
+
+{size}, about {n} photos
+{size}、約 {n} 枚
+
+This many photos around the current one are kept ready. With little free memory it is fewer
+現在の写真の前後をこの枚数だけ準備しておきます。空きメモリが少ないと枚数は減ります
