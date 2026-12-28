@@ -323,6 +323,9 @@ impl Bridge {
         self.look.reveal = true;
         self.review = false;
         self.message.clear();
+        // The question about the rejects was about the place that is left.
+        if self.forms.dialog == Dialog::Rejects { self.forms.dialog = Dialog::None }
+        self.forms.rejects.clear();
         // There is nothing to put on a map or a timeline there.
         if self.at_computer() && matches!(self.look.view, View::Map | View::Timeline) { self.set_view(View::Thumbnails) }
         self.remember();

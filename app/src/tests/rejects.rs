@@ -416,3 +416,16 @@ fn a_locked_file_stops_the_clearing() {
     assert_eq!(left(&home), ["c.png", "d.png"]);
     assert_eq!(b.message, format!("Moved 2 items to the {}. Couldn't move c.png: it is locked", crate::text::trash_name()));
 }
+
+#[test]
+fn going_elsewhere_closes_the_question() {
+    let (home, _s, mut b) = desk_with(&["a.png"], |d| { rate_outside(&d.join("a.png"), -1); fs::create_dir(d.join("sub")).unwrap() });
+    b.act(Act::AskRejects);
+    assert_eq!((b.forms.dialog, b.forms.rejects.len()), (Dialog::Rejects, 1));
+    b.act(Act::Go(Place::Folder(path(&home, "sub"))));
+    assert_eq!((b.forms.dialog, b.forms.rejects.len()), (Dialog::None, 0));
+    b.act(Act::BinRejects);
+    settle_files(&mut b);
+    assert_eq!(b.message, "");
+    assert!(path(&home, "a.png").exists());
+}
