@@ -17,7 +17,7 @@ use crate::tr;
 pub enum Act {
     Go(Place), /** Dragged in from another app. */ Dropped(Vec<PathBuf>), Back, Forward, Up, Refresh,
     Click(usize, Modifiers), Pick(usize), PickAll(Vec<usize>, usize), Step(isize), SelectAll, SelectNone,
-    Open, OpenAnyway, OpenIn(usize), Tag(Edit), Review(bool),
+    Open, OpenAnyway, OpenIn(usize), Tag(Edit), /** The selected files, or takes that back once all are rejected. */ Reject, Review(bool),
     Sort(SortBy, bool), /** Right, or else left. */ Turn(bool), ClearKept, Droplet, /** The selected files, in front of the one at this place. */ MoveTo(usize), /** One place later, or else earlier. */ Shift(bool), /** The photo in review. */ Zoom(crate::closeup::Zoom), /** On the timeline. */ OldestFirst(bool), Favorite(PathBuf),
     NewCollection(String), AddTo(String), TakeOut, DeleteCollection(String),
     /// Look for them, and move those that aren't kept to the trash.
@@ -121,6 +121,7 @@ impl Bridge {
             Act::OpenAnyway => self.open_anyway(),
             Act::OpenIn(i) => self.open_in(i),
             Act::Tag(edit) => self.tag(edit),
+            Act::Reject => self.reject(),
             Act::Turn(right) => self.turn(right),
             Act::Droplet => self.droplet(),
             Act::MoveTo(to) => self.move_in_order(to),

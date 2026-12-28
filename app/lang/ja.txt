@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 {n} 個のファイルの名前を変更
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-クリックで拡大   矢印キーで移動   1–5 で星   0 で解除   6–9 でラベル
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+クリックで拡大   矢印キーで移動   1–5 で星   X で却下   0 で解除   6–9 でラベル
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 BridgeCraft が前回終了したとき、お気に入りまたはコレクションの変更の一部を保存できませんでした

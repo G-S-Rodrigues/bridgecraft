@@ -1233,8 +1233,8 @@ Pilih beberapa berkas dulu.
 Rename {n} files
 Ganti nama {n} berkas
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Klik memperbesar   Tombol panah menggeser   1–5 bintang   0 menghapus   6–9 label
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Klik memperbesar   Tombol panah menggeser   1–5 bintang   X menolak   0 menghapus   6–9 label
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Beberapa perubahan pada favorit atau koleksi tidak bisa disimpan saat BridgeCraft terakhir ditutup

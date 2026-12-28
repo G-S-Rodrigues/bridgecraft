@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 파일 {n}개 이름 바꾸기
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-클릭: 확대   방향키: 이동   1–5: 별   0: 지우기   6–9: 레이블
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+클릭: 확대   방향키: 이동   1–5: 별   X: 거부   0: 지우기   6–9: 레이블
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 BridgeCraft가 마지막으로 종료될 때 즐겨찾기나 컬렉션의 일부 변경 사항을 저장하지 못했어요

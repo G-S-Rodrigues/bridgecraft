@@ -1233,8 +1233,8 @@ Selecteer eerst een paar bestanden.
 Rename {n} files
 {n} bestand hernoemen | {n} bestanden hernoemen
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Klikken zoomt   Pijltoetsen verplaatsen   1–5 sterren   0 wist   6–9 labels
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Klikken zoomt   Pijltoetsen verplaatsen   1–5 sterren   X wijst af   0 wist   6–9 labels
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Sommige wijzigingen aan favorieten of verzamelingen konden niet worden opgeslagen toen BridgeCraft voor het laatst sloot

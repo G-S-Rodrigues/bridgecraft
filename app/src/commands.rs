@@ -13,7 +13,7 @@ use eframe::egui::{self, Button, Key, KeyboardShortcut, Modifiers, Ui};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     Open, Review, Rename, Bin, NewFolder, Undo, SelectAll, SelectNone, Find, Up, Back, Forward, Refresh, TakeOut, Keys, Update, About,
-    MapIn, MapOut, MapFit, Download, Duplicates, ZoomIn, ZoomOut, ZoomFull, TurnLeft, TurnRight, ClearKept, Earlier, Later, Droplet, Together, MoveFiles, Sharing, Colors,
+    MapIn, MapOut, MapFit, Download, Duplicates, ZoomIn, ZoomOut, ZoomFull, TurnLeft, TurnRight, Reject, ClearKept, Earlier, Later, Droplet, Together, MoveFiles, Sharing, Colors,
 }
 use Command::*;
 
@@ -28,7 +28,7 @@ pub const DIGITS: [KeyboardShortcut; 10] = [digit(Key::Num0), digit(Key::Num1), 
 
 impl Command {
     /// In the order the shortcut window lists them.
-    pub const ALL: [Command; 35] = [Open, Review, ZoomFull, ZoomIn, ZoomOut, TurnLeft, TurnRight, Earlier, Later, Download, Rename, MoveFiles, Bin, NewFolder, Undo, SelectAll, SelectNone, Find, Up, Back, Forward, Refresh, TakeOut, Duplicates, Sharing, Colors, Droplet, ClearKept, Together, MapIn, MapOut, MapFit, Keys, Update, About];
+    pub const ALL: [Command; 36] = [Open, Review, ZoomFull, ZoomIn, ZoomOut, TurnLeft, TurnRight, Reject, Earlier, Later, Download, Rename, MoveFiles, Bin, NewFolder, Undo, SelectAll, SelectNone, Find, Up, Back, Forward, Refresh, TakeOut, Duplicates, Sharing, Colors, Droplet, ClearKept, Together, MapIn, MapOut, MapFit, Keys, Update, About];
     /// Only for the map.
     pub const MAP: [Command; 3] = [MapIn, MapOut, MapFit];
 
@@ -42,6 +42,7 @@ impl Command {
             Droplet => t("Add to or take out of \"Open in\""),
             ClearKept => t("Clear saved thumbnails"),
             TurnLeft => t("Rotate left"), TurnRight => t("Rotate right"),
+            Reject => t("Reject"),
             ZoomFull => t("Show the photo at 100%, or all of it"), ZoomIn => t("Zoom in on the photo"), ZoomOut => t("Zoom out of the photo"),
             MapIn => t("Zoom in on the map"), MapOut => t("Zoom out of the map"), MapFit => t("Fit all photos on the map"), Keys => t("Keyboard shortcuts"), Download => t("Download…"), Update => t("Check for updates"), About => t("About BridgeCraft"),
         }.into()
@@ -60,6 +61,7 @@ impl Command {
             Up => cmd(Key::ArrowUp), Back => cmd(Key::OpenBracket), Forward => cmd(Key::CloseBracket), Refresh => cmd(Key::R),
             // Bridge uses these with Command, which here goes back and forward.
             TurnLeft => plain(Key::OpenBracket), TurnRight => plain(Key::CloseBracket),
+            Reject => plain(Key::X),
             ZoomFull => plain(Key::Z), ZoomIn => digit(Key::Plus), ZoomOut => digit(Key::Minus),
             MapIn => plain(Key::Plus), MapOut => plain(Key::Minus), MapFit => plain(Key::Num0),
             SelectNone | TakeOut | Keys | Update | About | Download | Duplicates | Sharing | Colors | ClearKept | Droplet | Together => return None,
@@ -88,6 +90,7 @@ impl Command {
             Colors => b.colors.places.is_some(),
             ClearKept => b.thumbs.kept.is_some(),
             ZoomIn | ZoomOut | ZoomFull => b.can_zoom(),
+            Reject => b.files.has_files(),
             TurnLeft | TurnRight => b.files.selection().any(|e| bridgecraft_core::meta::turn::can_turn(&e.path)),
             MapIn | MapOut | MapFit => b.look.view == View::Map && !b.review && !b.at_computer() && !b.files.shown.is_empty(),
             Together => !b.in_room(),
@@ -101,7 +104,7 @@ impl Command {
             NewFolder => Act::Ask(Dialog::NewFolder), Undo => Act::UndoRename, SelectAll => Act::SelectAll, SelectNone => Act::SelectNone,
             Find => Act::Find, Up => Act::Up, Back => Act::Back, Forward => Act::Forward, Refresh => Act::Refresh,
             ClearKept => Act::ClearKept, Droplet => Act::Droplet, Earlier => Act::Shift(false), Later => Act::Shift(true),
-            TurnLeft => Act::Turn(false), TurnRight => Act::Turn(true),
+            TurnLeft => Act::Turn(false), TurnRight => Act::Turn(true), Reject => Act::Reject,
             ZoomFull => Act::Zoom(Zoom::Swap), ZoomIn => Act::Zoom(Zoom::In), ZoomOut => Act::Zoom(Zoom::Out),
             MapIn => Act::MapZoom(1.0), MapOut => Act::MapZoom(-1.0), MapFit => Act::MapFit,
             TakeOut => Act::TakeOut, Together => Act::Ask(Dialog::Together), Keys => Act::Ask(Dialog::Keys), Duplicates => Act::Ask(Dialog::Duplicates), Sharing => Act::Ask(Dialog::Sharing), Colors => Act::Ask(Dialog::Colors), Download => Act::Ask(Dialog::Download), Update => Act::LookForUpdates, About => Act::Ask(Dialog::About),
@@ -150,19 +153,36 @@ impl Bridge {
             if on_map && self.map.focus.is_some() { ctx.input_mut(|i| self.map_keys(i, acts)) }
             return;
         }
+        // One key press at a time, in the order they came, so that a mark goes to the photo that was
+        // current when its key was pressed, also after a slow frame.
         ctx.input_mut(|i| {
-            self.digit_keys(i, on_map, acts);
-            if on_map { self.map_keys(i, acts) }
-            self.photo_keys(i, acts);
-            for c in Command::ALL {
-                // Without a large photo these belong to the window itself.
-                if matches!(c, ZoomIn | ZoomOut) && !c.enabled(self) { continue }
-                if c.shortcut().is_some_and(|s| i.consume_shortcut(&s)) && c.enabled(self) { acts.push(c.act(self)) }
+            let (mut left, mut had) = (vec![], vec![]);
+            for e in std::mem::take(&mut i.events) {
+                let egui::Event::Key { key, pressed: true, repeat, .. } = e else { left.push(e); continue };
+                // A held key counts once a frame. A held X doesn't count, or the mark would go on and off.
+                if repeat && (key == Key::X || had.contains(&key)) { left.push(e); continue }
+                had.push(key);
+                i.events = vec![e];
+                self.key_press(i, on_map, acts);
+                left.append(&mut i.events);
             }
-            if on_map { pan_keys(i, acts) }
-            self.arrow_keys(i, acts);
-            if i.consume_key(Modifiers::NONE, Key::Escape) { acts.push(Act::Review(false)) }
+            i.events = left;
         });
+    }
+
+    /// What one key press does.
+    fn key_press(&self, i: &mut egui::InputState, on_map: bool, acts: &mut Vec<Act>) {
+        self.digit_keys(i, on_map, acts);
+        if on_map { self.map_keys(i, acts) }
+        self.photo_keys(i, acts);
+        for c in Command::ALL {
+            // Without a large photo these belong to the window itself.
+            if matches!(c, ZoomIn | ZoomOut) && !c.enabled(self) { continue }
+            if c.shortcut().is_some_and(|s| i.consume_shortcut(&s)) && c.enabled(self) { acts.push(c.act(self)) }
+        }
+        if on_map { pan_keys(i, acts) }
+        self.arrow_keys(i, acts);
+        if i.consume_key(Modifiers::NONE, Key::Escape) { acts.push(Act::Review(false)) }
     }
 
     /// Stars and labels.

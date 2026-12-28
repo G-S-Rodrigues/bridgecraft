@@ -1233,8 +1233,8 @@ Sélectionnez d'abord des fichiers.
 Rename {n} files
 Renommer {n} fichier | Renommer {n} fichiers
 
-Click zooms   Arrow keys move   1–5 stars   0 clears   6–9 labels
-Clic : zoom   Flèches : déplacer   1–5 étoiles   0 efface   6–9 étiquettes
+Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
+Clic : zoom   Flèches : déplacer   1–5 étoiles   X rejette   0 efface   6–9 étiquettes
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Certains changements de favoris ou de collections n'ont pas pu être enregistrés à la dernière fermeture de BridgeCraft
