@@ -240,9 +240,14 @@ impl Bridge {
     /// Whether what is in the place is all read. Whatever needs every file's tags and facts asks this.
     pub fn is_all_read(&self) -> bool { self.open.opening.is_none() && self.files.progress.read == self.files.progress.total }
 
-    /// Whether the order by date taken is chosen and isn't in place yet. Whatever goes by
-    /// the order shown asks this besides `is_all_read`.
-    pub fn waits_for_dates(&self) -> bool { self.files.sort.0 == SortBy::Taken && self.look.view != View::Timeline && (!self.is_all_read() || self.files.waits_for_dates()) }
+    /// Whether the order shown goes by dates taken and they aren't all in it yet. Whatever
+    /// goes by the order shown asks this besides `is_all_read`.
+    pub fn waits_for_dates(&self) -> bool {
+        // The Timeline always goes by these dates, whatever order is chosen. It takes them in when
+        // the files are filtered again, which a large folder has to wait for.
+        if self.look.view == View::Timeline { return !self.is_all_read() || self.files.owes_dates() || self.refilter.waiting().is_some() }
+        self.files.sort.0 == SortBy::Taken && (!self.is_all_read() || self.files.waits_for_dates())
+    }
 
     /// Puts the files in the order they were taken, if that is chosen and every date is there.
     fn order_by_date(&mut self) -> bool { self.is_all_read() && self.files.settle_dates() }

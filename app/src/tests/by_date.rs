@@ -423,3 +423,34 @@ fn dates_rewritten_by_another_program_change_the_order_once() {
     assert_eq!(names(&b), ["e.jpg", "d.jpg", "c.jpg", "b.jpg", "a.jpg"]);
     assert!(!b.waits_for_dates());
 }
+
+#[test]
+fn the_timeline_waits_for_the_new_dates_too() {
+    let (d, _home, mut b) = three();
+    b.act(Act::Sort(SortBy::Name, false));
+    b.act(Act::View(View::Timeline));
+    photo_of(&d.join("a.jpg"), "2025:06:14 10:00:09", 24, 16);
+    b.act(Act::Refresh);
+    b.take_opened(WAIT);
+    assert!(b.is_all_read() && b.waits_for_dates());
+    until(&mut b, "the timeline by the new dates", |b| !b.waits_for_dates());
+    // Newest first.
+    assert_eq!(names(&b), ["a.jpg", "c.jpg", "b.jpg"]);
+}
+
+#[test]
+fn the_timeline_waits_while_its_order_is_rationed() {
+    let (_empty, _files, _home, mut b) = handed(&egui::Context::default(), (0..1001).map(|i| format!("{i:04}.jpg")));
+    b.act(Act::View(View::Timeline));
+    for i in 0..1001 { give(&mut b, &format!("{i:04}.jpg"), 1, facts_at(i)) }
+    taken_in(&mut b);
+    assert!(!b.waits_for_dates());
+    // News that a large folder is not yet filtered again for.
+    b.filtered_just_now(Duration::from_secs(3600));
+    let first = b.files.entries[0].path.clone();
+    b.mark(first, Edit::Rating(1));
+    assert!(b.is_all_read() && b.waits_for_dates());
+    b.filtered_just_now(Duration::ZERO);
+    b.collect_tags();
+    assert!(!b.waits_for_dates());
+}
