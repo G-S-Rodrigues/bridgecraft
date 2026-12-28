@@ -114,6 +114,7 @@ fn main() -> eframe::Result {
         mac_menu::take_over_about(&cc.egui_ctx);
         let mut b = app::Bridge::new(&cc.egui_ctx, setup);
         if let Some(s) = cc.storage { b.recall_look(s) }
+        b.thumbs.watch_memory();
         b.graphics = cc.gl.as_deref().and_then(graphics::card);
         Ok(Box::new(b))
     }))

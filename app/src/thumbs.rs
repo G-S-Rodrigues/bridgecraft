@@ -3,7 +3,7 @@
 use bridgecraft_core::background;
 use bridgecraft_core::entry::{self, ext_of, Entry, Kind, Stamp};
 use bridgecraft_core::icons::Session;
-use crate::ahead::{self, Ahead};
+use crate::ahead::{self, Ahead, Watch};
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::kept::Kept;
 use bridgecraft_core::pictures::{self, can_show, Ours};
@@ -293,7 +293,9 @@ impl Thumbs {
         let queue: Queue = Default::default();
         let (tx, results) = mpsc::channel();
         start_workers(&queue, &tx, ctx, kept.clone(), MOST_DECODING);
-        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None, ahead: Default::default() }
+        let mut ahead = Ahead::default();
+        ahead.ctx = Some(ctx.clone());
+        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None, ahead }
     }
 
     pub fn get(&mut self, path: &Path, size: u32) -> &Pic { self.request((path.to_path_buf(), Want::Picture(size)), path) }
@@ -431,17 +433,25 @@ impl Thumbs {
         self.ahead.shown = shown.to_vec();
         self.ahead.rank.clear();
         let (mut order, mut taken): (Vec<&Path>, u64) = (vec![], 0);
+        // Where the far ones begin, and whether some of them have no room.
+        let (mut first_far, mut left_out) = (0, false);
         for (path, far) in all {
             // Beyond what there is room for, the rest of a folder of thousands needn't be looked at.
-            if far && taken > self.ahead.room { break }
+            if far && taken > self.ahead.room { left_out = true; break }
             if self.ahead.rank.contains_key(path) { continue }
             self.ahead.rank.insert(path.to_path_buf(), order.len());
             order.push(path);
+            if !far { first_far = order.len() }
             taken = taken.saturating_add(self.ahead.size(path).unwrap_or(ahead::LARGEST_PHOTO));
         }
         // Of the far ones only as many as there is room for, each at its largest until it is made.
         let fits = ahead::fits(order.iter().map(|p| self.ahead.size(p)), self.ahead.room);
         self.ahead.trim();
+        {
+            let can_drop = self.ahead.can_drop();
+            let mut watch = self.ahead.watch.lock().unwrap();
+            (watch.can_drop, watch.wants_more) = (can_drop, left_out || order.len() > fits.max(first_far));
+        }
 
         let (clock, small) = (self.clock, self.small);
         let mut queue = self.queue.0.lock().unwrap();
@@ -496,9 +506,21 @@ impl Thumbs {
         if !queue.ahead.is_empty() { self.queue.1.notify_all() }
     }
 
+    /// Takes back what waits in the far line.
+    fn take_back_far(&mut self) {
+        let far = |job: &Job| job.bar == Some(BarJob::Far);
+        let mut queue = self.queue.0.lock().unwrap();
+        let (gone, stays): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(&mut queue.ahead).into_iter().partition(far);
+        queue.ahead = stays;
+        let (marked, stays): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(&mut queue.system).into_iter().partition(far);
+        queue.system = stays;
+        drop_jobs(&mut self.slots, &mut self.ahead, gone.into_iter().chain(marked));
+    }
+
     /// Takes back all that waits to be kept.
     pub fn take_back(&mut self) {
         self.ahead.shown.clear();
+        self.ahead.watch.lock().unwrap().wants_more = false;
         let mut queue = self.queue.0.lock().unwrap();
         let (marked, others): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(&mut queue.system).into_iter().partition(|j| j.bar.is_some());
         queue.system = others;
@@ -524,14 +546,16 @@ impl Thumbs {
         self.queue.0.lock().unwrap().most_for_bar = workers;
         self.queue.1.notify_all();
     }
-    /// As if the computer had so much memory free.
+    /// As if the thread that reads the free memory had found so much.
     #[cfg(test)]
-    pub fn say_free(&mut self, bytes: u64) {
-        self.ahead.room = self.ahead.free.room(Some(bytes), self.ahead.bytes(), ahead::most_kept(ahead::USUAL));
-    }
+    pub fn say_free(&mut self, bytes: u64) { hear(&self.ahead.watch, &self.queue, self.ahead.ctx.as_ref(), Some(bytes)) }
+    #[cfg(test)]
+    pub fn kept_bytes(&self) -> u64 { self.ahead.bytes() }
     /// How many photos are kept with their large picture.
     #[cfg(test)]
     pub fn kept_photos(&self) -> usize { self.ahead.photos() }
+    #[cfg(test)]
+    pub fn is_kept(&self, path: &Path) -> bool { self.ahead.large(path).is_some() }
     #[cfg(test)]
     pub fn rank_of(&self, path: &Path) -> Option<usize> { self.ahead.rank.get(path).copied() }
     /// How many photos wait to be decoded and kept.
@@ -549,7 +573,47 @@ impl Thumbs {
     }
     /// Lets the kept photos take so much, whatever the free memory says.
     #[cfg(test)]
-    pub fn keep_at_most(&mut self, bytes: u64) { self.ahead.room = bytes }
+    pub fn keep_at_most(&mut self, bytes: u64) {
+        self.ahead.free.allow(bytes);
+        self.ahead.room = bytes;
+    }
+
+    /// Reads the free memory once a second from now on.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn watch_memory(&self) {
+        let (watch, queue, ctx) = (self.ahead.watch.clone(), self.queue.clone(), self.ahead.ctx.clone());
+        background::keep(move || {
+            hear(&watch, &queue, ctx.as_ref(), bridgecraft_core::memory::free());
+            background::pause(Duration::from_secs(1));
+            background::Next::Again
+        });
+    }
+
+    /// Does what the free memory asks for: how much is kept, and what is dropped. With the window `hidden`
+    /// in the tray, only the photo in sight and its neighbours stay.
+    pub fn heed_memory(&mut self, hidden: bool) {
+        self.ahead.hidden = hidden;
+        self.heed();
+    }
+
+    fn heed(&mut self) {
+        let readings = std::mem::take(&mut self.ahead.watch.lock().unwrap().readings);
+        if let Some(&newest) = readings.last() {
+            self.ahead.free.after(&readings, self.ahead.bytes());
+            self.queue.0.lock().unwrap().far_memory = newest.map(|free| free.saturating_sub(ahead::SPARE));
+            self.queue.1.notify_all();
+            if newest.is_some_and(|free| free < ahead::SPARE) { self.take_back_far() }
+        }
+        if self.ahead.hidden {
+            // Also what is on its way, or a window that nobody sees would fill up again.
+            self.take_back();
+            self.ahead.arrived += 1;
+        }
+        self.ahead.room = if self.ahead.hidden { 0 } else { self.ahead.free.at_most(ahead::most_kept(ahead::USUAL)) };
+        self.ahead.trim();
+        let can_drop = self.ahead.can_drop();
+        self.ahead.watch.lock().unwrap().can_drop = can_drop;
+    }
     #[cfg(test)]
     pub fn icons_asked(&self) -> usize { self.slots.keys().filter(|k| k.1 == Want::Icon).count() }
 
@@ -750,7 +814,7 @@ impl Thumbs {
             };
             if let Some(slot) = self.slots.get_mut(&key) { slot.pic = pic }
         }
-        self.ahead.trim();
+        self.heed();
         for (want, keep) in [(Want::Picture(THUMB), KEEP_THUMBS), (Want::Picture(SHARP), KEEP_SHARP), (Want::Icon, KEEP_ICONS), (Want::Picture(PREVIEW), KEEP_PREVIEWS), (Want::Picture(OWN_SIZE), 1)] { self.evict(want, keep) }
     }
 
@@ -781,6 +845,14 @@ impl Thumbs {
     }
     /// To make everything again, also what took too long before.
     pub fn clear_all(&mut self) { self.clear(); self.slots.clear(); pictures::try_all_again() }
+}
+
+/// Takes in one reading of the free memory. What decoding holds comes back within half a second, so it
+/// counts as free: without that, one round of decoding would push out photos that are made again right after.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // a page can't tell how much is free
+fn hear(watch: &Mutex<Watch>, queue: &Queue, ctx: Option<&egui::Context>, free: Option<u64>) {
+    let free = free.map(|f| f.saturating_add(queue.0.lock().unwrap().in_use));
+    if watch.lock().unwrap().heard(free) { if let Some(ctx) = ctx { ctx.request_repaint() } }
 }
 
 /// Forgets jobs that were taken out of their line, and the places kept for their pictures.

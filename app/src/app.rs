@@ -381,6 +381,9 @@ const SORT: &str = "sort";
 const DOWN: &str = ", descending";
 const BAR: &str = "photo bar";
 impl Bridge {
+    /// Also without a frame, and with little held for a window that nobody sees.
+    pub fn heed_memory(&mut self) { self.thumbs.heed_memory(self.tray.hidden) }
+
     /// How things looked when the app was last closed.
     pub fn recall_look(&mut self, from: &dyn eframe::Storage) {
         let cell = from.get_string(CELL).and_then(|c| c.parse::<f32>().ok()).filter(|c| c.is_finite());
@@ -403,6 +406,7 @@ impl eframe::App for Bridge {
         if crate::mac_menu::about_asked() { self.act(crate::act::Act::Ask(Dialog::About)) }
         self.heed_tray(ctx);
         self.mind_closing(ctx);
+        self.heed_memory();
         self.answer_assistants(ctx);
         self.report_start();
     }

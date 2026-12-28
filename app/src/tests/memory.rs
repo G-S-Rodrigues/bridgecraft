@@ -33,7 +33,7 @@ fn loaded(s: &Screen, b: &mut Bridge) {
     s.rest(b);
 }
 /// The first photo in review, with memory for all of them.
-fn review_with_room(s: &Screen, b: &mut Bridge) {
+fn review_with_room(b: &mut Bridge) {
     b.act(Act::Pick(0));
     b.act(Act::Review(true));
     b.thumbs.say_free(64 * G);
@@ -63,7 +63,7 @@ fn stars_and_dates_come_first() {
     let (_home, s, mut b) = folder(60);
     // As while one file has not been read yet.
     b.files.progress.read -= 1;
-    review_with_room(&s, &mut b);
+    review_with_room(&mut b);
     loaded(&s, &mut b);
     let first = b.thumbs.kept_photos();
     assert!(first <= 12, "only the neighbours and what the bar shows: {first}");
@@ -74,7 +74,7 @@ fn stars_and_dates_come_first() {
 #[test]
 fn going_back_decodes_nothing() {
     let (_home, s, mut b) = folder(60);
-    review_with_room(&s, &mut b);
+    review_with_room(&mut b);
     frames(&s, &mut b, "all kept", |b| b.thumbs.kept_photos() == 60 && b.thumbs.loading() == 0);
     let step = |b: &mut Bridge, by| {
         b.act(Act::Step(by));
@@ -95,8 +95,9 @@ fn going_back_decodes_nothing() {
 fn the_grid_stops_it_and_space_goes_on() {
     let (_home, s, mut b) = folder(60);
     b.thumbs.hold_far(true);
-    review_with_room(&s, &mut b);
-    s.rest(&mut b);
+    review_with_room(&mut b);
+    // The neighbours are decoded as ever, however long that takes here.
+    frames(&s, &mut b, "the neighbours are kept", |b| b.thumbs.kept_photos() >= 9);
     assert!(b.thumbs.waiting_to_be_kept() > 0);
     b.act(Act::Review(false));
     s.rest(&mut b);
@@ -111,7 +112,7 @@ fn the_grid_stops_it_and_space_goes_on() {
 #[test]
 fn another_order_or_filter_counts_at_once() {
     let (_home, s, mut b) = folder(60);
-    review_with_room(&s, &mut b);
+    review_with_room(&mut b);
     b.act(Act::Pick(30));
     frames(&s, &mut b, "all kept", |b| b.thumbs.kept_photos() == 60 && b.thumbs.loading() == 0);
     b.act(Act::Sort(SortBy::Name, true));
@@ -122,4 +123,89 @@ fn another_order_or_filter_counts_at_once() {
     let ranks: Vec<_> = [at + 9, at + 10, at + 11, at - 4].map(|i| b.thumbs.rank_of(&b.files.at(i).unwrap().path)).into();
     assert!(ranks.iter().all(Option::is_some) && ranks.is_sorted() && ranks[0] <= Some(12), "{ranks:?}");
     assert!(each_once(&b));
+}
+
+/// The first of 60 photos, or another, in review, with all of them kept.
+fn all_kept(at: usize) -> (Scratch, Screen, Bridge) {
+    let (home, s, mut b) = folder(60);
+    b.act(Act::Pick(at));
+    b.act(Act::Review(true));
+    b.thumbs.keep_at_most(1 << 40);
+    frames(&s, &mut b, "all kept", |b| b.thumbs.kept_photos() == 60 && b.thumbs.loading() == 0);
+    s.rest(&mut b);
+    (home, s, b)
+}
+/// Two readings with so little free that about half of what is kept has to go.
+fn say_little(b: &mut Bridge) {
+    let free = 2 * G - b.thumbs.kept_bytes() / 2;
+    for _ in 0..2 { b.thumbs.say_free(free) }
+}
+fn texture(b: &mut Bridge) -> egui::TextureId {
+    let at = b.files.current().unwrap().path.clone();
+    match b.thumbs.get(&at, PREVIEW) { Pic::Ready(t) => t.id(), _ => panic!("the photo in sight is gone") }
+}
+
+#[test]
+fn little_free_memory_gives_the_furthest_up() {
+    let (_home, s, mut b) = all_kept(0);
+    let shown = texture(&mut b);
+    say_little(&mut b);
+    s.frame(&mut b, vec![]);
+    let left = b.thumbs.kept_photos();
+    assert!(left < 45 && left >= 12, "about half is left: {left}");
+    let at = |b: &mut Bridge, name: &str| b.files.entries.iter().find(|e| e.name == name).unwrap().path.clone();
+    let (near, far) = (at(&mut b, "p001.png"), at(&mut b, "p059.png"));
+    assert!(b.thumbs.is_kept(&near) && !b.thumbs.is_kept(&far), "the furthest went first");
+    let before = b.thumbs.decoded();
+    for frame in 0..50 {
+        s.frame(&mut b, vec![]);
+        assert_eq!(texture(&mut b), shown, "frame {frame}");
+    }
+    assert_eq!((b.thumbs.decoded(), b.thumbs.kept_photos()), (before, left), "and nothing is made again");
+}
+
+#[test]
+fn it_comes_back_when_memory_does() {
+    let (_home, s, mut b) = all_kept(0);
+    say_little(&mut b);
+    s.frame(&mut b, vec![]);
+    let left = b.thumbs.kept_photos();
+    assert!(left < 45, "given up first: {left}");
+    for _ in 0..9 { b.thumbs.say_free(64 * G) }
+    s.rest(&mut b);
+    assert_eq!(b.thumbs.kept_photos(), left, "not yet");
+    b.thumbs.say_free(64 * G);
+    frames(&s, &mut b, "all kept again", |b| b.thumbs.kept_photos() == 60 && b.thumbs.loading() == 0);
+    let made = large(&b);
+    assert!(made.iter().all(|p| made.iter().filter(|q| *q == p).count() <= 2), "each made once more at most");
+}
+
+#[test]
+fn a_hidden_window_gives_up_too() {
+    let (_home, _s, mut b) = all_kept(0);
+    say_little(&mut b);
+    b.heed_memory();
+    assert!(b.thumbs.kept_photos() < 45, "without a frame: {}", b.thumbs.kept_photos());
+}
+
+#[test]
+fn in_the_tray_little_is_held() {
+    let (_home, s, mut b) = all_kept(30);
+    b.tray.hidden = true;
+    b.heed_memory();
+    assert_eq!(b.thumbs.kept_photos(), 12, "the photo in sight and its neighbours");
+    assert_eq!(b.thumbs.waiting_to_be_kept(), 0);
+    b.tray.hidden = false;
+    b.heed_memory();
+    frames(&s, &mut b, "all back", |b| b.thumbs.kept_photos() == 60);
+}
+
+#[test]
+fn at_rest_nothing_is_drawn() {
+    let (_home, s, mut b) = all_kept(0);
+    let repaints = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = repaints.clone();
+    s.ctx.set_request_repaint_callback(move |_| { counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst); });
+    for _ in 0..10 { b.thumbs.say_free(22 * G / 10) }
+    assert_eq!(repaints.load(std::sync::atomic::Ordering::SeqCst), 0, "no frame is asked for");
 }

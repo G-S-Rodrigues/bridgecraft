@@ -5,7 +5,7 @@ use bridgecraft_core::background;
 use eframe::egui::{self, ColorImage};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// What can be chosen, in GB.
 pub const CHOICES: [u64; 6] = [2, 3, 4, 6, 8, 10];
@@ -19,7 +19,7 @@ const USUAL_PHOTO: u64 = (PREVIEW as u64 * (PREVIEW as u64 * 2 / 3) + SHARP as u
 pub const LARGEST_PHOTO: u64 = (PREVIEW as u64 * PREVIEW as u64 + SHARP as u64 * SHARP as u64) * 4;
 
 /// Free memory that kept photos never take.
-const SPARE: u64 = 2 * G;
+pub const SPARE: u64 = 2 * G;
 /// Nothing grows until more than this is free.
 const CALM: u64 = 5 * G / 2;
 /// How many readings in a row have to be that good after memory was given up.
@@ -61,6 +61,8 @@ pub struct Free {
     /// Good readings in a row since memory was given up.
     calm: u32,
     gave_up: bool,
+    /// How many times memory was given up.
+    gave_ups: u32,
     /// Whether the last reading was between the two marks, where the room stays as it was on entering.
     between: bool,
 }
@@ -73,6 +75,20 @@ impl Free {
         self.at_most(most)
     }
 
+    /// Takes in the readings since the last time, the newest last. All of them count, so that a dip between
+    /// two frames is not missed; how much is given up, at most once, goes by the newest.
+    pub fn after(&mut self, readings: &[Option<u64>], kept: u64) {
+        let before = self.gave_ups;
+        for &free in readings { self.heed(free, kept) }
+        if let (true, Some(&Some(newest))) = (self.gave_ups != before, readings.last()) {
+            if newest < SPARE { self.limit = kept.saturating_sub(SPARE - newest) }
+        }
+    }
+
+    /// As if the readings allowed so much.
+    #[cfg(test)]
+    pub fn allow(&mut self, bytes: u64) { self.limit = bytes }
+
     /// The room without a new reading.
     pub fn at_most(&self, most: u64) -> u64 { self.limit.min(most) }
 
@@ -84,7 +100,10 @@ impl Free {
             // One low reading only stops it from growing. At the second, that much is given up, and the
             // count begins anew, since the memory just let go needs a moment to come back.
             if self.low < 2 { self.limit = kept }
-            else { (self.limit, self.low, self.gave_up) = (kept.saturating_sub(SPARE - free), 0, true) }
+            else {
+                (self.limit, self.low, self.gave_up) = (kept.saturating_sub(SPARE - free), 0, true);
+                self.gave_ups = self.gave_ups.wrapping_add(1);
+            }
             return
         }
         self.low = 0;
@@ -101,6 +120,32 @@ impl Free {
             (self.gave_up, self.calm) = (false, 0);
         }
         self.limit = kept.saturating_add(free - CALM);
+    }
+}
+
+/// Whether the window has to draw a frame for this reading.
+/// Without a reason an app at rest draws no frames: with memory between the two marks it never does.
+pub fn wakes(free: Option<u64>, can_drop: bool, wants_more: bool) -> bool {
+    free.is_some_and(|f| f < SPARE && can_drop || f > CALM + LARGEST_PHOTO && wants_more)
+}
+
+/// What the thread that reads the free memory shares with the window.
+#[derive(Default)]
+pub struct Watch {
+    /// The readings that no frame has taken yet, the newest last.
+    pub readings: Vec<Option<u64>>,
+    /// Whether something is kept that may be dropped, and whether far photos lack only room.
+    pub can_drop: bool,
+    pub wants_more: bool,
+}
+
+impl Watch {
+    /// Notes a reading. Says whether the window should be woken for it.
+    pub fn heard(&mut self, free: Option<u64>) -> bool {
+        // Without a frame for longer than it takes to be calm again, the oldest no longer count.
+        if self.readings.len() == CALM_READINGS as usize { self.readings.remove(0); }
+        self.readings.push(free);
+        wakes(free, self.can_drop, self.wants_more)
     }
 }
 
@@ -122,8 +167,9 @@ pub struct Ahead {
     bytes: u64,
     /// The most that the kept pictures may take together.
     pub room: u64,
-    /// What the free memory has said.
+    /// What the free memory has said, and what it has said since.
     pub free: Free,
+    pub watch: Arc<Mutex<Watch>>,
     /// The nearer a photo, the lower its number. The furthest go first.
     pub rank: HashMap<PathBuf, usize>,
     /// The photo in sight and its neighbours, which are never dropped.
@@ -137,6 +183,8 @@ pub struct Ahead {
     pub arrived: u64,
     /// Small textures made from what is kept, in this frame.
     pub small_uploads: u8,
+    /// Whether the window is closed to the tray.
+    pub hidden: bool,
 }
 
 impl Ahead {
@@ -172,6 +220,12 @@ impl Ahead {
         (self.in_sight, self.near, self.shown) = (None, vec![], vec![]);
         self.only.clear();
         self.arrived += 1;
+    }
+
+    /// Whether anything is kept that may be dropped.
+    pub fn can_drop(&self) -> bool {
+        let held: HashSet<&PathBuf> = self.in_sight.iter().chain(&self.near).chain(&self.shown).collect();
+        self.kept.len() > held.iter().filter(|p| self.kept.contains_key(**p)).count()
     }
 
     /// Drops what goes over the room: first what has no place in line, then the furthest. Never the photo
@@ -286,6 +340,16 @@ mod tests {
         let rooms = on_a_computer(|reading| 8 * G - if reading / 3 % 2 == 1 { G } else { 0 });
         let grown = rooms.windows(2).skip(50).filter(|w| w[1] > w[0]).count();
         assert!(grown <= 20 && rooms[199] > 0, "grew {grown} times, and ends at {}", rooms[199]);
+    }
+
+    #[test]
+    fn the_window_is_woken_only_for_a_reason() {
+        for (can_drop, wants_more) in [(false, false), (false, true), (true, false), (true, true)] {
+            assert_eq!(wakes(Some(g(15)), can_drop, wants_more), can_drop, "little is free");
+            assert!(!wakes(Some(g(22)), can_drop, wants_more), "between the two marks nothing changes");
+            assert_eq!(wakes(Some(g(26)), can_drop, wants_more), wants_more, "plenty is free");
+            assert!(!wakes(None, can_drop, wants_more), "not known");
+        }
     }
 
     #[test]
