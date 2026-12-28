@@ -2,6 +2,7 @@
 //! Recycle Bin of its own: no test reaches the real one.
 use super::*;
 use bridgecraft_core::discard;
+use bridgecraft_core::entry::Entry;
 use egui::{Key, KeyboardShortcut, Modifiers};
 
 /// Removes from the scratch folder what the Recycle Bin would have taken.
@@ -226,4 +227,102 @@ fn a_photo_is_marked_while_it_is_decoded() {
         assert_eq!(b.message, "", "round {round}");
         for n in names { assert_eq!((shown(&home, &b, n), saved(&home, n)), (end, end), "round {round}: {n}") }
     }
+}
+
+fn button_text(n: &str) -> String { format!("Move {n} rejected to the {}", crate::text::trash_name()) }
+fn says(t: &[Text], what: &str) -> bool { t.iter().any(|t| t.text == what) }
+
+#[test]
+fn the_button_says_how_many_are_rejected() {
+    let (home, mut s, mut b) = desk(&["a.png", "b.png", "c.png"]);
+    b.look.left_bottom = 1;
+    assert!(!s.rest(&mut b).iter().any(|t| t.text.contains("rejected to the")), "nothing is rejected");
+    pick_all(&mut b, &["a.png", "b.png"]);
+    b.act(Act::Reject);
+    settle(&mut b);
+    for size in [vec2(820.0, 520.0), vec2(1360.0, 860.0)] {
+        s.size = size;
+        // In the smallest window the filters show a few rows at a time, so they are scrolled to it.
+        s.frame(&mut b, vec![egui::Event::PointerMoved(pos2(100.0, size.y - 60.0))]);
+        let whole = |t: &Text| t.text == button_text("2") && t.clip.expand(0.5).contains_rect(t.at);
+        let found = (0..30).any(|_| {
+            if s.rest(&mut b).iter().any(whole) { return true }
+            s.frame(&mut b, vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, -12.0), modifiers: Default::default(), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel }]);
+            false
+        });
+        assert!(found, "no whole button at {size:?}");
+    }
+    // One's own filter hides them.
+    b.files.filter.toggle(Facet::Rating, "0");
+    b.files.refilter();
+    assert_eq!(names(&b), ["c.png"]);
+    assert!(says(&s.rest(&mut b), &button_text("2")));
+    b.files.filter.clear();
+    b.files.refilter();
+
+    b.act(Act::NewCollection("Best".into()));
+    b.act(Act::Go(Place::Collection("Best".into())));
+    settle_files(&mut b);
+    assert!(!s.rest(&mut b).iter().any(|t| t.text.contains("rejected to the")), "a collection");
+    b.act(Act::Back);
+    settle_files(&mut b);
+    assert!(says(&s.rest(&mut b), &button_text("2")));
+    b.act(Act::Inside(true));
+    settle_files(&mut b);
+    assert!(!s.rest(&mut b).iter().any(|t| t.text.contains("rejected to the")), "with subfolders");
+    b.act(Act::Inside(false));
+    settle_files(&mut b);
+
+    // One that got damaged since.
+    b.files.take_problem(path(&home, "a.png"), u64::MAX / 2, "damaged".into());
+    b.files.refilter();
+    assert!(says(&s.rest(&mut b), &button_text("1")));
+
+    let one = b.files.entries[0].clone();
+    let many: Vec<Entry> = (0..1000).map(|n| Entry { path: path(&home, &format!("{n}.jpg")), name: format!("{n}.jpg"), ..one.clone() }).collect();
+    b.files.replace(many.clone());
+    for e in &many {
+        b.files.take_facts(e.path.clone(), u64::MAX / 2, Default::default());
+        b.files.take_tags(e.path.clone(), u64::MAX / 2, bridgecraft_core::xmp::Tags { rating: -1, ..Default::default() });
+    }
+    b.files.refilter();
+    assert!(says(&s.rest(&mut b), &button_text("1\u{a0}000")));
+}
+
+#[test]
+fn clearing_waits_until_all_is_read_and_saved() {
+    let (home, _s, mut b) = desk_with(&["a.png", "b.png"], |d| rate_outside(&d.join("a.png"), -1));
+    let all = b.files.entries.clone();
+    let mut more = all.clone();
+    more.push(Entry { path: path(&home, "new.png"), name: "new.png".into(), ..all[0].clone() });
+    b.files.replace(more);
+    b.act(Act::AskRejects);
+    assert_eq!((b.forms.dialog, b.message.as_str()), (Dialog::None, "1 file is still to be read. Try again in a moment, or refresh if it stays so"));
+
+    b.files.replace(all);
+    pick(&mut b, "b.png");
+    b.act(Act::Tag(Edit::Rating(2)));
+    b.act(Act::AskRejects);
+    assert_eq!((b.forms.dialog, b.message.as_str()), (Dialog::None, "Still saving tags. Try again in a moment."));
+    settle(&mut b);
+
+    b.patience.files = Duration::ZERO;
+    b.act(Act::Refresh);
+    b.act(Act::AskRejects);
+    assert_eq!(b.forms.dialog, Dialog::None);
+    assert!(b.message.starts_with("Opening "), "{}", b.message);
+}
+
+#[test]
+fn clearing_asks_first() {
+    let (home, s, mut b) = desk_with(&["a.png", "b.png", "c.png"], |d| for n in ["a.png", "b.png"] { rate_outside(&d.join(n), -1) });
+    b.look.left_bottom = 1;
+    s.click_text(&mut b, &button_text("2"));
+    assert_eq!(b.forms.dialog, Dialog::Rejects);
+    let t = s.rest(&mut b);
+    let question = format!("Move 2 rejected items from in to the {}?", crate::text::trash_name());
+    for what in [question.as_str(), "Rejected files that filters hide are included."] { assert!(says(&t, what), "{what}: {:?}", t.iter().map(|t| &t.text).collect::<Vec<_>>()) }
+    s.click_text(&mut b, "Cancel");
+    assert_eq!(b.forms.dialog, Dialog::None);
+    assert!(["a.png", "b.png", "c.png"].iter().all(|n| path(&home, n).exists()));
 }

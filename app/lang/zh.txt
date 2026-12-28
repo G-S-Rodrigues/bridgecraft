@@ -2653,3 +2653,15 @@ unknown token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 这个文件夹属于某个应用。从中取出文件会损坏它
+
+Move {n} rejected to the {trash}
+将已拒绝的 {n} 项移到{trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+要将 {folder} 中已拒绝的 {n} 项移到{trash}吗？
+
+Rejected files that filters hide are included.
+包括被筛选隐藏的已拒绝文件。
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+还有 {n} 个文件待读取。请稍后再试，如果没有变化请刷新

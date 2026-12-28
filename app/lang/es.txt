@@ -2652,3 +2652,15 @@ símbolo desconocido {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Esta carpeta pertenece a una aplicación. Sacar archivos de ella la dañaría
+
+Move {n} rejected to the {trash}
+Mover {n} rechazado a la {trash} | Mover {n} rechazados a la {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+¿Mover {n} elemento rechazado de {folder} a la {trash}? | ¿Mover {n} elementos rechazados de {folder} a la {trash}?
+
+Rejected files that filters hide are included.
+Se incluyen los archivos rechazados que ocultan los filtros.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+Queda {n} archivo por leer. Inténtalo de nuevo en un momento, o actualiza si sigue así | Quedan {n} archivos por leer. Inténtalo de nuevo en un momento, o actualiza si sigue así

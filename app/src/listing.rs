@@ -132,6 +132,8 @@ pub struct Listing {
     pub progress: Progress,
     /// How many of the unread files are photos.
     pub photos_left: usize,
+    /// How many files of the listing, shown or not, say that they are rejected.
+    pub rejected: usize,
     /// Keeps the filter when the folder changes.
     pub keep_filter: bool,
 }
@@ -152,6 +154,10 @@ impl Listing {
     /// How many files have marks on the way.
     #[cfg(test)]
     pub fn waiting_marks(&self) -> usize { self.marks.len() }
+    /// Its own tags say that it is rejected. Not one that can't be read, whatever was said of it before.
+    fn is_rejected(&self, e: &Entry) -> bool { to_read(e) && !self.is_unread(e) && !self.problems.contains_key(&e.path) && self.tags_of(&e.path).rating == -1 }
+    /// The rejected files, in the order of the listing.
+    pub fn rejected_files(&self) -> Vec<PathBuf> { self.entries.iter().filter(|e| self.is_rejected(e)).map(|e| e.path.clone()).collect() }
     /// The entry at a place in the view.
     pub fn at(&self, i: usize) -> Option<&Entry> { self.shown.get(i).map(|&e| &self.entries[e]) }
     /// Where a file is among those shown.
@@ -397,6 +403,7 @@ impl Listing {
         self.selected.retain(|p| visible.contains(p));
         self.counts = self.filter.count_known(&self.entries, &self.tags, &self.facts, &known);
         self.progress = progress(&self.entries, &known, &self.problems);
+        self.rejected = self.entries.iter().filter(|e| self.is_rejected(e)).count();
         self.photos_left = self.entries.iter().zip(&known).filter(|(e, known)| !**known && e.kind.is_photo()).count();
         let [cursor, anchor] = marks.map(|p| p.and_then(|p| self.position(&p)));
         let last = self.shown.len().saturating_sub(1);

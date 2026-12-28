@@ -39,7 +39,7 @@ pub use bridgecraft_core::library::View;
 
 /// The small window that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates }
+pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, Rejects, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates }
 
 /// What the app is told when it starts. Tests use folders of their own.
 pub struct Setup { pub start: Option<PathBuf>, pub home: PathBuf, pub config: PathBuf, /** Where thumbnails are kept, if they are. */ pub thumbnails: Option<PathBuf>, pub web: Web, pub drives: Arc<dyn drives::Source>, pub updates: Source }
@@ -108,6 +108,8 @@ pub struct Forms {
     pub to_app: Option<handoff::App>,
     /// The folder of the tree that would go to the trash.
     pub going: PathBuf,
+    /// The rejected files that the question is about.
+    pub rejects: Vec<PathBuf>,
     /// What would be downloaded, by itself or by opening files.
     pub download: Plan,
     pub rename: RenameBox,
@@ -120,7 +122,7 @@ pub struct Forms {
 
 impl Default for Forms {
     fn default() -> Forms {
-        Forms { dialog: Dialog::None, find: false, to_open: vec![], risky: false, to_app: None, going: PathBuf::new(), download: Plan::default(), rename: RenameBox::default(), new_folder: String::new(), move_to: String::new(), new_keyword: String::new(), new_collection: String::new() }
+        Forms { dialog: Dialog::None, find: false, to_open: vec![], risky: false, to_app: None, going: PathBuf::new(), rejects: vec![], download: Plan::default(), rename: RenameBox::default(), new_folder: String::new(), move_to: String::new(), new_keyword: String::new(), new_collection: String::new() }
     }
 }
 

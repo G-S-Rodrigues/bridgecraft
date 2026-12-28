@@ -2653,3 +2653,15 @@ unknown token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 このフォルダはアプリのものです。ファイルを取り出すと壊れてしまいます
+
+Move {n} rejected to the {trash}
+却下した {n} 個を{trash}に入れる
+
+Move {n} rejected items from {folder} to the {trash}?
+{folder} の却下した {n} 個の項目を{trash}に入れますか？
+
+Rejected files that filters hide are included.
+フィルタで非表示の却下したファイルも含まれます。
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+読み込み待ちのファイルが {n} 個あります。少ししてからもう一度お試しください。変わらなければ更新してください

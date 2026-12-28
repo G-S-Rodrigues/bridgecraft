@@ -1,8 +1,9 @@
 //! The Filter tab, and the filter rows that the filter button shows too.
+use crate::act::Act;
 use crate::app::Bridge;
 use crate::draw::{self, Icon};
-use crate::lang::{spaced, t, tn, tn_spaced};
-use crate::text::facet_text;
+use crate::lang::{fill, spaced, t, tn, tn_spaced};
+use crate::text::{facet_text, trash_name};
 use crate::theme::{color, label_color};
 use crate::widgets::outlined;
 use bridgecraft_core::filter::Facet;
@@ -12,7 +13,7 @@ use eframe::egui::{self, vec2, Align, FontId, Layout, RichText, Sense, Ui};
 pub const MOST_ROWS: usize = 300;
 
 impl Bridge {
-    pub fn filters(&mut self, ui: &mut Ui) {
+    pub fn filters(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         const INDENT: f32 = 20.0;
         self.left_to_read(ui);
         for (i, f) in Facet::ALL.into_iter().enumerate() {
@@ -29,10 +30,20 @@ impl Bridge {
                         // Not yet, if it takes files that are still unread to say so.
                         if self.files.counts.get(&f).is_none_or(Vec::is_empty) && !(f.is_inside() && self.is_unfinished()) { ui.weak(t("None here")); }
                         self.facet_rows(ui, f);
+                        if f == Facet::Rating { self.rejects_button(ui, acts) }
                     });
                 });
             });
         }
+    }
+
+    /// Takes the rejects of the open folder away. Only for that folder itself, since the question names one.
+    fn rejects_button(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        let n = self.files.rejected;
+        if n == 0 || !self.in_folder() || self.open.inside { return }
+        let words = tn_spaced("Move {n} rejected to the {trash}", "Move {n} rejected to the {trash}", n);
+        // It can be clicked while it has to wait, and says then why.
+        if ui.add(egui::Button::new(fill(&words, &[("trash", trash_name())])).wrap()).clicked() { acts.push(Act::AskRejects) }
     }
 
     /// Whether the counts leave out files that are still to be read. Not the same as `is_all_read`,

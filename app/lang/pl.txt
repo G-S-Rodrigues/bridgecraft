@@ -2652,3 +2652,15 @@ nieznany token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Ten folder należy do aplikacji. Wyjęcie z niego plików uszkodziłoby go
+
+Move {n} rejected to the {trash}
+Przenieś {n} odrzucony do: {trash} | Przenieś {n} odrzucone do: {trash} | Przenieś {n} odrzuconych do: {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+Przenieść {n} odrzucony element z {folder} do: {trash}? | Przenieść {n} odrzucone elementy z {folder} do: {trash}? | Przenieść {n} odrzuconych elementów z {folder} do: {trash}?
+
+Rejected files that filters hide are included.
+Dotyczy to też odrzuconych plików ukrytych przez filtry.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} plik czeka na odczytanie. Spróbuj ponownie za chwilę albo odśwież, jeśli nic się nie zmieni | {n} pliki czekają na odczytanie. Spróbuj ponownie za chwilę albo odśwież, jeśli nic się nie zmieni | {n} plików czeka na odczytanie. Spróbuj ponownie za chwilę albo odśwież, jeśli nic się nie zmieni

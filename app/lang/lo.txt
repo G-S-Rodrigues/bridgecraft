@@ -2652,3 +2652,15 @@ unknown token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 ໂຟນເດີນີ້ເປັນຂອງແອັບ. ການເອົາໄຟລ໌ອອກຈະເຮັດໃຫ້ມັນເສຍຫາຍ
+
+Move {n} rejected to the {trash}
+ຍ້າຍ {n} ລາຍການທີ່ປະຕິເສດໄປ {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+ຍ້າຍ {n} ລາຍການທີ່ປະຕິເສດຈາກ {folder} ໄປ {trash} ບໍ?
+
+Rejected files that filters hide are included.
+ລວມທັງໄຟລທີ່ປະຕິເສດທີ່ຖືກຕົວກອງເຊື່ອງໄວ້
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+ຍັງເຫຼືອ {n} ໄຟລທີ່ຕ້ອງອ່ານ ລອງອີກຄັ້ງໃນອີກບໍ່ດົນ ຫຼື ໂຫຼດໃໝ່ຖ້າຍັງຄືເກົ່າ

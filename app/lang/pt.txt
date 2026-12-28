@@ -2652,3 +2652,15 @@ O {app} já está aberto e só recebe arquivos ao iniciar. Feche o {app} e tente
 
 This folder belongs to an app. Taking files out of it would break it
 Esta pasta pertence a um aplicativo. Tirar arquivos dela a danificaria
+
+Move {n} rejected to the {trash}
+Mover {n} rejeitado para {trash} | Mover {n} rejeitados para {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+Mover {n} item rejeitado de {folder} para {trash}? | Mover {n} itens rejeitados de {folder} para {trash}?
+
+Rejected files that filters hide are included.
+Isso inclui os arquivos rejeitados que os filtros ocultam.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} arquivo ainda não foi lido. Tente de novo em instantes ou atualize se continuar assim | {n} arquivos ainda não foram lidos. Tente de novo em instantes ou atualize se continuar assim

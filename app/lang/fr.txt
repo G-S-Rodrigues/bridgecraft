@@ -2652,3 +2652,15 @@ symbole inconnu {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Ce dossier appartient à une application. En retirer des fichiers l'endommagerait
+
+Move {n} rejected to the {trash}
+Placer {n} rejeté dans la {trash} | Placer {n} rejetés dans la {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+Placer {n} élément rejeté de {folder} dans la {trash} ? | Placer {n} éléments rejetés de {folder} dans la {trash} ?
+
+Rejected files that filters hide are included.
+Les fichiers rejetés que les filtres masquent sont compris.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} fichier reste à lire. Réessayez dans un instant, ou actualisez si rien ne change | {n} fichiers restent à lire. Réessayez dans un instant, ou actualisez si rien ne change

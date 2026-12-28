@@ -2653,3 +2653,15 @@ unknown token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 이 폴더는 앱에 속해 있어요. 파일을 빼내면 망가져요
+
+Move {n} rejected to the {trash}
+거부한 {n}개를 {trash}으로 이동
+
+Move {n} rejected items from {folder} to the {trash}?
+{folder}에서 거부한 항목 {n}개를 {trash}으로 이동할까요?
+
+Rejected files that filters hide are included.
+필터로 숨겨진 거부한 파일도 포함돼요.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+읽을 파일이 {n}개 남았어요. 잠시 후 다시 해 보고, 그대로이면 새로 고침하세요

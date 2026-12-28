@@ -2652,3 +2652,15 @@ onbekend token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Deze map hoort bij een app. Bestanden eruit halen zou die beschadigen
+
+Move {n} rejected to the {trash}
+{n} afgewezen naar de {trash} verplaatsen | {n} afgewezen naar de {trash} verplaatsen
+
+Move {n} rejected items from {folder} to the {trash}?
+{n} afgewezen item uit {folder} naar de {trash} verplaatsen? | {n} afgewezen items uit {folder} naar de {trash} verplaatsen?
+
+Rejected files that filters hide are included.
+Afgewezen bestanden die filters verbergen, horen erbij.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} bestand moet nog worden gelezen. Probeer het zo meteen opnieuw, of vernieuw als het zo blijft | {n} bestanden moeten nog worden gelezen. Probeer het zo meteen opnieuw, of vernieuw als het zo blijft

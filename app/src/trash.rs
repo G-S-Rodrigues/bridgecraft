@@ -1,6 +1,6 @@
 //! Moving things to the trash, and what of ours has to forget them.
 use crate::app::{Bridge, Dialog};
-use crate::lang::{fill, tn};
+use crate::lang::{fill, tn, tn_spaced};
 use crate::tr;
 use crate::opening::away;
 use crate::text::trash_name;
@@ -13,6 +13,19 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
 impl Bridge {
+    /// Only when everything is read and saved: the question counts what the files say.
+    pub fn ask_rejects(&mut self) {
+        if self.still_saving() { return }
+        if let Some(why) = self.opening_text() { self.message = why; return }
+        let left = self.files.progress.total - self.files.progress.read;
+        if left > 0 {
+            self.message = tn_spaced("{n} file is still to be read. Try again in a moment, or refresh if it stays so", "{n} files are still to be read. Try again in a moment, or refresh if it stays so", left);
+            return
+        }
+        self.forms.rejects = self.files.rejected_files();
+        self.forms.dialog = Dialog::Rejects;
+    }
+
     pub fn discard(&mut self) {
         self.forms.dialog = Dialog::None;
         if self.at_computer() || self.still_saving() { return }

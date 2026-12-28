@@ -2652,3 +2652,15 @@ bilinmeyen belirteç {token}
 
 This folder belongs to an app. Taking files out of it would break it
 Bu klasör bir uygulamaya ait. İçinden dosya almak onu bozar
+
+Move {n} rejected to the {trash}
+Reddedilen {n} öğeyi {trash} içine taşı | Reddedilen {n} öğeyi {trash} içine taşı
+
+Move {n} rejected items from {folder} to the {trash}?
+{folder} içindeki reddedilen {n} öğe {trash} içine taşınsın mı? | {folder} içindeki reddedilen {n} öğe {trash} içine taşınsın mı?
+
+Rejected files that filters hide are included.
+Filtrelerin gizlediği reddedilen dosyalar da dahildir.
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} dosya henüz okunmadı. Birazdan yeniden deneyin, değişmezse yenileyin | {n} dosya henüz okunmadı. Birazdan yeniden deneyin, değişmezse yenileyin

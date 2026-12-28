@@ -2652,3 +2652,15 @@ unknown token {token}
 
 This folder belongs to an app. Taking files out of it would break it
 โฟลเดอร์นี้เป็นของแอป การนำไฟล์ออกจะทำให้เสียหาย
+
+Move {n} rejected to the {trash}
+ย้าย {n} รายการที่ปฏิเสธไป {trash}
+
+Move {n} rejected items from {folder} to the {trash}?
+ย้าย {n} รายการที่ปฏิเสธจาก {folder} ไป {trash} ไหม
+
+Rejected files that filters hide are included.
+รวมไฟล์ที่ปฏิเสธซึ่งถูกตัวกรองซ่อนไว้ด้วย
+
+{n} files are still to be read. Try again in a moment, or refresh if it stays so
+{n} ไฟล์ยังต้องอ่าน ลองอีกครั้งในอีกสักครู่ หรือรีเฟรชถ้ายังเป็นเหมือนเดิม

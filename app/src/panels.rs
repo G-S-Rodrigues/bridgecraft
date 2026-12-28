@@ -64,7 +64,7 @@ impl Bridge {
             let filter = self.look.left_bottom == 1;
             if filter { Panel::bottom("filter_bar").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| self.filter_bar(ui)); }
             let frame = if filter { bordered() } else { Frame::NONE };
-            frame.show(ui, |ui| rolling(("filter", filter)).show(ui, |ui| if filter { self.filters(ui) } else { self.collections(ui, acts) }));
+            frame.show(ui, |ui| rolling(("filter", filter)).show(ui, |ui| if filter { self.filters(ui, acts) } else { self.collections(ui, acts) }));
         });
     }
 

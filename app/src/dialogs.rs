@@ -5,10 +5,11 @@ use crate::app::{Bridge, Dialog};
 use crate::commands::{Command, DIGITS};
 use crate::cut_off;
 use crate::fetch::{plan_text, KEEP_FREE};
-use crate::lang::{fill, t, tn};
+use crate::lang::{fill, t, tn, tn_spaced};
 use crate::tr;
 use crate::text::{file_name, keys_text, trash_name};
 use crate::theme::color;
+use bridgecraft_core::library::Place;
 use crate::widgets::{first_few, typed};
 use crate::text::size_words;
 use eframe::egui::{self, Align2, Ui};
@@ -20,7 +21,7 @@ impl Bridge {
             Dialog::Rename => t("Rename files").into(),
             Dialog::PutBack => cut_off::title(self.cut_off_here()).into(),
             Dialog::NewFolder => t("New folder").into(),
-            Dialog::Bin => tr!("Move to {trash}", trash = trash_name()),
+            Dialog::Bin | Dialog::Rejects => tr!("Move to {trash}", trash = trash_name()),
             Dialog::BinFolder => tr!("Move folder to {trash}", trash = trash_name()),
             Dialog::MoveFiles => t("Move or copy to folder").into(),
             Dialog::Taken => t("Names already taken").into(),
@@ -44,6 +45,7 @@ impl Bridge {
                 Dialog::PutBack => self.put_back_box(ui, acts),
                 Dialog::NewFolder => self.new_folder_box(ui, acts),
                 Dialog::Bin => self.bin_box(ui, acts),
+                Dialog::Rejects => self.rejects_box(ui, acts),
                 Dialog::BinFolder => self.bin_folder_box(ui, acts),
                 Dialog::MoveFiles => self.move_box(ui, acts),
                 Dialog::Taken => self.taken_box(ui, acts),
@@ -80,6 +82,23 @@ impl Bridge {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button(tr!("Move to {trash}", trash = trash_name())).clicked() { acts.push(Act::Bin) }
+            cancel(ui, acts);
+        });
+    }
+
+    fn rejects_box(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        let Place::Folder(p) = &self.history.place else { return };
+        let going = &self.forms.rejects;
+        let words = tn_spaced("Move {n} rejected item from {folder} to the {trash}?", "Move {n} rejected items from {folder} to the {trash}?", going.len());
+        // In one go, so that a folder called {trash} stays as it is.
+        ui.label(fill(&words, &[("trash", trash_name()), ("folder", &bridgecraft_core::fsutil::name_of(p))]));
+        ui.add(egui::Label::new(egui::RichText::new(p.display().to_string()).weak()).truncate());
+        first_few(ui, going.iter().map(|f| egui::RichText::new(file_name(f)).weak()));
+        ui.label(t("Rejected files that filters hide are included."));
+        ui.weak(if crate::WEB { t("Here that is a folder of this page, next to the samples.") } else { t("Tags stay with their files. You can restore them from there.") });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if ui.button(tr!("Move to {trash}", trash = trash_name())).clicked() { acts.push(Act::BinRejects) }
             cancel(ui, acts);
         });
     }
