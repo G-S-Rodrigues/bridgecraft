@@ -272,17 +272,19 @@ fn replace_file(new: &Path, old: &Path, kept: &Path) -> io::Result<()> {
 /// file is left, under the name of `old` or one that carries it.
 #[cfg(any(windows, test))]
 fn swap_by(replace: impl FnOnce(&Path, &Path, &Path) -> io::Result<()>, new: &Path, old: &Path) -> io::Result<()> {
-    use crate::fsutil::{is_taken, remove_if_there, rename_new, temp_carrying, twice};
+    use crate::fsutil::{is_taken, remove_if_there, rename_new, temp_carrying, twice, StaysHidden};
     // Free, since the call would replace what has it, such as a file that was rescued earlier.
     let mut kept = temp_carrying(old);
     while is_taken(&kept) { kept = temp_carrying(old) }
+    // A file that is left under the hidden name has to be said, or a later save could take it for none.
+    let said = |e: io::Error| if is_taken(&kept) { io::Error::other(StaysHidden { file: old.into(), hidden: kept.clone() }) } else { e };
     if replace(new, old, &kept).is_err() {
         if is_taken(&kept) {
             // It stopped halfway. Something else may have the name by now, so nothing is replaced.
-            rename_new(new, old).inspect_err(|_| { let _ = twice(|| rename_new(&kept, old)); })?;
+            rename_new(new, old).inspect_err(|_| { let _ = twice(|| rename_new(&kept, old)); }).map_err(&said)?;
         } else {
             // Some disks, such as those of cameras and networks, can't do this. A rename can still save the contents.
-            std::fs::rename(new, old).inspect_err(|_| if !old.is_file() { let _ = rename_new(new, &kept); })?;
+            std::fs::rename(new, old).inspect_err(|_| if !old.is_file() { let _ = rename_new(new, &kept); }).map_err(&said)?;
         }
     }
     if old.is_file() { let _ = twice(|| remove_if_there(&kept)); }
@@ -463,6 +465,30 @@ mod tests {
         drop(program);
         assert_eq!((read(&old), read(&new), number(d.path())), ("old".into(), "new".into(), 2));
     }
+
+    #[test]
+    fn windows_says_where_a_file_is_that_cannot_go_back() {
+        use crate::fsutil::{is_taken, temp_beside, StaysHidden};
+        let d = tempfile::tempdir().unwrap();
+        let old = d.path().join("a.jpg");
+        let new = temp_beside(&old);
+        std::fs::write(&old, "old").unwrap();
+        std::fs::write(&new, "new").unwrap();
+        // The system's call stops halfway, and another program opens the old file under its hidden
+        // name, so that nobody can move it.
+        let mut program = None;
+        let e = swap_by(|new, old, kept| {
+            std::fs::rename(old, kept)?;
+            program = Some(OpenOptions::new().read(true).share_mode(1).open(kept)?);
+            std::fs::remove_file(new)?;
+            Err(io::Error::other("it failed"))
+        }, &new, &old).unwrap_err();
+        let said = e.get_ref().and_then(|r| r.downcast_ref::<StaysHidden>()).unwrap_or_else(|| panic!("{e}")).clone();
+        assert!(said.file == old && !is_taken(&old) && program.is_some());
+        drop(program);
+        rename_new(&said.hidden, &said.file).unwrap();
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
@@ -484,7 +510,7 @@ mod rename_tests {
 #[cfg(test)]
 mod swap_tests {
     use super::*;
-    use crate::fsutil::{carried, temp_beside};
+    use crate::fsutil::{carried, name_of, temp_beside, StaysHidden};
     use std::fs;
 
     /// Stands for the system's call, with the names `new`, `old` and `kept`.
@@ -527,6 +553,31 @@ mod swap_tests {
     fn the_old_copy_stays_until_something_has_the_name() {
         let got = after(|new, old, kept| { fs::rename(old, kept)?; fs::remove_file(new) });
         assert_eq!(got, (true, files(&[("hidden a.jpg", "old")])));
+    }
+
+    #[test]
+    fn a_swap_that_fails_says_where_the_file_is() {
+        // What is in the file that the error names, if it names one.
+        let said = |replace: StandIn| {
+            let d = tempfile::tempdir().unwrap();
+            let old = d.path().join("a.jpg");
+            let new = temp_beside(&old);
+            fs::write(&old, "old").unwrap();
+            fs::write(&new, "new").unwrap();
+            let e = swap_by(replace, &new, &old).unwrap_err();
+            let _ = fs::remove_file(&new);
+            e.get_ref().and_then(|r| r.downcast_ref::<StaysHidden>()).map(|s| {
+                let text = e.to_string();
+                assert!(s.file == old && text.contains("and a.jpg is now called") && text.contains(&name_of(&s.hidden)), "{text}");
+                fs::read_to_string(&s.hidden).unwrap()
+            })
+        };
+        let got = [
+            ("put back", said(|new, old, kept| { fs::rename(old, kept)?; fs::remove_file(new)?; failed() })),
+            ("another program took the name", said(|_, old, kept| { fs::rename(old, kept)?; fs::write(old, "theirs")?; failed() })),
+            ("nothing left", said(|_, old, _| { fs::remove_file(old)?; fs::create_dir(old)?; fs::write(old.join("inside"), "")?; failed() })),
+        ];
+        assert_eq!(got, [("put back", None), ("another program took the name", Some("old".into())), ("nothing left", Some("new".into()))]);
     }
 
     #[test]

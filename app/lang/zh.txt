@@ -2558,6 +2558,9 @@ the picture can't be made small enough
 the server said {status}
 服务器返回了 {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+保存中途停止了，{name} 现在名为 {hidden}。其中的内容都还在
+
 the whole picture
 整个画面
 

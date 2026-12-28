@@ -2557,6 +2557,9 @@ the picture can't be made small enough
 the server said {status}
 เซิร์ฟเวอร์ตอบ {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+การบันทึกหยุดกลางคัน ตอนนี้ {name} มีชื่อว่า {hidden} เนื้อหาในไฟล์ไม่ได้สูญหาย
+
 the whole picture
 ทั้งภาพ
 

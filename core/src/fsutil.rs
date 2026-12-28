@@ -1,5 +1,6 @@
 //! Safe file replacement: a reader sees the old bytes or the new ones, never half.
 use crate::words::t;
+use crate::tr;
 use crate::{attributes, background, disk as fs, files};
 use crate::entry::{stamp, Stamp};
 use crate::disk::{File, OpenOptions};
@@ -137,6 +138,17 @@ pub fn replace_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if fs::is_file(path) { attributes::close_to_others(path) }
     save(path, bytes, true, attributes::swap)
 }
+
+/// Why a save failed that left a file under a hidden name. Nothing may be saved in its place as if
+/// there had been none.
+#[derive(Clone, Debug)]
+pub struct StaysHidden { pub file: PathBuf, pub hidden: PathBuf }
+impl std::fmt::Display for StaysHidden {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&tr!("the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost", name = name_of(&self.file), hidden = name_of(&self.hidden)))
+    }
+}
+impl std::error::Error for StaysHidden {}
 
 /// Replaces a file only if it is still as it was when it was read, so what
 /// another app saved in between isn't lost. `None` means there was no file.

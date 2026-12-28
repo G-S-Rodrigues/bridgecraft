@@ -2557,6 +2557,9 @@ the picture can't be made small enough
 the server said {status}
 ເຊີບເວີຕອບ {status}
 
+the save stopped halfway, and {name} is now called {hidden}. Nothing in it is lost
+ການບັນທຶກຢຸດກາງຄັນ ຕອນນີ້ {name} ມີຊື່ວ່າ {hidden}. ບໍ່ມີຫຍັງໃນນັ້ນເສຍຫາຍ
+
 the whole picture
 ທັງພາບ
 
