@@ -4,6 +4,7 @@ use bridgecraft_core::arranged;
 use bridgecraft_core::background::{self, Next, Worker};
 use bridgecraft_core::facts::{self, Facts};
 use bridgecraft_core::entry::{self, Stamp};
+use bridgecraft_core::kept::Kept;
 use bridgecraft_core::meta::{self, Edit, Opened};
 use bridgecraft_core::xmp::Tags;
 use eframe::egui;
@@ -29,7 +30,19 @@ pub struct Done {
     pub result: Result<Tags, String>,
     pub did: Did,
     /// The file before and after a write that worked.
-    pub stamps: Option<(Stamp, Stamp)>,
+    pub stamps: Option<Stamps>,
+}
+
+/// How a file was before and after a write, told in two ways. They can differ: Windows dates a
+/// file with a second stream anew while the new one takes its place. The watcher has to know what
+/// is on the disk, and a thumbnail is only carried along with what the write itself put there.
+pub struct Stamps {
+    /// Looked up around the write.
+    pub looked_up: (Stamp, Stamp),
+    /// As the write made the file, if it replaced the photo with one of the same picture.
+    /// The window doesn't go by these yet: the writer has used them already.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub written: Option<(Stamp, Stamp)>,
 }
 
 /// Reads files in the background and sends the window what it finds.
@@ -94,9 +107,14 @@ impl Line {
     }
 }
 
+/// A write that waits, with the store of thumbnails that goes along with it.
+type Job = (PathBuf, Work, Option<Arc<Kept>>);
+
 pub struct Tagger {
+    /// Where thumbnails are kept, if they are.
+    pub kept: Option<Arc<Kept>>,
     line: Arc<Mutex<Line>>,
-    edits: Option<mpsc::Sender<(PathBuf, Work)>>,
+    edits: Option<mpsc::Sender<Job>>,
     writer: Option<Worker<()>>,
     pub reports: Reports,
     pub done: mpsc::Receiver<Done>,
@@ -109,22 +127,37 @@ impl Tagger {
     pub fn new(ctx: &egui::Context) -> Self {
         let (tx, done) = mpsc::channel();
         let (facts_tx, facts) = mpsc::channel();
-        let (edits, inbox) = mpsc::channel::<(PathBuf, Work)>();
+        let (edits, inbox) = mpsc::channel::<Job>();
         let reports = Reports { tags: tx, facts: facts_tx, tickets: Default::default(), ctx: ctx.clone() };
         let out = reports.clone();
         let writer = background::keep(move || {
-            let (path, work) = match background::take(&inbox) { Ok(e) => e, Err(next) => return next };
+            let (path, work, kept) = match background::take(&inbox) { Ok(e) => e, Err(next) => return next };
             let before = entry::stamp(&path);
             let did = match work { Work::Edit(_) => Did::Tagged, Work::Turn(_) => Did::Turned, Work::Arrange(_) => Did::Arranged };
-            let result = guarded(|| match work { Work::Edit(e) => meta::edit(&path, &[e]), Work::Turn(right) => meta::turn::turn(&path, right).and_then(|_| meta::read(&path)), Work::Arrange(all) => arranged::save(&path, &all).map(|_| Tags::default()).map_err(|e| e.to_string()) });
+            let mut written = None;
+            let result = guarded(|| match work { Work::Edit(e) => meta::edit_seen(&path, &[e]).map(|done| { written = done.rewritten; done.new }), Work::Turn(right) => meta::turn::turn(&path, right).and_then(|_| meta::read(&path)), Work::Arrange(all) => arranged::save(&path, &all).map(|_| Tags::default()).map_err(|e| e.to_string()) });
             // Its size, and for a RAW photo which way up it goes.
             if did == Did::Turned && result.is_ok() { out.read_facts(&path) }
-            let stamps = if result.is_ok() { before.zip(entry::stamp(&path)) } else { None };
+            let looked_up = if result.is_ok() { before.zip(entry::stamp(&path)) } else { None };
+            // Here and not in the window, which takes in no reports while it closes. And before the
+            // report, after which the window asks for the thumbnail again.
+            if let Some(kept) = kept {
+                // Whatever goes wrong here changes nothing about the write, and the next one still comes.
+                let _ = guarded(|| {
+                    match (written, looked_up) {
+                        (Some((was, is)), _) => kept.carry((&path, was), (&path, is)),
+                        (None, Some((was, is))) if did == Did::Turned => kept.turned(&path, [was, is]),
+                        _ => {}
+                    }
+                    Ok(())
+                });
+            }
+            let stamps = looked_up.map(|looked_up| Stamps { looked_up, written });
             let _ = out.tags.send(Done { path, ticket: out.ticket(), result, did, stamps });
             out.repaint();
             Next::Again
         });
-        Tagger { line: Default::default(), edits: Some(edits), writer: Some(writer), reports, done, facts, reading: Default::default(), pending: 0 }
+        Tagger { kept: None, line: Default::default(), edits: Some(edits), writer: Some(writer), reports, done, facts, reading: Default::default(), pending: 0 }
     }
 
     /// Says whether it was sent. If so, one `Done` comes back for it.
@@ -132,7 +165,7 @@ impl Tagger {
     pub fn turn(&mut self, path: PathBuf, right: bool) { self.work(path, Work::Turn(right)); }
     pub fn arrange(&mut self, folder: PathBuf, order: Vec<PathBuf>) { self.work(folder, Work::Arrange(order)); }
     fn work(&mut self, path: PathBuf, work: Work) -> bool {
-        let sent = self.edits.as_ref().is_some_and(|e| e.send((path, work)).is_ok());
+        let sent = self.edits.as_ref().is_some_and(|e| e.send((path, work, self.kept.clone())).is_ok());
         self.pending += usize::from(sent);
         sent
     }

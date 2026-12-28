@@ -42,13 +42,15 @@ fn turn_now(path: &Path, quarters: usize, was: Stamps) -> Result<(), Refused> {
         let text = sidecar_text(path)?;
         let now = text.as_deref().and_then(xmp::orientation).unwrap_or(own);
         let new = xmp::with_orientation(text.as_deref().unwrap_or(xmp::EMPTY), after(now, quarters))?;
-        return Ok(fsutil::replace_unchanged(&sidecar(path), new.as_bytes(), was[1])?);
+        fsutil::replace_unchanged(&sidecar(path), new.as_bytes(), was[1])?;
+        return Ok(());
     }
     let b = files::read(path, files::LARGEST).map_err(|e| e.to_string())?;
     let out = if is_tiff(path) { with_orientation(&b, |o| after(o, quarters))?.0 }
         else if super::is_png(path) { png_turned(&b, quarters)? }
         else { jpeg_turned(&b, quarters)? };
-    Ok(fsutil::replace_unchanged(path, &out, was[0])?)
+    fsutil::replace_unchanged(path, &out, was[0])?;
+    Ok(())
 }
 
 fn jpeg_turned(b: &[u8], quarters: usize) -> Result<Vec<u8>, String> {

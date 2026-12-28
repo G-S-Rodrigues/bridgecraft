@@ -140,9 +140,15 @@ pub fn replace_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 /// Replaces a file only if it is still as it was when it was read, so what
 /// another app saved in between isn't lost. `None` means there was no file.
-pub fn replace_unchanged(path: &Path, bytes: &[u8], was: Option<Stamp>) -> io::Result<()> {
+/// Gives the stamp of the new file as it was before it took the old one's place, if it can be told.
+/// Windows can date it anew in the swap, when the old one had a second stream.
+pub fn replace_unchanged(path: &Path, bytes: &[u8], was: Option<Stamp>) -> io::Result<Option<Stamp>> {
+    let mut new = None;
     let changed = || io::Error::new(io::ErrorKind::ResourceBusy, t("another app just changed this file"));
     save(path, bytes, false, |tmp, target| {
+        // The new file keeps it in its new place. Asked first: nothing may come between the
+        // look at the old one below and the swap.
+        new = stamp(tmp);
         if was.is_none() {
             return rename_new(tmp, target).map_err(|e| if e.kind() == io::ErrorKind::AlreadyExists { changed() } else { e });
         }
@@ -150,7 +156,8 @@ pub fn replace_unchanged(path: &Path, bytes: &[u8], was: Option<Stamp>) -> io::R
         let _turn = attributes::hold(target)?;
         if stamp(target) != was { return Err(changed()) }
         attributes::swap(tmp, target)
-    })
+    })?;
+    Ok(new)
 }
 
 /// Writes the new file beside the old one, then `finish` puts it in place.

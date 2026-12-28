@@ -13,7 +13,7 @@ use crate::saver::SavedLibrary;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::streets::internet;
 use crate::streets::{Streets, Web};
-use crate::tagger::{Did, Tagger};
+use crate::tagger::{Did, Tagger, Stamps};
 use crate::opening::{OpenPlace, Patience, Sidebar};
 use crate::theme::{self, color};
 use crate::thumbs::{SHARP, Thumbs};
@@ -194,14 +194,16 @@ impl Bridge {
     /// Puts the parts of the window together, at the folder `at`. Nothing is listed yet.
     fn assemble(ctx: &egui::Context, setup: Setup, at: PathBuf, drives: Drives, library: SavedLibrary, message: String) -> Self {
         let Setup { home, config, thumbnails, web, updates, .. } = setup;
-        let tagger = Tagger::new(ctx);
+        let mut tagger = Tagger::new(ctx);
+        let thumbs = Thumbs::new(ctx, thumbnails.map(|d| Kept::new(d, kept::MOST)));
+        tagger.kept = thumbs.kept.clone();
         let colors = crate::shared_colors::Colors::new(&home);
         Bridge {
             ctx: ctx.clone(),
             history: History::new(Place::Folder(at)), files: Listing::default(), look: Look { hidden_files: disk::is_file(&hidden_files(&config)), ..Look::default() }, map: MapView::default(), timeline: Default::default(), forms: Forms::default(),
             review: false, closeup: Default::default(), film: Default::default(), further: None, message, taking_back: Default::default(), library,
             sidebar: Sidebar::new(&home, drives), home, patience: Patience::default(), open: Default::default(), apps: handoff::installed(),
-            thumbs: Thumbs::new(ctx, thumbnails.map(|d| Kept::new(d, kept::MOST))), watcher: Watcher::new(tagger.reports.clone()), to_bin: if cfg!(test) { |_| Err("a test reached the real Recycle Bin".into()) } else { bridgecraft_core::discard::to_trash }, tagger, refilter: Default::default(),
+            thumbs, watcher: Watcher::new(tagger.reports.clone()), to_bin: if cfg!(test) { |_| Err("a test reached the real Recycle Bin".into()) } else { bridgecraft_core::discard::to_trash }, tagger, refilter: Default::default(),
             tray: Tray::new(ctx, &config), streets: Streets::new(ctx, config.clone(), web), remote: Remote::new(ctx, config.clone()), updates: Updates::new(ctx, config.clone(), updates), config, fetching: None, duplicates: Default::default(), moving: Default::default(), sharing: Default::default(), adding: Default::default(), colors, graphics: None, together: Together::new(),
             #[cfg(debug_assertions)]
             shot: std::env::var_os("BRIDGECRAFT_SHOT").map(|p| (p.into(), Instant::now())),
@@ -274,7 +276,7 @@ impl Bridge {
                 Ok(_) if d.did == Did::Arranged => {}
                 Err(e) if d.did == Did::Arranged => self.message = tr!("Your order is only here until you leave this folder. It couldn't be saved: {why}", why = e),
                 Ok(t) => {
-                    if let Some((before, after)) = d.stamps { self.watcher.tagged(d.path.clone(), before, after) }
+                    if let Some(Stamps { looked_up: (before, after), .. }) = d.stamps { self.watcher.tagged(d.path.clone(), before, after) }
                     // For a RAW photo, what is asked for beside it says so below, whoever wrote that.
                     if d.did == Did::Turned && !bridgecraft_core::entry::is_raw(&bridgecraft_core::entry::ext_of(&d.path)) { self.thumbs.refresh(&d.path) }
                     changed |= if d.did == Did::Tagged { self.files.written(d.path, d.ticket, Some(t)) } else { self.files.take_tags(d.path, d.ticket, t) };
