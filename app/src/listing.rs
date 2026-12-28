@@ -347,16 +347,21 @@ impl Listing {
     }
     fn paths(&self) -> Vec<PathBuf> { self.entries.iter().map(|e| e.path.clone()).collect() }
     /// Keeps the files where they were last shown, with those that weren't there last, by name.
+    /// While another order is still in place, all of them go by that one.
     fn put_in_places(&mut self) {
         // In a place just opened nothing was shown before.
         if self.places.is_empty() && !self.entries.is_empty() { self.before.get_or_insert((SortBy::Name, false)); }
         let at: HashMap<&Path, usize> = self.places.iter().enumerate().map(|(i, p)| (p.as_path(), i)).collect();
-        self.entries.sort_by(|a, b| {
-            let folders = (b.kind == Kind::Folder).cmp(&(a.kind == Kind::Folder));
-            let (x, y) = (at.get(a.path.as_path()), at.get(b.path.as_path()));
-            folders.then_with(|| match (x, y) { (Some(x), Some(y)) => x.cmp(y), _ => y.is_some().cmp(&x.is_some()) })
-                .then_with(|| entry::by_name(a, b)).then_with(|| a.path.cmp(&b.path))
-        });
+        match self.before {
+            // What is found later in a walk belongs among the rest, not behind it.
+            Some((by, down)) if !matches!(by, SortBy::Manual | SortBy::Taken) => entry::sort(&mut self.entries, by, down),
+            _ => self.entries.sort_by(|a, b| {
+                let folders = (b.kind == Kind::Folder).cmp(&(a.kind == Kind::Folder));
+                let (x, y) = (at.get(a.path.as_path()), at.get(b.path.as_path()));
+                folders.then_with(|| match (x, y) { (Some(x), Some(y)) => x.cmp(y), _ => y.is_some().cmp(&x.is_some()) })
+                    .then_with(|| entry::by_name(a, b)).then_with(|| a.path.cmp(&b.path))
+            }),
+        }
         self.due |= self.entries.iter().any(|e| !at.contains_key(e.path.as_path()));
         self.places = self.paths();
     }
@@ -798,6 +803,23 @@ mod tests {
             l.take_facts(path(n), 20, taken(second));
         }
         assert!(!l.waits_for_dates() && !l.settle_dates());
+    }
+
+    #[test]
+    fn a_walk_in_parts_stays_by_name() {
+        let all = files(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+        let mut l = Listing::default();
+        l.sort_by(SortBy::Taken, false);
+        l.replace(vec![all[1].clone(), all[3].clone()]);
+        l.replace(all.clone());
+        assert_eq!((order(&l), l.sort_now()), (vec!["a.jpg", "b.jpg", "c.jpg", "d.jpg"], (SortBy::Name, false)));
+        // The date order chosen while another one is in place: what comes later goes by that one.
+        let mut l = Listing::default();
+        l.sort_by(SortBy::Name, true);
+        l.replace(vec![all[1].clone(), all[3].clone()]);
+        l.sort_by(SortBy::Taken, false);
+        l.replace(all.clone());
+        assert_eq!((order(&l), l.sort_now()), (vec!["d.jpg", "c.jpg", "b.jpg", "a.jpg"], (SortBy::Name, true)));
     }
 
     #[test]
