@@ -411,6 +411,8 @@ impl Thumbs {
             let mut there = self.ahead.small(path, side).is_some();
             for other in [THUMB, SHARP, PREVIEW] {
                 let Some(slot) = self.slots.get_mut(&(path.clone(), Want::Picture(other))) else { continue };
+                // The large one of a RAW photo that is only to be kept brings no small one with it.
+                if other == PREVIEW && matches!(slot.pic, Pic::Loading) && self.ahead.only.contains(&slot.request) && Kind::of(path) == Kind::Raw { continue }
                 there = true;
                 if other == side { slot.used = clock }
             }
@@ -2014,5 +2016,14 @@ mod tests {
         t.heed();
         ask(&mut t, &many("f", 2));
         assert!(far_line(&t).is_empty(), "{:?}", far_line(&t));
+    }
+
+    #[test]
+    fn a_raw_photo_that_is_made_ahead_still_gets_its_small_picture() {
+        let (mut t, _tx) = with_room();
+        let raw = paths(&["r.arw"]);
+        ask(&mut t, &raw);
+        t.fill_bar(&raw);
+        assert_eq!(bar_line(&t), ["r.arw"]);
     }
 }
