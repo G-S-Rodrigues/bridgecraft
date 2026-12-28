@@ -5,7 +5,7 @@
 //! TIFF 6.0 specification, section 2 for the layout and "Orientation" for the numbers.
 //! EXIF, in JPEG and PNG, is a small TIFF file of its own.
 use crate::words::t;
-use super::{here, jpeg, png, retried, sidecar, sidecar_text, Opened, Refused, Stamps};
+use super::{bring_back, here, jpeg, noted, png, retried, sidecar, sidecar_text, Opened, Refused, Stamps};
 use crate::entry::{ext_of, is_raw};
 use crate::{facts, files, fsutil, xmp};
 use std::io::Cursor;
@@ -26,7 +26,8 @@ pub fn turn(path: &Path, right: bool) -> Result<(), String> {
     here(path)?;
     if !can_turn(path) { return Err(t("only JPEG, PNG, TIFF and RAW photos can be rotated").into()) }
     let quarters = if right { 1 } else { 3 };
-    retried(path, &mut false, |was| turn_now(path, quarters, was)).map_err(|e| e.to_string())
+    let done = bring_back(path).and_then(|_| retried(path, &mut false, |was| turn_now(path, quarters, was)));
+    noted(path, done)
 }
 
 fn turn_now(path: &Path, quarters: usize, was: Stamps) -> Result<(), Refused> {
