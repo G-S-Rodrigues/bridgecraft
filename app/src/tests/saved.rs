@@ -1,7 +1,7 @@
 //! Saved thumbnails go along when BridgeCraft rewrites or renames a photo.
 use super::*;
 use crate::tagger::Tagger;
-use crate::thumbs::SHARP;
+use crate::thumbs::{SHARP, THUMB};
 use bridgecraft_core::entry;
 use bridgecraft_core::rename::Step;
 use bridgecraft_core::kept::{Kept, MOST, TIERS};
@@ -83,6 +83,10 @@ fn a_rotated_photo_gets_a_new_one() {
     settle(&mut b);
     assert_eq!(shoot.saved_width("a.jpg"), None);
     assert_eq!(shoot.files(), 0, "what was saved for it as it was is gone");
+    drop(b);
+    let (mut b, p, mut width) = (shoot.open(), shoot.at("a.jpg"), None);
+    until(&mut b, "a new thumbnail", |b| { if let Pic::Ready(t) = b.thumbs.get(&p, THUMB) { width = Some(t.resolution()[0] as u32) } width.is_some() });
+    assert_eq!(width, Some(240), "it is made from the photo as it is now");
 }
 
 /// The watcher goes by these, so that our own mark isn't taken for a change by another program.
@@ -101,6 +105,33 @@ fn a_mark_says_what_is_on_the_disk_afterwards() {
         assert_eq!(stamps.looked_up, (before, after), "{name}");
         assert_eq!(stamps.written, (name == "a.jpg").then_some((before, after)), "{name}");
     }
+}
+
+/// Only Windows dates a downloaded photo anew while it takes the second stream over.
+#[cfg(windows)]
+#[test]
+fn a_mark_on_a_downloaded_photo_says_what_is_on_the_disk_afterwards() {
+    let d = scratch();
+    let mut tagger = Tagger::new(&egui::Context::default());
+    let p = d.join("c.jpg");
+    picture(&p);
+    fs::write(d.join("c.jpg:Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+    let before = entry::stamp(&p).unwrap();
+    assert!(tagger.edit(p.clone(), Edit::Rating(3)));
+    let stamps = tagger.done.recv_timeout(WAIT).unwrap().stamps.unwrap();
+    assert_eq!(stamps.looked_up, (before, entry::stamp(&p).unwrap()), "what the watcher goes by");
+    // The date of the file as it was written may differ from the one it has now.
+    assert_eq!(stamps.written.map(|w| w.0), Some(before));
+}
+
+#[test]
+fn a_failed_rename_leaves_the_saved_thumbnails() {
+    let shoot = Shoot::new(&["a.jpg"]);
+    let mut b = shoot.open();
+    let steps = [("a.jpg", "b.jpg"), ("missing.jpg", "c.jpg")].map(|(from, to)| Step { from: shoot.at(from), to: shoot.at(to) });
+    b.run_rename(steps.to_vec(), false);
+    assert!(shoot.at("a.jpg").exists(), "{}", b.message);
+    assert_eq!((shoot.saved_width("a.jpg"), shoot.files()), (Some(BY_HAND), 2));
 }
 
 #[test]
