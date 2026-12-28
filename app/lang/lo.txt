@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 ປ່ຽນຊື່ {n} ໄຟລ
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-ກົດເພື່ອຊູມ   ປຸ່ມລູກສອນເພື່ອເລື່ອນ   1–5 ດາວ   X ປະຕິເສດ   0 ລ້າງ   6–9 ປ້າຍສີ
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+ກົດເພື່ອຊູມ   ປຸ່ມລູກສອນເພື່ອເລື່ອນ   1–5 ດາວ   X ປະຕິເສດ   F ແຖບຮູບ   0 ລ້າງ   6–9 ປ້າຍສີ
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 ການປ່ຽນແປງລາຍການທີ່ມັກ ຫຼື ຄໍເລັກຊັນບາງຢ່າງບັນທຶກບໍ່ໄດ້ ຕອນທີ່ BridgeCraft ປິດຄັ້ງຫຼ້າສຸດ
@@ -2667,3 +2667,9 @@ Rejected files that filters hide are included.
 
 {n} stayed: no longer rejected, or can't be read
 {n} ລາຍການຍັງຢູ່: ບໍ່ໄດ້ປະຕິເສດແລ້ວ ຫຼື ອ່ານບໍ່ໄດ້
+
+{at} of {all}
+{at} ຈາກ {all}
+
+Show or hide the photo bar
+ສະແດງ ຫຼື ເຊື່ອງແຖບຮູບ

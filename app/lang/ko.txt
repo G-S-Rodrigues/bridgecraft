@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 파일 {n}개 이름 바꾸기
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-클릭: 확대   방향키: 이동   1–5: 별   X: 거부   0: 지우기   6–9: 레이블
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+클릭: 확대   방향키: 이동   1–5: 별   X: 거부   F: 막대   0: 지우기   6–9: 레이블
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 BridgeCraft가 마지막으로 종료될 때 즐겨찾기나 컬렉션의 일부 변경 사항을 저장하지 못했어요
@@ -2668,3 +2668,9 @@ Rejected files that filters hide are included.
 
 {n} stayed: no longer rejected, or can't be read
 {n}개는 남았어요: 더 이상 거부가 아니거나 읽을 수 없어요
+
+{at} of {all}
+{all}장 중 {at}번째
+
+Show or hide the photo bar
+사진 막대 보이기 또는 숨기기

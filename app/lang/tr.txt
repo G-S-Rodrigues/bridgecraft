@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 {n} dosyayı yeniden adlandır | {n} dosyayı yeniden adlandır
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-Tık yakınlaştırır   Ok tuşları hareket ettirir   1–5 yıldız   X reddeder   0 temizler   6–9 etiket
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+Tık yakınlaştırır   Ok tuşları hareket ettirir   1–5 yıldız   X reddeder   F şerit   0 temizler   6–9 etiket
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 BridgeCraft son kapandığında sık kullanılanlardaki veya koleksiyonlardaki bazı değişiklikler kaydedilemedi
@@ -2667,3 +2667,9 @@ Filtrelerin gizlediği reddedilen dosyalar da dahildir.
 
 {n} stayed: no longer rejected, or can't be read
 {n} öğe kaldı: artık reddedilmiş değil veya okunamıyor | {n} öğe kaldı: artık reddedilmiş değil veya okunamıyor
+
+{at} of {all}
+{at} / {all}
+
+Show or hide the photo bar
+Fotoğraf şeridini göster veya gizle

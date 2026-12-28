@@ -1233,8 +1233,8 @@ Select some files first.
 Rename {n} files
 重命名 {n} 个文件
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-点击缩放   方向键移动   1–5 颗星   X 拒绝   0 清除   6–9 标签
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+点击缩放   方向键移动   1–5 颗星   X 拒绝   F 照片条   0 清除   6–9 标签
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 上次 BridgeCraft 关闭时，对收藏夹或收藏集的一些更改没能保存
@@ -2668,3 +2668,9 @@ Rejected files that filters hide are included.
 
 {n} stayed: no longer rejected, or can't be read
 {n} 项留下了：不再是已拒绝，或无法读取
+
+{at} of {all}
+第 {at} 张，共 {all} 张
+
+Show or hide the photo bar
+显示或隐藏照片条

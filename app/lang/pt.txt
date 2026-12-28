@@ -1233,8 +1233,8 @@ Selecione alguns arquivos primeiro.
 Rename {n} files
 Renomear {n} arquivo | Renomear {n} arquivos
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-Clique aproxima   Setas movem   1–5 estrelas   X rejeita   0 limpa   6–9 rótulos
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+Clique aproxima   Setas movem   1–5 estrelas   X rejeita   F barra   0 limpa   6–9 rótulos
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Algumas mudanças em favoritos ou coleções não puderam ser salvas quando o BridgeCraft foi fechado pela última vez
@@ -2667,3 +2667,9 @@ Isso inclui os arquivos rejeitados que os filtros ocultam.
 
 {n} stayed: no longer rejected, or can't be read
 {n} ficou: não está mais rejeitado ou não pode ser lido | {n} ficaram: não estão mais rejeitados ou não podem ser lidos
+
+{at} of {all}
+{at} de {all}
+
+Show or hide the photo bar
+Mostrar ou ocultar a barra de fotos

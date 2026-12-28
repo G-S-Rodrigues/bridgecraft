@@ -1233,8 +1233,8 @@ Wählen Sie zuerst einige Dateien aus.
 Rename {n} files
 {n} Datei umbenennen | {n} Dateien umbenennen
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-Klick vergrößert   Pfeiltasten bewegen   1–5 Sterne   X lehnt ab   0 löscht   6–9 Beschriftungen
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+Klick vergrößert   Pfeiltasten bewegen   1–5 Sterne   X lehnt ab   F Leiste   0 löscht   6–9 Beschriftungen
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Einige Änderungen an Favoriten oder Sammlungen ließen sich beim letzten Beenden von BridgeCraft nicht speichern
@@ -2667,3 +2667,9 @@ Abgelehnte Dateien, die Filter ausblenden, gehören dazu.
 
 {n} stayed: no longer rejected, or can't be read
 {n} ist geblieben: nicht mehr abgelehnt oder nicht lesbar | {n} sind geblieben: nicht mehr abgelehnt oder nicht lesbar
+
+{at} of {all}
+{at} von {all}
+
+Show or hide the photo bar
+Fotoleiste ein- oder ausblenden

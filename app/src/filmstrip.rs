@@ -8,7 +8,7 @@ use crate::views::{GAP, NAME_ROWS, RATING_ROW, SCROLL_BAR};
 use bridgecraft_core::pictures::can_show;
 use bridgecraft_core::entry::Kind;
 use eframe::egui::{self, pos2, vec2, Align2, FontId, Pos2, Rect, ScrollArea, Ui, UiBuilder};
-use eframe::egui::scroll_area::{DragScroll, ScrollSource};
+use eframe::egui::scroll_area::{DragScroll, ScrollBarVisibility, ScrollSource};
 use std::path::PathBuf;
 
 /// How large the thumbnails are beside those of the grid, and how much of the view the row may take.
@@ -29,6 +29,8 @@ pub struct Film {
     under: Option<PathBuf>,
     /// Where the row stays while a file is dragged out of it.
     still: Option<f32>,
+    /// What the large view's bar was last centred for: the current file's place, how many there are, and the width.
+    pub centred: Option<(usize, usize, f32)>,
 }
 
 /// Whether a drag from here to there means the file, and not the row, which slides sideways.
@@ -70,9 +72,11 @@ impl Bridge {
         };
         self.reviewed(ui, &e, area, acts);
         self.ready_neighbours();
-        if self.closeup.says.is_empty() { return }
-        // How close it is, as review says in its bar.
-        let words = ui.painter().layout_no_wrap(self.closeup.says.clone(), FontId::proportional(13.0), color::TEXT);
+        // Which photo it is and how close, as review says in its line.
+        let says = Some(self.closeup.says.clone()).filter(|s| !s.is_empty());
+        let all: Vec<String> = self.number_text().into_iter().chain(says).collect();
+        if all.is_empty() { return }
+        let words = ui.painter().layout_no_wrap(all.join("   "), FontId::proportional(13.0), color::TEXT);
         let r = Align2::RIGHT_BOTTOM.anchor_size(area.max - vec2(8.0, 8.0), words.size() + vec2(12.0, 6.0));
         ui.painter().rect_filled(r, 4.0, color::BG.gamma_multiply(0.8));
         ui.painter().galley(r.min + vec2(6.0, 3.0), words, color::TEXT);
@@ -99,28 +103,43 @@ impl Bridge {
     fn film(&mut self, ui: &mut Ui, size: egui::Vec2, acts: &mut Vec<Act>) {
         // Up and down are one file as well.
         self.look.columns = 1;
+        let step = size.x + GAP;
+        let row = ui.max_rect();
+        let mut to = std::mem::take(&mut self.look.reveal).then(|| (self.files.cursor as f32 * step - (ui.available_width() - size.x) / 2.0).max(0.0));
+        if self.look.drag.is_none() { self.film.still = None }
+        if let Some(x) = self.film.still { to = Some(x) }
+        let mut dragged = vec![];
+        let offset = self.slide(ui, "strip", size, to, ScrollBarVisibility::VisibleWhenNeeded, |b, cell, at| b.item(cell, at, size, acts), |b, ui| b.drag_on(ui, &mut dragged));
+        acts.append(&mut dragged);
+        self.lift(ui, row.with_max_y(row.max.y - SCROLL_BAR), offset, step, acts);
+    }
+
+    /// A row that slides sideways. Draws only the files in sight, and gives how far it was slid.
+    #[allow(clippy::too_many_arguments)]
+    pub fn slide(&mut self, ui: &mut Ui, id: &str, size: egui::Vec2, to: Option<f32>, bar: ScrollBarVisibility, mut each: impl FnMut(&mut Self, &mut Ui, usize), after: impl FnOnce(&mut Self, &mut Ui)) -> f32 {
         let (step, all) = (size.x + GAP, self.files.shown.len());
         // An ordinary wheel only turns up and down.
         ui.style_mut().always_scroll_the_only_direction = true;
-        let row = ui.max_rect();
-        let mut scroll = ScrollArea::horizontal().id_salt("strip").auto_shrink(false).scroll_source(ScrollSource { drag: DragScroll::Always, ..Default::default() });
-        if std::mem::take(&mut self.look.reveal) {
-            scroll = scroll.horizontal_scroll_offset((self.files.cursor as f32 * step - (ui.available_width() - size.x) / 2.0).max(0.0));
+        let mut scroll = ScrollArea::horizontal().id_salt(id).auto_shrink(false).scroll_bar_visibility(bar).scroll_source(ScrollSource { drag: DragScroll::Always, ..Default::default() });
+        if let Some(x) = to {
+            scroll = scroll.horizontal_scroll_offset(x);
+            // How long the row was before, and how fast it was moving, no longer count.
+            let k = &mut ui.spacing_mut().scroll.kinetic;
+            (k.rubber_band, k.decay_time) = (false, 0.0);
         }
-        if self.look.drag.is_none() { self.film.still = None }
-        if let Some(x) = self.film.still { scroll = scroll.horizontal_scroll_offset(x) }
         let out = scroll.show_viewport(ui, |ui, sight| {
-            ui.set_min_size(vec2(all as f32 * step - GAP, size.y));
+            // With nothing in view there is no gap to take off.
+            ui.set_min_size(vec2((all as f32 * step - GAP).max(0.0), size.y));
             let (left, top) = (ui.max_rect().min.x + sight.min.x, ui.max_rect().min.y);
             for at in in_sight(sight.min.x, sight.width(), step, all) {
                 // From the edge that is in sight: far along a long row, such numbers aren't exact.
                 let x = left + (at as f64 * step as f64 - sight.min.x as f64) as f32;
                 let mut cell = ui.new_child(UiBuilder::new().id_salt(at).max_rect(Rect::from_min_size(pos2(x, top), size)));
-                self.item(&mut cell, at, size, acts);
+                each(self, &mut cell, at);
             }
-            self.drag_on(ui, acts);
+            after(self, ui);
         });
-        self.lift(ui, row.with_max_y(row.max.y - SCROLL_BAR), out.state.clamped_offset().x, step, acts);
+        out.state.clamped_offset().x
     }
 
     /// Dragged out of the row, a file can go to a folder.

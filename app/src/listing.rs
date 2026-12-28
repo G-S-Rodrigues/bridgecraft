@@ -163,6 +163,13 @@ impl Listing {
     /// Where a file is among those shown.
     pub fn position(&self, p: &Path) -> Option<usize> { self.shown.iter().position(|&i| self.entries[i].path == p) }
     pub fn current(&self) -> Option<&Entry> { self.at(self.cursor).filter(|e| self.selected.contains(&e.path)) }
+    /// The current photo's place among the photos in view, and how many those are.
+    /// Nothing for a file that isn't a photo, which isn't counted either.
+    pub fn photo_number(&self) -> Option<(usize, usize)> {
+        self.current().filter(|e| e.kind.is_photo())?;
+        let photos = |to: usize| self.shown[..to].iter().filter(|&&i| self.entries[i].kind.is_photo()).count();
+        Some((photos(self.cursor + 1), photos(self.shown.len())))
+    }
     pub fn selection(&self) -> impl Iterator<Item = &Entry> {
         self.shown.iter().map(|&i| &self.entries[i]).filter(|e| self.selected.contains(&e.path))
     }
@@ -425,6 +432,7 @@ fn newer(newest: &mut HashMap<PathBuf, Ticket>, path: &Path, ticket: Ticket) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bridgecraft_core::filter::Facet;
 
     /// `names` as files of a folder that is gone again afterwards: only the listing is used.
     fn files(names: &[&str]) -> Vec<Entry> {
@@ -434,6 +442,33 @@ mod tests {
             std::fs::write(&p, b"x").unwrap();
             entry::load(&p).unwrap()
         }).collect()
+    }
+
+    #[test]
+    fn photos_are_numbered_as_they_are_shown() {
+        let d = tempfile::tempdir().unwrap();
+        let mut all = files(&["a.txt", "b.mp4", "c.jpg", "d.jpg", "e.jpg"]);
+        all.push(entry::load(d.path()).unwrap());
+        let mut l = Listing::default();
+        l.replace(all);
+        let at = |l: &mut Listing, name: &str| {
+            let i = (0..l.shown.len()).find(|&i| l.at(i).unwrap().name == name).unwrap();
+            l.pick(i);
+            l.photo_number()
+        };
+        assert_eq!(l.photo_number(), None, "nothing is selected");
+        assert_eq!(["c.jpg", "d.jpg", "e.jpg"].map(|n| at(&mut l, n)), [Some((1, 3)), Some((2, 3)), Some((3, 3))]);
+        assert_eq!([at(&mut l, "a.txt"), at(&mut l, "b.mp4")], [None, None]);
+        l.sort_by(SortBy::Name, true);
+        assert_eq!(at(&mut l, "c.jpg"), Some((3, 3)));
+        for name in ["c.jpg", "d.jpg", "e.jpg"] {
+            let p = l.entries.iter().find(|e| e.name == name).unwrap().path.clone();
+            l.take_facts(p.clone(), 1, Facts::default());
+            l.take_tags(p, 1, rated(if name == "e.jpg" { 0 } else { 5 }));
+        }
+        l.filter.toggle(Facet::Rating, "5");
+        l.refilter();
+        assert_eq!(at(&mut l, "d.jpg").map(|n| n.1), Some(2));
     }
 
     #[test]

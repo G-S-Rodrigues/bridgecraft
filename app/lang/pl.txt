@@ -1233,8 +1233,8 @@ Najpierw zaznacz kilka plików.
 Rename {n} files
 Zmień nazwę {n} pliku | Zmień nazwy {n} plików | Zmień nazwy {n} plików
 
-Click zooms   Arrow keys move   1–5 stars   X reject   0 clears   6–9 labels
-Kliknięcie powiększa   Strzałki przesuwają   1–5 gwiazdek   X odrzuca   0 czyści   6–9 etykiety
+Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
+Kliknięcie powiększa   Strzałki przesuwają   1–5 gwiazdek   X odrzuca   F pasek   0 czyści   6–9 etykiety
 
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Niektórych zmian w ulubionych lub kolekcjach nie udało się zapisać, gdy BridgeCraft był zamykany ostatnio
@@ -2667,3 +2667,9 @@ Dotyczy to też odrzuconych plików ukrytych przez filtry.
 
 {n} stayed: no longer rejected, or can't be read
 {n} został: nie jest już odrzucony albo nie można go odczytać | {n} zostały: nie są już odrzucone albo nie można ich odczytać | {n} zostało: nie są już odrzucone albo nie można ich odczytać
+
+{at} of {all}
+{at} z {all}
+
+Show or hide the photo bar
+Pokaż lub ukryj pasek zdjęć
