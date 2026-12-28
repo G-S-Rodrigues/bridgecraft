@@ -995,6 +995,7 @@ fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<M
             continue;
         }
         let held = Held { queue, bytes: match (&task, job.needs) { (Task::Make, Needs::Known(n)) => n, _ => 0 }, bar: of_the_bar };
+        let since = saved.map_or(0, Kept::changes);
         // What the photo was before it was opened, so that nothing old is saved for a changed one.
         let before = saved.and_then(|_| entry::stamp(&job.from));
         // And how a RAW photo was to be turned. That reads the file, and a strange one can panic.
@@ -1040,9 +1041,9 @@ fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<M
             if results.send(((job.from.clone(), Want::Picture(side)), job.request, made)).is_err() { return }
             ctx.request_repaint();
             // Always saved, however quick it was: the grid shows it too.
-            if let (Some(k), Some(img)) = (saved, &small) { save_if_same(k, &job.from, side, img, before, turns) }
+            if let (Some(k), Some(img)) = (saved, &small) { save_if_same(k, &job.from, side, img, before, turns, since) }
         }
-        if let (Some((k, side)), Some(img)) = (keep, &rest) { save_if_same(k, &job.from, side, img, before, turns) }
+        if let (Some((k, side)), Some(img)) = (keep, &rest) { save_if_same(k, &job.from, side, img, before, turns, since) }
     }
 }
 
@@ -1051,12 +1052,12 @@ fn smaller(large: &image::RgbaImage, side: u32) -> image::RgbaImage { image::Dyn
 
 /// Saves a picture for the next time, unless one is saved already or the photo is no longer the one
 /// it was made from: `before` is its stamp then, and `turns` how it was to be turned.
-fn save_if_same(k: &Kept, from: &Path, side: u32, img: &image::RgbaImage, before: Option<Stamp>, turns: u8) {
+fn save_if_same(k: &Kept, from: &Path, side: u32, img: &image::RgbaImage, before: Option<Stamp>, turns: u8, since: u64) {
     // A strange file can make the reading panic, which must not end the worker.
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let Some(stamp) = before.filter(|_| entry::stamp(from) == before) else { return };
         // Not just a file that is there: a damaged one has to be replaced.
-        if turn::beside(from) == turns && k.get(from, side).is_none() { k.put_with(from, stamp, turns, side, img) }
+        if turn::beside(from) == turns && k.get(from, side).is_none() { k.put_with(from, stamp, turns, side, img, since) }
     }));
 }
 
@@ -1520,9 +1521,9 @@ mod tests {
         let img = image::RgbaImage::from_pixel(64, 64, image::Rgba([9, 9, 9, 255]));
         let before = entry::stamp(&file);
         std::fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(b"more").unwrap();
-        save_if_same(&kept, &file, SHARP, &img, before, 0);
+        save_if_same(&kept, &file, SHARP, &img, before, 0, kept.changes());
         assert!(kept.get(&file, SHARP).is_none(), "the file is another one now");
-        save_if_same(&kept, &file, SHARP, &img, entry::stamp(&file), 0);
+        save_if_same(&kept, &file, SHARP, &img, entry::stamp(&file), 0, kept.changes());
         assert!(kept.get(&file, SHARP).is_some());
     }
 
@@ -1532,7 +1533,7 @@ mod tests {
         let file = dir.path().join("a.jpg");
         image::RgbImage::from_pixel(64, 64, image::Rgb([9; 3])).save(&file).unwrap();
         let kept = Kept::new(dir.path().join("kept"), bridgecraft_core::kept::MOST);
-        let save = |shade| save_if_same(&kept, &file, SHARP, &image::RgbaImage::from_pixel(64, 64, image::Rgba([shade, shade, shade, 255])), entry::stamp(&file), 0);
+        let save = |shade| save_if_same(&kept, &file, SHARP, &image::RgbaImage::from_pixel(64, 64, image::Rgba([shade, shade, shade, 255])), entry::stamp(&file), 0, kept.changes());
         let shade = || kept.get(&file, SHARP).map(|i| i.get_pixel(5, 5).0[0] > 100);
         save(9);
         save(200);
@@ -1553,9 +1554,9 @@ mod tests {
         let img = image::RgbaImage::from_pixel(64, 64, image::Rgba([9, 9, 9, 255]));
         let (before, turns) = (entry::stamp(&file), turn::beside(&file));
         turn::turn(&file, true).unwrap();
-        save_if_same(&kept, &file, SHARP, &img, before, turns);
+        save_if_same(&kept, &file, SHARP, &img, before, turns, kept.changes());
         assert!(kept.get(&file, SHARP).is_none(), "it was made before the rotation");
-        save_if_same(&kept, &file, SHARP, &img, before, turn::beside(&file));
+        save_if_same(&kept, &file, SHARP, &img, before, turn::beside(&file), kept.changes());
         assert!(kept.get(&file, SHARP).is_some());
     }
 

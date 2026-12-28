@@ -146,8 +146,7 @@ impl Tagger {
                 let _ = guarded(|| {
                     match (written, looked_up) {
                         (Some((was, is)), _) => kept.carry((&path, was), (&path, is)),
-                        // The turns of a RAW photo are part of the names, and its file stays as it was.
-                        (None, Some((was, is))) if did == Did::Turned && !entry::is_raw(&entry::ext_of(&path)) => kept.turned(&path, [was, is]),
+                        (None, Some((was, is))) if did == Did::Turned => kept.turned(&path, [was, is]),
                         _ => {}
                     }
                     Ok(())

@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::RwLock;
 use std::time::SystemTime;
 
 /// About 10,000 large thumbnails.
@@ -26,7 +27,11 @@ pub const SHARP: u32 = 720;
 /// The sizes that are kept.
 pub const TIERS: [u32; 2] = [THUMB, SHARP];
 
-pub struct Kept { dir: PathBuf, most: u64, made: AtomicU32 }
+/// `changes`: how often names or pictures changed, and whether names are changing right now.
+pub struct Kept { dir: PathBuf, most: u64, made: AtomicU32, changes: RwLock<(u64, bool)> }
+/// Names are changing until this is dropped, and nothing is saved meanwhile.
+pub struct Renaming<'a>(&'a Kept);
+impl Drop for Renaming<'_> { fn drop(&mut self) { self.0.count(Some(false)) } }
 
 fn hash(what: &impl Hash) -> u64 { let mut h = DefaultHasher::new(); what.hash(&mut h); h.finish() }
 /// All those of a photo begin the same, also when it was changed in between.
@@ -40,7 +45,7 @@ fn turns_of(path: &Path) -> std::ops::Range<u8> { 0..if is_raw(&ext_of(path)) { 
 fn ours(p: &Path) -> bool { p.extension().is_some_and(|e| e == "jpg") && p.file_stem().is_some_and(|s| s.len() == 32 && s.to_string_lossy().bytes().all(|b| b.is_ascii_hexdigit())) }
 
 impl Kept {
-    pub fn new(dir: PathBuf, most: u64) -> Kept { Kept { dir, most, made: AtomicU32::new(0) } }
+    pub fn new(dir: PathBuf, most: u64) -> Kept { Kept { dir, most, made: AtomicU32::new(0), changes: RwLock::default() } }
 
     fn file(&self, path: &Path, side: u32) -> Option<PathBuf> { Some(self.dir.join(name(path, stamp(path)?, turn::beside(path), side))) }
 
@@ -52,18 +57,36 @@ impl Kept {
     /// Not one with see-through parts, which a JPEG can't have.
     pub fn put(&self, path: &Path, side: u32, img: &RgbaImage) {
         let Some(stamp) = stamp(path) else { return };
-        self.put_with(path, stamp, turn::beside(path), side, img)
+        self.put_with(path, stamp, turn::beside(path), side, img, self.changes())
+    }
+
+    /// To be asked before a photo is opened, and given to `put_with` with the picture made of it.
+    pub fn changes(&self) -> u64 { self.changes.read().unwrap_or_else(|e| e.into_inner()).0 }
+
+    /// Call it before a rename, and keep what it gives until the rename and `follow` are done.
+    pub fn renaming(&self) -> Renaming<'_> { self.count(Some(true)); Renaming(self) }
+
+    /// Waits for what is being written now, so that it is on the disk before anything is looked at.
+    fn count(&self, renaming: Option<bool>) {
+        let mut c = self.changes.write().unwrap_or_else(|e| e.into_inner());
+        *c = (c.0 + 1, renaming.unwrap_or(c.1));
     }
 
     /// Keeps a picture made from the photo when it had this stamp. `turns` is what
-    /// `turn::beside` said then.
-    pub fn put_with(&self, path: &Path, stamp: Stamp, turns: u8, side: u32, img: &RgbaImage) {
+    /// `turn::beside` said then, and `since` what `changes` said. Nothing is kept if a name or a
+    /// picture changed after that, since the picture may be another one's.
+    pub fn put_with(&self, path: &Path, stamp: Stamp, turns: u8, side: u32, img: &RgbaImage, since: u64) {
         if img.pixels().any(|p| p.0[3] < 255) { return }
         let file = self.dir.join(name(path, stamp, turns, side));
         let Ok(b) = pictures::jpeg(img.clone(), LARGEST as usize) else { return };
         if library::make_home(&file).is_err() { return }
-        // Without room on the disk, it is made again next time.
-        let _ = fsutil::replace_private(&file, &b);
+        {
+            // Held while writing: what counts a change waits, and then finds the file.
+            let now = self.changes.read().unwrap_or_else(|e| e.into_inner());
+            if *now != (since, false) { return }
+            // Without room on the disk, it is made again next time.
+            let _ = fsutil::replace_private(&file, &b);
+        }
         if self.made.fetch_add(1, Ordering::Relaxed).is_multiple_of(EVERY) { self.tidy() }
     }
 
@@ -83,6 +106,7 @@ impl Kept {
     pub fn follow(&self, steps: &[Step]) {
         let steps: Vec<&Step> = steps.iter().filter(|s| s.from != s.to).collect();
         if steps.is_empty() { return }
+        self.count(None);
         let starts: HashSet<String> = steps.iter().flat_map(|s| [start(&s.from), start(&s.to)]).collect();
         let there: HashSet<String> = fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| ours(p))
             .filter_map(|p| p.file_name()?.to_str().map(str::to_owned)).filter(|n| starts.contains(&n[..16])).collect();
@@ -109,8 +133,11 @@ impl Kept {
         for (old, new) in &moves { let _ = fs::rename(self.dir.join(old).as_path(), self.dir.join(new).as_path()); }
     }
 
-    /// The photo was rotated: what was saved for it with these stamps isn't right any more.
+    /// The photo was rotated: what was saved for it with these stamps isn't right any more. Of a
+    /// RAW photo, whose turns are part of the names, nothing has to go.
     pub fn turned(&self, path: &Path, stamps: [Stamp; 2]) {
+        self.count(None);
+        if is_raw(&ext_of(path)) { return }
         for stamp in stamps {
             for side in TIERS { for turns in turns_of(path) { let _ = fs::remove_file(self.dir.join(name(path, stamp, turns, side)).as_path()); } }
         }
@@ -302,11 +329,11 @@ mod tests {
         std::fs::write(&p, "old").unwrap();
         let old = stamp(&p).unwrap();
         std::fs::write(&p, "the new one").unwrap();
-        k.put_with(&p, old, 0, THUMB, &img);
+        k.put_with(&p, old, 0, THUMB, &img, k.changes());
         assert!(k.get(&p, THUMB).is_none(), "made from the file as it was");
-        k.put_with(&p, stamp(&p).unwrap(), 1, THUMB, &img);
+        k.put_with(&p, stamp(&p).unwrap(), 1, THUMB, &img, k.changes());
         assert!(k.get(&p, THUMB).is_none(), "made while it was to be turned another way");
-        k.put_with(&p, stamp(&p).unwrap(), 0, THUMB, &img);
+        k.put_with(&p, stamp(&p).unwrap(), 0, THUMB, &img, k.changes());
         assert!(k.get(&p, THUMB).is_some());
     }
 
@@ -321,6 +348,44 @@ mod tests {
         dated(&p);
         k.turned(&p, [before, stamp(&p).unwrap()]);
         assert_eq!((shade(&k, &p), shade(&k, &other), k.all().len()), (None, Some(60), 2));
+    }
+
+    /// Saves as a decoder does that began when the store had counted `since` changes, and says
+    /// whether the picture is there.
+    fn saves(k: &Kept, p: &Path, since: u64) -> bool {
+        k.put_with(p, stamp(p).unwrap(), turn::beside(p), THUMB, &RgbaImage::from_pixel(9, 9, image::Rgba([9, 9, 9, 255])), since);
+        let there = k.get(p, THUMB).is_some();
+        k.clear();
+        there
+    }
+
+    #[test]
+    fn what_was_decoded_before_a_rotation_or_a_rename_is_not_saved() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, p, raw) = (store(&d), d.path().join("a.jpg"), d.path().join("a.nef"));
+        for p in [&p, &raw] { std::fs::write(p, [0; 10]).unwrap(); dated(p) }
+        // Within one tick of the clock the stamp stays. A RAW photo's stays always.
+        for p in [&p, &raw] {
+            let since = k.changes();
+            k.turned(p, [stamp(p).unwrap(); 2]);
+            assert_eq!((saves(&k, p, since), saves(&k, p, k.changes())), (false, true), "{p:?}");
+        }
+        let since = k.changes();
+        k.follow(&[step(d.path(), "b.jpg", "c.jpg")]);
+        assert_eq!((saves(&k, &p, since), saves(&k, &p, k.changes())), (false, true));
+    }
+
+    #[test]
+    fn nothing_is_saved_while_names_change() {
+        let d = tempfile::tempdir().unwrap();
+        let (k, p) = (store(&d), d.path().join("a.jpg"));
+        std::fs::write(&p, [0; 10]).unwrap();
+        let before = k.changes();
+        let renaming = k.renaming();
+        let during = k.changes();
+        assert!(!saves(&k, &p, during), "the names may be on their way");
+        drop(renaming);
+        assert_eq!([before, during, k.changes()].map(|since| saves(&k, &p, since)), [false, false, true]);
     }
 
     #[test]

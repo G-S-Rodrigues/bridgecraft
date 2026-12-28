@@ -76,9 +76,12 @@ impl Bridge {
 
     pub fn run_rename(&mut self, steps: Vec<rename::Step>, undoing: bool) {
         if self.still_saving() { return }
+        // Until the end, also if it fails: what is decoded while names change isn't saved.
+        let kept = self.thumbs.kept.clone();
+        let _renaming = kept.as_ref().map(|k| k.renaming());
         if let Err(e) = rename::apply(&steps, &self.config) { self.load(); self.message = e; return }
         self.files.follow(&steps);
-        if let Some(k) = &self.thumbs.kept { k.follow(&steps) }
+        if let Some(k) = &kept { k.follow(&steps) }
         let lost = arranged::follow(&steps).err();
         self.files.selected = steps.iter().map(|s| s.to.clone()).collect();
         self.message = if undoing { tn("Restored {n} file", "Restored {n} files", steps.len()) } else { tn("Renamed {n} file", "Renamed {n} files", steps.len()) };

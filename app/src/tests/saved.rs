@@ -128,3 +128,23 @@ fn a_rename_keeps_the_saved_thumbnails() {
     shoot.shows_the_saved_ones(&[("a.png", 90), ("b.png", 91), ("c.png", 92)]);
     assert_eq!(shoot.files(), 6);
 }
+
+/// A decoding that began before is told apart by the store's count of changes.
+#[test]
+fn a_raw_rotation_and_a_failed_rename_are_counted_too() {
+    let shoot = Shoot::new(&["a.jpg"]);
+    let raw = shoot.at("b.nef");
+    // A TIFF header that only says which way up the camera was.
+    fs::write(&raw, b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x01\0\0\0\0\0\0").unwrap();
+    let mut b = shoot.open();
+    let kept = b.thumbs.kept.clone().unwrap();
+    let before = kept.changes();
+    b.tagger.turn(raw.clone(), true);
+    settle(&mut b);
+    let turned = kept.changes();
+    assert_ne!(turned, before, "after the rotation");
+    let steps = [("a.jpg", "c.jpg"), ("missing.jpg", "d.jpg")].map(|(from, to)| Step { from: shoot.at(from), to: shoot.at(to) });
+    b.run_rename(steps.to_vec(), false);
+    assert!(shoot.at("a.jpg").exists(), "{}", b.message);
+    assert_ne!(kept.changes(), turned, "after the rename");
+}
