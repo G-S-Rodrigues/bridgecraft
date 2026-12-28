@@ -418,6 +418,7 @@ impl Bridge {
         // Every large picture brings the small one that the grid shows. A browser and a room have sizes of their own.
         self.thumbs.small = (!cfg!(target_arch = "wasm32") && !self.in_room()).then_some(self.look.thumb);
         self.thumbs.update(&ctx);
+        if !self.review { self.thumbs.fill_bar(&[]) }
         self.collect_news();
         self.collect_tags();
         self.collect_downloads();
