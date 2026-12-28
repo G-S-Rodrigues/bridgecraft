@@ -136,7 +136,8 @@ fn the_cursor_stays_on_its_photo() {
     b.files.refilter();
     let shown = s.rest(&mut b);
     assert_eq!((current(&b), b.files.cursor), ("005.png", 294));
-    assert!(shown.iter().any(|t| t.text == "005.png" && t.clip.contains(t.at.center())), "not on screen");
+    // Its neighbour, since the panels name the chosen one wherever it is.
+    assert!(shown.iter().any(|t| t.text == "006.png" && t.clip.contains(t.at.center())), "not on screen");
 }
 
 #[test]
