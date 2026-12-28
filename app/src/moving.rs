@@ -122,10 +122,12 @@ impl Bridge {
         }
         // Those that came back are what one wants to see.
         if g.back { self.files.selected = done.moved.iter().map(|s| s.to.clone()).collect() }
-        self.load();
+        self.load_again();
         self.sidebar.wilt();
         self.message = said(&name_of(&g.to), g.back, &done);
         self.say_order(order);
+        // While reviewing, carry on with the next picture, as after a Delete.
+        self.keep_reviewing();
     }
 
     /// In the sidebar: marks the folder that files are held over.

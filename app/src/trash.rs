@@ -74,7 +74,7 @@ impl Bridge {
 
     pub fn after_clearing_rejects(&mut self, done: Cleared) {
         let order = self.forget(&done.moved).err();
-        self.load();
+        self.load_again();
         let moved = tn_spaced("Moved {n} item to the {trash}", "Moved {n} items to the {trash}", done.moved.len());
         let mut all = vec![fill(&moved, &[("trash", trash_name())])];
         if done.stayed > 0 { all.push(tn_spaced("{n} stayed: no longer rejected, or can't be read", "{n} stayed: no longer rejected, or can't be read", done.stayed)) }
@@ -101,7 +101,7 @@ impl Bridge {
         let order = self.forget(&gone).err();
         self.message = done.map_or_else(|e| tr!("Couldn't move {why}", why = e), |_| fill(&tn("Moved {n} item to the {trash}", "Moved {n} items to the {trash}", going.len()), &[("trash", trash_name())]));
         self.say_order(order);
-        self.load();
+        self.load_again();
         // While reviewing, carry on with the next picture.
         self.keep_reviewing();
     }
@@ -112,8 +112,10 @@ impl Bridge {
     }
 
     /// Photos that left their place: nothing of ours still names or shows them there.
-    pub fn forget(&self, gone: &[PathBuf]) -> std::io::Result<Vec<arranged::Left>> {
+    pub fn forget(&mut self, gone: &[PathBuf]) -> std::io::Result<Vec<arranged::Left>> {
         if let Some(k) = &self.thumbs.kept { k.forget(gone) }
+        // Also in memory, and before a slow list is there: another photo can take such a name meanwhile.
+        self.thumbs.gone_all(&gone.iter().map(PathBuf::as_path).collect());
         arranged::forget(gone)
     }
 

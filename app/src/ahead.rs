@@ -203,6 +203,9 @@ impl Ahead {
         self.bytes += both.bytes();
     }
 
+    /// Whether any picture of this file is kept.
+    pub fn holds(&self, path: &Path) -> bool { self.kept.contains_key(path) }
+
     /// What all the kept pictures take together.
     pub fn bytes(&self) -> u64 { self.bytes }
     #[cfg(test)]
@@ -214,6 +217,24 @@ impl Ahead {
     /// The file has changed.
     pub fn forget(&mut self, path: &Path) {
         if let Some(both) = self.kept.remove(path) { self.bytes -= both.bytes() }
+        self.arrived += 1;
+    }
+    /// The same for all of these at once.
+    pub fn forget_where(&mut self, gone: impl Fn(&Path) -> bool) {
+        let paths: Vec<PathBuf> = self.kept.keys().filter(|p| gone(p)).cloned().collect();
+        let out: Vec<Both> = paths.iter().filter_map(|p| self.kept.remove(p)).collect();
+        self.bytes -= out.iter().map(Both::bytes).sum::<u64>();
+        let_go(out);
+        self.arrived += 1;
+    }
+    /// These photos have other names now. All change at once, and what is kept takes as much as before.
+    pub fn follow(&mut self, to: &HashMap<&Path, &Path>) {
+        let new = |p: PathBuf| to.get(p.as_path()).map_or(p, |new| new.to_path_buf());
+        self.kept = std::mem::take(&mut self.kept).into_iter().map(|(p, both)| (new(p), both)).collect();
+        self.rank = std::mem::take(&mut self.rank).into_iter().map(|(p, rank)| (new(p), rank)).collect();
+        self.in_sight = self.in_sight.take().map(new);
+        self.near = std::mem::take(&mut self.near).into_iter().map(new).collect();
+        self.shown = std::mem::take(&mut self.shown).into_iter().map(new).collect();
         self.arrived += 1;
     }
     pub fn forget_all(&mut self) {
