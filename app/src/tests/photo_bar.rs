@@ -74,6 +74,8 @@ fn the_number_is_always_there() {
         let name = format!("{i:04}.png");
         bridgecraft_core::entry::Entry { path: like.path.with_file_name(&name), name, ..like.clone() }
     }).collect();
+    // The watcher would list the folder again and put the real files back.
+    b.watcher.rest();
     b.files.replace(many);
     b.act(Act::Pick(1233));
     b.act(Act::Review(true));
