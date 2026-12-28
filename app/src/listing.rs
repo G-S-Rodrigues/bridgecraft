@@ -155,7 +155,7 @@ impl Listing {
     #[cfg(test)]
     pub fn waiting_marks(&self) -> usize { self.marks.len() }
     /// Its own tags say that it is rejected. Not one that can't be read, whatever was said of it before.
-    fn is_rejected(&self, e: &Entry) -> bool { to_read(e) && !self.is_unread(e) && !self.problems.contains_key(&e.path) && self.tags_of(&e.path).rating == -1 }
+    fn is_rejected(&self, e: &Entry) -> bool { self.tags_of(&e.path).rating == -1 && to_read(e) && !self.is_unread(e) && !self.problems.contains_key(&e.path) }
     /// The rejected files, in the order of the listing.
     pub fn rejected_files(&self) -> Vec<PathBuf> { self.entries.iter().filter(|e| self.is_rejected(e)).map(|e| e.path.clone()).collect() }
     /// The entry at a place in the view.
