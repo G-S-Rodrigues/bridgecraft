@@ -2682,3 +2682,15 @@ Arbeitsspeicher für Fotos
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 So viele Fotos rund um das aktuelle werden bereitgehalten. Bei wenig freiem Arbeitsspeicher sind es weniger
+
+Date order is waiting
+Die Sortierung nach Aufnahmedatum wartet noch
+
+Date order is waiting for {n} files. Refresh reads them now
+Die Sortierung nach Aufnahmedatum wartet auf {n} Datei. Aktualisieren liest sie jetzt | Die Sortierung nach Aufnahmedatum wartet auf {n} Dateien. Aktualisieren liest sie jetzt
+
+{n} photos without a date taken, at the end
+{n} Foto ohne Aufnahmedatum, am Ende | {n} Fotos ohne Aufnahmedatum, am Ende
+
+{n} photos can't be read, so their dates aren't known
+{n} Foto lässt sich nicht lesen, sein Datum ist also unbekannt | {n} Fotos lassen sich nicht lesen, ihre Daten sind also unbekannt

@@ -2682,3 +2682,15 @@ Bộ nhớ cho ảnh
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 Chừng này ảnh quanh ảnh hiện tại được chuẩn bị sẵn. Khi còn ít bộ nhớ trống thì số ảnh ít hơn
+
+Date order is waiting
+Sắp xếp theo ngày chụp đang chờ
+
+Date order is waiting for {n} files. Refresh reads them now
+Sắp xếp theo ngày chụp đang chờ {n} tệp. Làm mới sẽ đọc ngay
+
+{n} photos without a date taken, at the end
+{n} ảnh không có ngày chụp, ở cuối
+
+{n} photos can't be read, so their dates aren't known
+Không đọc được {n} ảnh nên không biết ngày chụp

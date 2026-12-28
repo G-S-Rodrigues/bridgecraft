@@ -57,7 +57,7 @@ fn a_library_that_cant_be_read_is_never_written_over() {
 }
 
 #[derive(Default)]
-struct Kept(HashMap<String, String>);
+pub(super) struct Kept(HashMap<String, String>);
 impl eframe::Storage for Kept {
     fn get_string(&self, key: &str) -> Option<String> { self.0.get(key).cloned() }
     fn set_string(&mut self, key: &str, value: String) { self.0.insert(key.into(), value); }

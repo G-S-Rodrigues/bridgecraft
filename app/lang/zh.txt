@@ -2683,3 +2683,15 @@ Memory for photos
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 会预先准备好当前照片前后这么多张照片。可用内存不足时会减少
+
+Date order is waiting
+按拍摄日期排序正在等待
+
+Date order is waiting for {n} files. Refresh reads them now
+按拍摄日期排序正在等待 {n} 个文件。刷新会立即读取
+
+{n} photos without a date taken, at the end
+{n} 张照片没有拍摄日期，排在最后
+
+{n} photos can't be read, so their dates aren't known
+无法读取 {n} 张照片，因此不知道拍摄日期

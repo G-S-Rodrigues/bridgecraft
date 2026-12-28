@@ -2682,3 +2682,15 @@ Memoria para fotos
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 Se mantienen listas todas estas fotos alrededor de la actual. Con poca memoria libre son menos
+
+Date order is waiting
+El orden por fecha de captura está en espera
+
+Date order is waiting for {n} files. Refresh reads them now
+El orden por fecha de captura espera {n} archivo. Actualizar lo lee ahora | El orden por fecha de captura espera {n} archivos. Actualizar los lee ahora
+
+{n} photos without a date taken, at the end
+{n} foto sin fecha de captura, al final | {n} fotos sin fecha de captura, al final
+
+{n} photos can't be read, so their dates aren't known
+No se puede leer {n} foto, así que no se conoce su fecha | No se pueden leer {n} fotos, así que no se conocen sus fechas

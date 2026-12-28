@@ -2682,3 +2682,15 @@ Pamięć na zdjęcia
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 Tyle zdjęć wokół bieżącego jest trzymanych w gotowości. Gdy wolnej pamięci jest mało, jest ich mniej
+
+Date order is waiting
+Sortowanie według daty wykonania jeszcze czeka
+
+Date order is waiting for {n} files. Refresh reads them now
+Sortowanie według daty wykonania czeka na {n} plik. Odśwież czyta go teraz | Sortowanie według daty wykonania czeka na {n} pliki. Odśwież czyta je teraz | Sortowanie według daty wykonania czeka na {n} plików. Odśwież czyta je teraz
+
+{n} photos without a date taken, at the end
+{n} zdjęcie bez daty wykonania, na końcu | {n} zdjęcia bez daty wykonania, na końcu | {n} zdjęć bez daty wykonania, na końcu
+
+{n} photos can't be read, so their dates aren't known
+Nie można odczytać {n} zdjęcia, więc jego data nie jest znana | Nie można odczytać {n} zdjęć, więc ich daty nie są znane | Nie można odczytać {n} zdjęć, więc ich daty nie są znane

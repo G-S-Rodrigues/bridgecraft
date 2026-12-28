@@ -21,7 +21,7 @@ use eframe::egui::{self, vec2, Align, Button, FontId, Layout, Popup, PopupCloseB
 use std::path::Path;
 
 pub const CELLS: std::ops::RangeInclusive<f32> = 100.0..=480.0;
-pub const SORTS: [(SortBy, &str); 5] = [(SortBy::Manual, "Your own order"), (SortBy::Name, "Name"), (SortBy::Modified, "Date modified"), (SortBy::Size, "Size"), (SortBy::Type, "Type")];
+pub const SORTS: [(SortBy, &str); 6] = [(SortBy::Manual, "Your own order"), (SortBy::Name, "Name"), (SortBy::Taken, "Date taken"), (SortBy::Modified, "Date modified"), (SortBy::Size, "Size"), (SortBy::Type, "Type")];
 /// How the timeline can go.
 fn times() -> [(&'static str, bool); 2] { [(t("Newest first"), false), (t("Oldest first"), true)] }
 /// The name that is kept from one start to the next, so it stays English. `sort_label` is what is shown.
@@ -388,6 +388,20 @@ impl Bridge {
     /// How the last action went. It can name anything, such as a hidden folder that was put in the
     /// trash, so an assistant's picture is taken without it.
     pub fn said(&self) -> &str { if self.remote.is_posing() { "" } else { &self.message } }
+    /// What the order by date taken waits for, or which photos it couldn't place.
+    fn date_order_words(&self) -> String {
+        let f = &self.files;
+        if f.sort.0 != SortBy::Taken || self.look.view == View::Timeline { return String::new() }
+        if self.waits_for_dates() {
+            // Those that came in by themselves may stay unread for minutes, and a Refresh ends that.
+            let n = if self.open.opening.is_none() && !f.owes_dates() { f.newcomers() } else { 0 };
+            return format!(". {}", if n == 0 { t("Date order is waiting").to_owned() } else { tn_spaced("Date order is waiting for {n} file. Refresh reads it now", "Date order is waiting for {n} files. Refresh reads them now", n) })
+        }
+        let mut text = String::new();
+        if f.undated > 0 { text += &format!(". {}", tn_spaced("{n} photo without a date taken, at the end", "{n} photos without a date taken, at the end", f.undated)) }
+        if f.dates_unknown > 0 { text += &format!(". {}", tn_spaced("{n} photo can't be read, so its date isn't known", "{n} photos can't be read, so their dates aren't known", f.dates_unknown)) }
+        text
+    }
     /// How the last action went, what is here, and what is selected.
     pub fn status_text(&self) -> String {
         let f = &self.files;
@@ -409,6 +423,7 @@ impl Bridge {
         let p = f.progress;
         if p.read < p.total { text += &format!(". {}", tr!("{read} of {total} read", read = spaced(p.read), total = spaced(p.total))) }
         if p.failed > 0 { text += &format!(". {}", tn_spaced("Tags of {n} file can't be read", "Tags of {n} files can't be read", p.failed)) }
+        text += &self.date_order_words();
         text += &self.update_words();
         if self.tagger.pending > 0 { text += &format!(". {}", tn_spaced("Saving {n} tag…", "Saving {n} tags…", self.tagger.pending)) }
         text

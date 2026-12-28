@@ -2682,3 +2682,15 @@ Mémoire pour les photos
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 Ce nombre de photos autour de la photo actuelle reste prêt. S'il y a peu de mémoire libre, il y en a moins
+
+Date order is waiting
+Le tri par date de prise de vue attend encore
+
+Date order is waiting for {n} files. Refresh reads them now
+Le tri par date de prise de vue attend {n} fichier. Actualiser le lit maintenant | Le tri par date de prise de vue attend {n} fichiers. Actualiser les lit maintenant
+
+{n} photos without a date taken, at the end
+{n} photo sans date de prise de vue, à la fin | {n} photos sans date de prise de vue, à la fin
+
+{n} photos can't be read, so their dates aren't known
+{n} photo illisible, sa date est donc inconnue | {n} photos illisibles, leurs dates sont donc inconnues

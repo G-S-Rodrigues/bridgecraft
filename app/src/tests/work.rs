@@ -520,7 +520,7 @@ fn not_all_is_read_while_the_folder_still_opens() {
 
 /// An empty folder is opened, and then handed `names` as if they were in it, so that the test
 /// says itself what is read and when.
-fn handed(ctx: &egui::Context, names: impl Iterator<Item = String>) -> (Scratch, Scratch, Scratch, Bridge) {
+pub(super) fn handed(ctx: &egui::Context, names: impl Iterator<Item = String>) -> (Scratch, Scratch, Scratch, Bridge) {
     let (empty, files, home) = (scratch(), scratch(), scratch());
     let entries = names.map(|n| {
         fs::write(files.join(&n), "x").unwrap();

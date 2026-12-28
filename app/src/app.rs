@@ -23,7 +23,7 @@ use crate::watch::{News, Watcher};
 #[cfg(debug_assertions)]
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::disk;
-use bridgecraft_core::entry::{Entry, Kind};
+use bridgecraft_core::entry::{Entry, Kind, SortBy};
 use bridgecraft_core::kept::{self, Kept};
 use bridgecraft_core::meta::Edit;
 use bridgecraft_core::library::{Library, Place};
@@ -240,6 +240,18 @@ impl Bridge {
     /// Whether what is in the place is all read. Whatever needs every file's tags and facts asks this.
     pub fn is_all_read(&self) -> bool { self.open.opening.is_none() && self.files.progress.read == self.files.progress.total }
 
+    /// Whether the order by date taken is chosen and isn't in place yet. Whatever goes by
+    /// the order shown asks this besides `is_all_read`.
+    pub fn waits_for_dates(&self) -> bool { self.files.sort.0 == SortBy::Taken && self.look.view != View::Timeline && (!self.is_all_read() || self.files.waits_for_dates()) }
+
+    /// Puts the files in the order they were taken, if that is chosen and every date is there.
+    fn order_by_date(&mut self) -> bool { self.is_all_read() && self.files.settle_dates() }
+
+    pub fn sort(&mut self, by: SortBy, down: bool) {
+        self.files.sort_by(by, down);
+        self.order_by_date();
+    }
+
     /// Every change of tags goes through here: it shows at once and is saved behind.
     pub fn mark(&mut self, path: PathBuf, edit: Edit) {
         if !self.tagger.edit(path.clone(), edit.clone()) { return }
@@ -274,7 +286,15 @@ impl Bridge {
             if self.files.facts.get(&p).is_some_and(|was| was.turn != f.turn) { self.thumbs.refresh(&p) }
             changed |= self.files.take_facts(p, ticket, f);
         }
-        if self.refilter.catch_up(&mut self.files, changed) { self.keep_reviewing() }
+        let mut news = self.refilter.catch_up(&mut self.files, changed);
+        // Every time, since a reading can end without any news.
+        let takes_over = self.files.sort_now() != self.files.sort;
+        if self.order_by_date() {
+            news = true;
+            // The view follows once, when the date order takes over from another.
+            if takes_over && !self.files.selected.is_empty() && self.look.view != View::Timeline { self.look.reveal = true }
+        }
+        if news { self.keep_reviewing() }
     }
 
     /// If the picture under review left the view, carries on with the next one.
@@ -400,7 +420,7 @@ impl Bridge {
         if let Some(gb) = memory { self.look.memory = gb }
         let sort = from.get_string(SORT).unwrap_or_default();
         let (name, down) = sort.strip_suffix(DOWN).map_or((sort.as_str(), false), |s| (s, true));
-        if let Some(by) = crate::bars::SORTS.iter().find(|s| s.1 == name) { self.files.sort_by(by.0, down) }
+        if let Some(by) = crate::bars::SORTS.iter().find(|s| s.1 == name) { self.sort(by.0, down) }
     }
 }
 
