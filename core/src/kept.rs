@@ -74,7 +74,7 @@ impl Kept {
         for side in TIERS {
             for turns in turns_of(from.0) {
                 // What isn't there is skipped, and what can't be renamed is made again.
-                let _ = fs::rename(self.dir.join(name(from.0, from.1, turns, side)), self.dir.join(name(to.0, to.1, turns, side)));
+                let _ = fs::rename(self.dir.join(name(from.0, from.1, turns, side)).as_path(), self.dir.join(name(to.0, to.1, turns, side)).as_path());
             }
         }
     }
@@ -105,14 +105,14 @@ impl Kept {
         moves.retain(|m| !olds.contains(&m.1));
         // Everything else under these names goes first. No new name is an old one now.
         let stays: HashSet<&String> = moves.iter().map(|m| &m.0).collect();
-        for n in there.iter().filter(|n| !stays.contains(n)) { let _ = fs::remove_file(self.dir.join(n)); }
-        for (old, new) in &moves { let _ = fs::rename(self.dir.join(old), self.dir.join(new)); }
+        for n in there.iter().filter(|n| !stays.contains(n)) { let _ = fs::remove_file(self.dir.join(n).as_path()); }
+        for (old, new) in &moves { let _ = fs::rename(self.dir.join(old).as_path(), self.dir.join(new).as_path()); }
     }
 
     /// The photo was rotated: what was saved for it with these stamps isn't right any more.
     pub fn turned(&self, path: &Path, stamps: [Stamp; 2]) {
         for stamp in stamps {
-            for side in TIERS { for turns in turns_of(path) { let _ = fs::remove_file(self.dir.join(name(path, stamp, turns, side))); } }
+            for side in TIERS { for turns in turns_of(path) { let _ = fs::remove_file(self.dir.join(name(path, stamp, turns, side)).as_path()); } }
         }
     }
 

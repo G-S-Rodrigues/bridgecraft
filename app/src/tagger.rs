@@ -41,7 +41,7 @@ pub struct Stamps {
     pub looked_up: (Stamp, Stamp),
     /// As the write made the file, if it replaced the photo with one of the same picture.
     /// The window doesn't go by these yet: the writer has used them already.
-    #[cfg_attr(not(test), expect(dead_code))]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub written: Option<(Stamp, Stamp)>,
 }
 
