@@ -16,7 +16,7 @@ const ON_THE_CHIP: u64 = 3 * G / 10;
 /// A photo of 3 by 2 as it is kept: its large picture and its small one, 4 bytes a pixel.
 const USUAL_PHOTO: u64 = (PREVIEW as u64 * (PREVIEW as u64 * 2 / 3) + SHARP as u64 * (SHARP as u64 * 2 / 3)) * 4;
 /// The most a kept photo can take, that of a square one.
-const LARGEST_PHOTO: u64 = (PREVIEW as u64 * PREVIEW as u64 + SHARP as u64 * SHARP as u64) * 4;
+pub const LARGEST_PHOTO: u64 = (PREVIEW as u64 * PREVIEW as u64 + SHARP as u64 * SHARP as u64) * 4;
 
 /// Free memory that kept photos never take.
 const SPARE: u64 = 2 * G;
@@ -122,6 +122,8 @@ pub struct Ahead {
     bytes: u64,
     /// The most that the kept pictures may take together.
     pub room: u64,
+    /// What the free memory has said.
+    pub free: Free,
     /// The nearer a photo, the lower its number. The furthest go first.
     pub rank: HashMap<PathBuf, usize>,
     /// The photo in sight and its neighbours, which are never dropped.
@@ -149,6 +151,11 @@ impl Ahead {
         change(both);
         self.bytes += both.bytes();
     }
+
+    /// What all the kept pictures take together.
+    pub fn bytes(&self) -> u64 { self.bytes }
+    #[cfg(test)]
+    pub fn photos(&self) -> usize { self.kept.values().filter(|b| b.large.is_some()).count() }
 
     /// What a photo takes, if its large picture is kept.
     pub fn size(&self, path: &Path) -> Option<u64> { self.kept.get(path).filter(|b| b.large.is_some()).map(Both::bytes) }

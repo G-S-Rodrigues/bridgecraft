@@ -1,5 +1,6 @@
 //! The Filmstrip view: one photo large, and all of them in a row below it.
 use crate::act::Act;
+use crate::ahead;
 use crate::app::{Bridge, View};
 use crate::lang::t;
 use crate::theme::color;
@@ -39,6 +40,10 @@ fn lifts(from: Pos2, to: Pos2, row: Rect) -> bool {
     let up = from.y - to.y;
     !row.contains(to) || up > UP && up > (to.x - from.x).abs()
 }
+
+/// What the photos to keep were last worked out from.
+#[derive(PartialEq)]
+pub struct Asked { cursor: usize, version: u64, all_read: bool, shown: Vec<PathBuf>, room: u64, arrived: u64, small: Option<u32> }
 
 /// Which photos are made ready before they are asked for, as places from the current one, the nearest first.
 const NEAR: [isize; 11] = [1, -1, 2, -2, 3, -3, 4, 5, 6, 7, 8];
@@ -104,7 +109,21 @@ impl Bridge {
     /// a frame, or one call would take back what another asked for.
     pub fn ready_further(&mut self, shown: &[PathBuf]) {
         if cfg!(target_arch = "wasm32") || self.in_room() { return }
-        self.thumbs.make_ahead(shown, std::iter::empty());
+        let (cursor, all_read) = (self.files.cursor, self.is_all_read());
+        let now = Asked { cursor, version: self.files.version, all_read, shown: shown.to_vec(), room: self.thumbs.room(), arrived: self.thumbs.arrived(), small: self.thumbs.small };
+        // Only when something has changed: it looks at hundreds of files.
+        if self.further.as_ref() == Some(&now) { return }
+        let files = &self.files;
+        // Until every file has been read, the workers leave the processor to that.
+        let places = all_read.then(|| ahead::further(cursor, files.shown.len())).into_iter().flatten();
+        let further = places.filter_map(|at| files.at(at)).filter(|e| e.kind.is_photo() && can_show(e.kind) && !e.online_only && e.drive.is_none());
+        self.thumbs.make_ahead(shown, further.map(|e| e.path.as_path()));
+        self.further = Some(now);
+    }
+
+    /// Takes back what waits to be kept. What is kept stays, so that coming back is at once.
+    pub fn stop_further(&mut self) {
+        if self.further.take().is_some() { self.thumbs.take_back() }
     }
 
     /// The row of thumbnails. Only those in sight are made.

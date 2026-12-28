@@ -28,6 +28,7 @@ mod language;
 mod layout;
 mod live;
 mod map;
+mod memory;
 mod moving;
 mod online;
 mod photo_bar;

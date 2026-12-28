@@ -8,7 +8,7 @@ use bridgecraft_core::clock::Instant;
 use bridgecraft_core::kept::Kept;
 use bridgecraft_core::pictures::{self, can_show, Ours};
 use eframe::egui::{self, ColorImage, Rect, TextureFilter, TextureHandle, TextureOptions};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
@@ -426,14 +426,18 @@ impl Thumbs {
     pub fn make_ahead<'a>(&mut self, shown: &[PathBuf], further: impl Iterator<Item = &'a Path>) {
         // The nearest first: the photo in sight, its neighbours, what the bar shows, then the rest.
         let near: Vec<PathBuf> = self.ahead.in_sight.iter().chain(&self.ahead.near).cloned().collect();
-        let all = near.iter().map(PathBuf::as_path).chain(shown.iter().map(PathBuf::as_path)).chain(further.map(|p| p as &Path));
+        let first = near.iter().chain(shown).map(PathBuf::as_path).map(|p| (p, false));
+        let all = first.chain(further.map(|p| (p as &Path, true)));
         self.ahead.shown = shown.to_vec();
         self.ahead.rank.clear();
-        let mut order: Vec<&Path> = vec![];
-        for path in all {
+        let (mut order, mut taken): (Vec<&Path>, u64) = (vec![], 0);
+        for (path, far) in all {
+            // Beyond what there is room for, the rest of a folder of thousands needn't be looked at.
+            if far && taken > self.ahead.room { break }
             if self.ahead.rank.contains_key(path) { continue }
             self.ahead.rank.insert(path.to_path_buf(), order.len());
             order.push(path);
+            taken = taken.saturating_add(self.ahead.size(path).unwrap_or(ahead::LARGEST_PHOTO));
         }
         // Of the far ones only as many as there is room for, each at its largest until it is made.
         let fits = ahead::fits(order.iter().map(|p| self.ahead.size(p)), self.ahead.room);
@@ -451,8 +455,6 @@ impl Thumbs {
         // that wait, or a few giants would stop all others.
         let half = queue.limit.unwrap_or(MOST_DECODING).min(MOST_DECODING) / 2;
         let (mut far_waiting, most_waiting) = (0, 2 * queue.most_ahead);
-        let count = self.ahead.rank.len();
-        debug_assert_eq!(count, order.len());
         let named = order.iter().enumerate().skip(near.len().min(order.len())).filter_map(|(rank, &path)| {
             if shown.iter().any(|p| p == path) { Some((path, BarJob::Any)) } else { (rank < fits).then_some((path, BarJob::Far)) }
         });
@@ -490,11 +492,18 @@ impl Thumbs {
             self.ahead.only.insert(self.requests);
             queue.ahead.push_back(Job { also, bar: Some(mark), ..Job::new(key, path.to_path_buf(), self.requests) });
         }
-        for (job, _) in waiting.into_values() {
-            self.ahead.only.remove(&job.request);
-            self.slots.retain(|_, slot| slot.request != job.request);
-        }
+        drop_jobs(&mut self.slots, &mut self.ahead, waiting.into_values().map(|w| w.0));
         if !queue.ahead.is_empty() { self.queue.1.notify_all() }
+    }
+
+    /// Takes back all that waits to be kept.
+    pub fn take_back(&mut self) {
+        self.ahead.shown.clear();
+        let mut queue = self.queue.0.lock().unwrap();
+        let (marked, others): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(&mut queue.system).into_iter().partition(|j| j.bar.is_some());
+        queue.system = others;
+        let waiting = std::mem::take(&mut queue.ahead);
+        drop_jobs(&mut self.slots, &mut self.ahead, waiting.into_iter().chain(marked));
     }
 
     /// How many pictures are still loading, whether or not they were asked for in the last frame.
@@ -513,6 +522,29 @@ impl Thumbs {
     #[cfg(test)]
     pub fn let_the_bar(&self, workers: usize) {
         self.queue.0.lock().unwrap().most_for_bar = workers;
+        self.queue.1.notify_all();
+    }
+    /// As if the computer had so much memory free.
+    #[cfg(test)]
+    pub fn say_free(&mut self, bytes: u64) {
+        self.ahead.room = self.ahead.free.room(Some(bytes), self.ahead.bytes(), ahead::most_kept(ahead::USUAL));
+    }
+    /// How many photos are kept with their large picture.
+    #[cfg(test)]
+    pub fn kept_photos(&self) -> usize { self.ahead.photos() }
+    #[cfg(test)]
+    pub fn rank_of(&self, path: &Path) -> Option<usize> { self.ahead.rank.get(path).copied() }
+    /// How many photos wait to be decoded and kept.
+    #[cfg(test)]
+    pub fn waiting_to_be_kept(&self) -> usize {
+        let q = self.queue.0.lock().unwrap();
+        q.ahead.len() + q.system.iter().filter(|j| j.bar.is_some()).count()
+    }
+    /// Keeps the workers from starting any far photo, or lets them again.
+    #[cfg(test)]
+    pub fn hold_far(&self, held: bool) {
+        let mut q = self.queue.0.lock().unwrap();
+        if held { q.ahead_begun += 1000 } else { q.ahead_begun -= 1000 }
         self.queue.1.notify_all();
     }
     /// Lets the kept photos take so much, whatever the free memory says.
@@ -611,6 +643,11 @@ impl Thumbs {
         slot.used = clock;
         &slot.pic
     }
+
+    /// What the kept photos may take together.
+    pub fn room(&self) -> u64 { self.ahead.room }
+    /// Raised whenever a picture arrives or is forgotten.
+    pub fn arrived(&self) -> u64 { self.ahead.arrived }
 
     /// Whether the large picture of this photo is kept, is a texture, or is on its way.
     pub fn has_large(&self, path: &Path) -> bool {
@@ -744,6 +781,14 @@ impl Thumbs {
     }
     /// To make everything again, also what took too long before.
     pub fn clear_all(&mut self) { self.clear(); self.slots.clear(); pictures::try_all_again() }
+}
+
+/// Forgets jobs that were taken out of their line, and the places kept for their pictures.
+fn drop_jobs(slots: &mut HashMap<Key, Slot>, ahead: &mut Ahead, jobs: impl Iterator<Item = Job>) {
+    let gone: HashSet<u64> = jobs.map(|j| j.request).collect();
+    if gone.is_empty() { return }
+    slots.retain(|_, slot| !gone.contains(&slot.request));
+    ahead.only.retain(|request| !gone.contains(request));
 }
 
 /// How many of so many threads may work for the photo bar, and how many it has to leave resting.
