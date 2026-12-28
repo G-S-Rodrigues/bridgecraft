@@ -219,16 +219,17 @@ pub fn edit_from(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> { 
 
 /// The same, and how the photo's file was and is.
 pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> {
-    fsutil::twice(|| match edit_now(path, edits) {
+    let mut had = false;
+    fsutil::twice(|| match edit_now(path, edits, &mut had) {
         // Ends the looking: with the file away, a second try would save as if there had been none.
         Err(Refused::Hidden(h)) => Ok(Err(h.to_string())),
         done => done.map(Ok),
     }).map_err(|e| e.to_string()).and_then(|done| done)
 }
 
-fn edit_now(path: &Path, edits: &[Edit]) -> Result<Edited, Refused> {
+fn edit_now(path: &Path, edits: &[Edit], had: &mut bool) -> Result<Edited, Refused> {
     here(path)?;
-    retried(path, |was| {
+    retried(path, had, |was| {
         let old = read(path)?;
         let mut tags = old.clone();
         let change = combine(&mut tags, edits);
@@ -238,11 +239,15 @@ fn edit_now(path: &Path, edits: &[Edit]) -> Result<Edited, Refused> {
     })
 }
 
-/// Tries again if another app got there first.
-fn retried<T>(path: &Path, mut once: impl FnMut(Stamps) -> Result<T, Refused>) -> Result<T, Refused> {
+/// Tries again if another app got there first. `had` says whether a look saw an `.xmp`: one that
+/// was there and is away now is being saved or moved, and never counts as none.
+fn retried<T>(path: &Path, had: &mut bool, mut once: impl FnMut(Stamps) -> Result<T, Refused>) -> Result<T, Refused> {
     const TRIES: u32 = 5;
     for n in 1.. {
-        match once(stamps(path)) {
+        let was = stamps(path);
+        let away = *had && was[1].is_none();
+        *had |= was[1].is_some();
+        match if away { Err(Refused::Changed) } else { once(was) } {
             Err(Refused::Changed) if n < TRIES => background::pause(std::time::Duration::from_millis(10 * n as u64)),
             done => return done,
         }
@@ -372,6 +377,33 @@ mod tests {
             (name, said, file.exists(), kept.len() == 1 && fs::read(&kept[0]).unwrap() == old)
         });
         assert_eq!(got, ["a.cr3", "b.png", "c.jpg"].map(|name| (name, "names the hidden file".to_string(), false, true)));
+    }
+
+    #[test]
+    fn a_tag_file_that_another_program_is_saving_is_not_taken_for_none() {
+        use io::ErrorKind::{NotFound, ResourceBusy};
+        // The first two are what the swap says then on Windows and elsewhere.
+        let got = [("a.cr3", ResourceBusy), ("a.cr3", NotFound), ("t.nef", ResourceBusy)].map(|(name, kind)| {
+            let d = tempfile::tempdir().unwrap();
+            let p = d.path().join(name);
+            let turned = name == "t.nef";
+            fs::write(&p, if turned { turn::alone(6) } else { b"a photo".to_vec() }).unwrap();
+            let (side, theirs) = (sidecar(&p), d.path().join("theirs"));
+            fs::write(&side, DEVELOPED).unwrap();
+            let to = theirs.clone();
+            instead(move |_, old| { fs::rename(old, to)?; Err(kind.into()) });
+            let mark = || if turned { turn::turn(&p, true) } else { edit_seen(&p, &[Edit::Rating(3)]).map(drop) };
+            let done = mark();
+            let while_away = (done.is_err(), !side.exists(), fs::read_to_string(&theirs).unwrap() == DEVELOPED);
+            // The other program is done.
+            fs::rename(&theirs, &side).unwrap();
+            mark().unwrap();
+            let s = fs::read_to_string(&side).unwrap();
+            let marked = if turned { xmp::orientation(&s) == Some(3) } else { xmp::read(&s).unwrap().rating == 3 };
+            (name, kind, while_away, (marked, s.contains("+0.65")))
+        });
+        let want = |name, kind| (name, kind, (true, true, true), (true, true));
+        assert_eq!(got, [want("a.cr3", ResourceBusy), want("a.cr3", NotFound), want("t.nef", ResourceBusy)]);
     }
 
     #[test]

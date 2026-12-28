@@ -26,7 +26,7 @@ pub fn turn(path: &Path, right: bool) -> Result<(), String> {
     here(path)?;
     if !can_turn(path) { return Err(t("only JPEG, PNG, TIFF and RAW photos can be rotated").into()) }
     let quarters = if right { 1 } else { 3 };
-    retried(path, |was| turn_now(path, quarters, was)).map_err(|e| e.to_string())
+    retried(path, &mut false, |was| turn_now(path, quarters, was)).map_err(|e| e.to_string())
 }
 
 fn turn_now(path: &Path, quarters: usize, was: Stamps) -> Result<(), Refused> {
