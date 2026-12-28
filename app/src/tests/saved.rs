@@ -3,6 +3,7 @@ use super::*;
 use crate::tagger::Tagger;
 use crate::thumbs::SHARP;
 use bridgecraft_core::entry;
+use bridgecraft_core::rename::Step;
 use bridgecraft_core::kept::{Kept, MOST, TIERS};
 
 /// The photos, and where the app keeps its things. Each photo has a saved thumbnail that was put
@@ -17,11 +18,14 @@ impl Shoot {
         let shoot = Shoot { photos: scratch(), home: scratch() };
         for name in names {
             picture(&shoot.at(name));
-            for side in TIERS { shoot.kept().put(&shoot.at(name), side, &image::RgbaImage::from_pixel(BY_HAND, 60, image::Rgba([9, 9, 9, 255]))) }
+            shoot.save_by_hand(name, BY_HAND);
         }
         shoot
     }
     fn at(&self, name: &str) -> PathBuf { self.photos.join(name) }
+    fn save_by_hand(&self, name: &str, width: u32) {
+        for side in TIERS { self.kept().put(&self.at(name), side, &image::RgbaImage::from_pixel(width, 60, image::Rgba([9, 9, 9, 255]))) }
+    }
     fn saved(&self) -> PathBuf { self.home.join("saved") }
     fn kept(&self) -> Kept { Kept::new(self.saved(), MOST) }
     /// How wide what is saved for this photo, as it is now, is.
@@ -35,13 +39,13 @@ impl Shoot {
         b
     }
     /// Opens a window anew: these are shown from what was saved, and nothing is decoded for them.
-    fn shows_the_saved_ones(&self, names: &[&str]) {
+    fn shows_the_saved_ones(&self, photos: &[(&str, u32)]) {
         let mut b = self.open();
-        for name in names {
+        for &(name, saved) in photos {
             let p = self.at(name);
             let mut width = None;
             until(&mut b, "a thumbnail", |b| { if let Pic::Ready(t) = b.thumbs.get(&p, SHARP) { width = Some(t.resolution()[0] as u32) } width.is_some() });
-            assert_eq!(width, Some(BY_HAND), "{name}");
+            assert_eq!(width, Some(saved), "{name}");
         }
         assert_eq!(b.thumbs.decoded(), [], "nothing is decoded");
     }
@@ -57,7 +61,7 @@ fn a_star_keeps_the_saved_thumbnail() {
     settle(&mut b);
     for name in ["a.jpg", "b.png"] { assert_eq!(meta::read(&shoot.at(name)).unwrap().rating, -1, "{name}") }
     drop(b);
-    shoot.shows_the_saved_ones(&["a.jpg", "b.png"]);
+    shoot.shows_the_saved_ones(&[("a.jpg", BY_HAND), ("b.png", BY_HAND)]);
     assert_eq!(shoot.files(), 4, "and nothing of how they were before is left");
 }
 
@@ -97,4 +101,30 @@ fn a_mark_says_what_is_on_the_disk_afterwards() {
         assert_eq!(stamps.looked_up, (before, after), "{name}");
         assert_eq!(stamps.written, (name == "a.jpg").then_some((before, after)), "{name}");
     }
+}
+
+#[test]
+fn a_rename_keeps_the_saved_thumbnails() {
+    let shoot = Shoot::new(&[]);
+    // Of different sizes, so that each can be told from the others. So can their thumbnails.
+    for (name, size, width) in [("a.png", 40, 90), ("b.png", 50, 91), ("c.png", 60, 92)] {
+        image::RgbImage::from_fn(size, size, |x, y| image::Rgb([x as u8, y as u8, 90])).save(shoot.at(name)).unwrap();
+        shoot.save_by_hand(name, width);
+    }
+    let mut b = shoot.open();
+    b.mark(shoot.at("b.png"), Edit::Rating(3));
+    settle(&mut b);
+    let widths = |names: [&str; 3]| names.map(|n| shoot.saved_width(n));
+    let each = [Some(90), Some(91), Some(92)];
+    let steps = [("a.png", "b.png"), ("b.png", "c.png"), ("c.png", "d.png")].map(|(from, to)| Step { from: shoot.at(from), to: shoot.at(to) });
+    b.run_rename(steps.to_vec(), false);
+    assert!(shoot.at("d.png").exists() && !shoot.at("a.png").exists(), "{}", b.message);
+    assert_eq!(widths(["b.png", "c.png", "d.png"]), each);
+    settle_files(&mut b);
+    b.act(Act::UndoRename);
+    assert!(shoot.at("a.png").exists() && !shoot.at("d.png").exists(), "{}", b.message);
+    assert_eq!(widths(["a.png", "b.png", "c.png"]), each);
+    drop(b);
+    shoot.shows_the_saved_ones(&[("a.png", 90), ("b.png", 91), ("c.png", 92)]);
+    assert_eq!(shoot.files(), 6);
 }
