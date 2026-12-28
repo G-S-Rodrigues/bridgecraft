@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 impl Bridge {
     /// Files that are online only stay as they are: they may have tags we can't see.
-    pub fn tag(&mut self, edit: Edit) { for p in self.writable(false, |_| true) { self.tagger.edit(p, edit.clone()) } }
+    pub fn tag(&mut self, edit: Edit) { for p in self.writable(false, |_| true) { self.mark(p, edit.clone()) } }
 
     pub fn turn(&mut self, right: bool) {
         let all = self.files.selection().filter(|e| e.kind != Kind::Folder).count();

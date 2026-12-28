@@ -124,11 +124,14 @@ impl Tagger {
         Tagger { line: Default::default(), edits: Some(edits), writer: Some(writer), reports, done, facts, reading: Default::default(), pending: 0 }
     }
 
-    pub fn edit(&mut self, path: PathBuf, edit: Edit) { self.work(path, Work::Edit(edit)) }
-    pub fn turn(&mut self, path: PathBuf, right: bool) { self.work(path, Work::Turn(right)) }
-    pub fn arrange(&mut self, folder: PathBuf, order: Vec<PathBuf>) { self.work(folder, Work::Arrange(order)) }
-    fn work(&mut self, path: PathBuf, work: Work) {
-        if self.edits.as_ref().is_some_and(|e| e.send((path, work)).is_ok()) { self.pending += 1 }
+    /// Says whether it was sent. If so, one `Done` comes back for it.
+    pub fn edit(&mut self, path: PathBuf, edit: Edit) -> bool { self.work(path, Work::Edit(edit)) }
+    pub fn turn(&mut self, path: PathBuf, right: bool) { self.work(path, Work::Turn(right)); }
+    pub fn arrange(&mut self, folder: PathBuf, order: Vec<PathBuf>) { self.work(folder, Work::Arrange(order)); }
+    fn work(&mut self, path: PathBuf, work: Work) -> bool {
+        let sent = self.edits.as_ref().is_some_and(|e| e.send((path, work)).is_ok());
+        self.pending += usize::from(sent);
+        sent
     }
 
     /// Starts reading a folder's tags and what the headers say. A newer call

@@ -40,6 +40,9 @@ impl Refilter {
         true
     }
 
+    /// Something changed that the filter hasn't seen.
+    pub fn note(&mut self, changed: bool) { self.news |= changed }
+
     /// While there is news left, when to look again.
     pub fn waiting(&self) -> Option<Duration> { self.news.then_some(self.filtered.1) }
 
@@ -146,6 +149,9 @@ impl Listing {
     pub fn is_unread(&self, e: &Entry) -> bool { to_read(e) && (!is_read(&e.path, &self.tags, &self.facts, &self.problems) || self.only_marked(&e.path)) }
     /// What is shown of it is only what was marked: the file itself isn't read yet.
     fn only_marked(&self, p: &Path) -> bool { self.marks.get(p).is_some_and(|w| w.saved.is_none()) && !self.problems.contains_key(p) }
+    /// How many files have marks on the way.
+    #[cfg(test)]
+    pub fn waiting_marks(&self) -> usize { self.marks.len() }
     /// The entry at a place in the view.
     pub fn at(&self, i: usize) -> Option<&Entry> { self.shown.get(i).map(|&e| &self.entries[e]) }
     /// Where a file is among those shown.

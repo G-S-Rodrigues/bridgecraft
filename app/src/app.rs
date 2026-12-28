@@ -25,6 +25,7 @@ use bridgecraft_core::clock::Instant;
 use bridgecraft_core::disk;
 use bridgecraft_core::entry::{Entry, Kind};
 use bridgecraft_core::kept::{self, Kept};
+use bridgecraft_core::meta::Edit;
 use bridgecraft_core::library::{Library, Place};
 use bridgecraft_core::drives::{self, Drives};
 use bridgecraft_core::{fsutil, handoff};
@@ -231,6 +232,14 @@ impl Bridge {
     /// Whether what is in the place is all read. Whatever needs every file's tags and facts asks this.
     pub fn is_all_read(&self) -> bool { self.open.opening.is_none() && self.files.progress.read == self.files.progress.total }
 
+    /// Every change of tags goes through here: it shows at once and is saved behind.
+    pub fn mark(&mut self, path: PathBuf, edit: Edit) {
+        if !self.tagger.edit(path.clone(), edit.clone()) { return }
+        let changed = self.files.mark(&path, edit);
+        self.refilter.note(changed);
+        self.ctx.request_repaint();
+    }
+
     /// Takes in tags that finished reading or saving in the background.
     pub fn collect_tags(&mut self) {
         let mut changed = false;
@@ -243,10 +252,13 @@ impl Bridge {
                     if let Some((before, after)) = d.stamps { self.watcher.tagged(d.path.clone(), before, after) }
                     // For a RAW photo, what is asked for beside it says so below, whoever wrote that.
                     if d.did == Did::Turned && !bridgecraft_core::entry::is_raw(&bridgecraft_core::entry::ext_of(&d.path)) { self.thumbs.refresh(&d.path) }
-                    changed |= self.files.take_tags(d.path, d.ticket, t);
+                    changed |= if d.did == Did::Tagged { self.files.written(d.path, d.ticket, Some(t)) } else { self.files.take_tags(d.path, d.ticket, t) };
                 }
                 Err(e) if d.did == Did::Turned => self.message = tr!("Couldn't rotate {name}: {why}", name = fsutil::name_of(&d.path), why = e),
-                Err(e) if d.did == Did::Tagged => self.message = tr!("Couldn't tag {name}: {why}", name = fsutil::name_of(&d.path), why = e),
+                Err(e) if d.did == Did::Tagged => {
+                    self.message = tr!("Couldn't tag {name}: {why}", name = fsutil::name_of(&d.path), why = e);
+                    changed |= self.files.written(d.path, d.ticket, None);
+                }
                 Err(e) => changed |= self.files.take_problem(d.path, d.ticket, e),
             }
         }
