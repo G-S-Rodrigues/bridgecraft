@@ -476,3 +476,28 @@ fn a_rename_that_fails_starts_anew() {
     s.rest(&mut b);
     each_has_its_own(&mut b);
 }
+
+#[test]
+fn moving_photos_away_keeps_the_others_ready() {
+    let (home, s, mut b) = ready(24, 5);
+    let beside = home.join("beside");
+    fs::create_dir(&beside).unwrap();
+    let count = |b: &Bridge, name: &str| large(b).iter().filter(|p| p.ends_with(name)).count();
+    let before: Vec<usize> = (0..24).map(|i| count(&b, &format!("p{i:03}.png"))).collect();
+    let moved = |s: &Screen, b: &mut Bridge, left: usize| {
+        frames(s, b, "moved", |b| !b.moving.is_busy() && b.files.entries.len() == left);
+        // Moving the photo in review leaves none current, so one is picked, as with an arrow key.
+        if b.files.current().is_none() { pick(b, "p006.png") }
+        frames(s, b, "all kept", |b| b.thumbs.kept_photos() == left && b.thumbs.loading() == 0);
+        s.rest(b);
+        each_has_its_own(b);
+    };
+    b.act(Act::MoveFiles(beside.clone(), false));
+    moved(&s, &mut b, 23);
+    assert!(beside.join("p005.png").exists(), "{}", b.message);
+    b.act(Act::UndoRename);
+    moved(&s, &mut b, 24);
+    let after: Vec<usize> = (0..24).map(|i| count(&b, &format!("p{i:03}.png"))).collect();
+    let once_more: Vec<usize> = before.iter().enumerate().map(|(i, n)| n + usize::from(i == 5)).collect();
+    assert_eq!(after, once_more, "only the one that came back is decoded again");
+}
