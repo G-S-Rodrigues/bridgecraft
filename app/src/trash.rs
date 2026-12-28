@@ -26,7 +26,8 @@ fn take_out(to_bin: fn(&[PathBuf]) -> Result<(), String>, going: &[PathBuf], cou
     for p in going {
         if stop.load(SeqCst) { done.stopped = true; break }
         // A RAW photo's rating can be read also while the photo itself is online only.
-        if !files::is_online_only(p) && guarded(|| meta::read(p)).is_ok_and(|t| t.rating == -1) {
+        // Nor may one go whose sidecar is online only, since the sidecar goes to the Bin with it.
+        if !files::is_online_only(p) && !files::is_online_only(&meta::sidecar(p)) && guarded(|| meta::read(p)).is_ok_and(|t| t.rating == -1) {
             let failed = to_bin(std::slice::from_ref(p)).err();
             // Gone also when it was its sidecar that couldn't follow.
             if !fsutil::is_taken(p) { done.moved.push(p.clone()) }
@@ -215,16 +216,19 @@ mod tests {
         // Online only by now. A RAW photo's rating can still be read then, from the file beside it.
         #[cfg(debug_assertions)]
         {
-            let online = ["x.cr3", "y.jpg"].map(|n| d.path().join(n));
+            let online = ["x.cr3", "y.jpg", "z.jpg"].map(|n| d.path().join(n));
             fs::write(&online[0], "raw").unwrap();
-            picture(&online[1]);
-            for p in &online {
-                rate(p, -1);
+            for p in &online[1..] { picture(p) }
+            for p in &online { rate(p, -1) }
+            // Of the last one it is only the file beside it that is online only.
+            let side = meta::sidecar(&online[2]);
+            fs::write(&side, "").unwrap();
+            for p in [&online[0], &online[1], &side] {
                 fs::write(p.with_file_name(format!(".{}.online", p.file_name().unwrap().to_str().unwrap())), "").unwrap();
             }
             let (done, _) = run(&online, false);
-            assert_eq!((done.moved.len(), done.stayed), (0, 2));
-            assert!(online.iter().all(|p| p.exists()));
+            assert_eq!((done.moved.len(), done.stayed), (0, 3));
+            assert!(online.iter().all(|p| p.exists()) && side.exists());
         }
     }
 
