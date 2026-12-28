@@ -1,7 +1,7 @@
 //! Pictures are decoded on background threads; the window only uploads them.
 #[cfg(not(target_arch = "wasm32"))]
 use bridgecraft_core::background;
-use bridgecraft_core::entry::{ext_of, Entry, Kind};
+use bridgecraft_core::entry::{self, ext_of, Entry, Kind, Stamp};
 use bridgecraft_core::icons::Session;
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::kept::Kept;
@@ -45,12 +45,12 @@ type Key = (PathBuf, Want);
 enum Needs { Unknown, /** A worker is reading the file's header. */ BeingRead, Known(u64) }
 /// A picture to make, the file to make it from, and which request it answers.
 #[derive(Clone)]
-struct Job { key: Key, from: PathBuf, request: u64, needs: Needs }
+struct Job { key: Key, from: PathBuf, request: u64, needs: Needs, /** A smaller picture of it that comes from the same decoding. */ also: Option<u32> }
 impl Job {
     fn new(key: Key, from: PathBuf, request: u64) -> Job {
         // An icon has no size to read.
         let needs = if key.1 == Want::Icon { Needs::Known(0) } else { Needs::Unknown };
-        Job { key, from, request, needs }
+        Job { key, from, request, needs, also: None }
     }
 }
 /// What came of a job, and which request it answers.
@@ -69,6 +69,9 @@ struct Jobs {
     system: VecDeque<Job>,
     /// Held by what is being decoded now.
     in_use: u64,
+    /// The pictures that were decoded, or begun.
+    #[cfg(test)]
+    decoded: Vec<(PathBuf, u32)>,
 }
 /// What a worker does with a job.
 #[derive(Debug, PartialEq)]
@@ -85,6 +88,8 @@ impl Jobs {
                 Needs::Unknown => { self.new[i].needs = Needs::BeingRead; return Some((self.new[i].clone(), Task::Size)) }
                 Needs::Known(n) if n == 0 || !one_waits && (self.in_use == 0 || self.in_use + n <= most) => {
                     self.in_use += n;
+                    #[cfg(test)]
+                    if let Want::Picture(side) = self.new[i].key.1 { self.decoded.push((self.new[i].from.clone(), side)) }
                     return self.new.remove(i).map(|job| (job, Task::Make));
                 }
                 Needs::Known(_) => one_waits = true,
@@ -126,6 +131,25 @@ fn needs_for(pixels: Option<u64>, kind: Kind, side: u32) -> u64 {
 fn needs(path: &Path, side: u32) -> u64 { pictures::pixels(path).map_or(0, |n| needs_for(n, Kind::of(path), side)) }
 type Queue = Arc<(Mutex<Jobs>, Condvar)>;
 
+/// Takes on the small picture of a photo whose large one is about to be asked for, unless it is there or has
+/// been begun. The large one is `request`, and the size given back goes on its job.
+fn claim_small(slots: &mut HashMap<Key, Slot>, jobs: &mut Jobs, small: Option<u32>, path: &Path, request: u64, clock: u64) -> Option<u32> {
+    let side = small?;
+    let kind = Kind::of(path);
+    // The small picture of a RAW photo is another, smaller one inside the file, which is quick to read.
+    if !can_show(kind) || kind == Kind::Raw { return None }
+    let key = (path.to_path_buf(), Want::Picture(side));
+    let Some(slot) = slots.get_mut(&key) else {
+        slots.insert(key, Slot { pic: Pic::Loading, used: clock, request });
+        return Some(side)
+    };
+    if !matches!(slot.pic, Pic::Loading) { return None }
+    // Only one that still waits: the large one's job makes it.
+    [&mut jobs.new, &mut jobs.system].into_iter().find_map(|line| line.iter().position(|j| j.key == key).and_then(|at| line.remove(at)))?;
+    (slot.request, slot.used) = (request, clock);
+    Some(side)
+}
+
 #[derive(Clone)]
 pub enum Pic { Loading, Failed, Ready(TextureHandle), /** One in its own size, which is the first of these. */ Pieces(egui::Vec2, Arc<Vec<(Rect, TextureHandle)>>) }
 
@@ -148,6 +172,8 @@ pub struct Thumbs {
     slots: HashMap<Key, Slot>,
     clock: u64,
     requests: u64,
+    /// The size of the small pictures. One comes along with every large one. None: each is made by itself, as in a browser.
+    pub small: Option<u32>,
 }
 
 /// Programs, shortcuts and folders each have their own icon. So may files with
@@ -163,7 +189,7 @@ impl Thumbs {
         let queue: Queue = Default::default();
         let (tx, results) = mpsc::channel();
         start_workers(&queue, &tx, ctx, kept.clone(), MOST_DECODING);
-        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0 }
+        Thumbs { queue, kept, results, slots: HashMap::new(), clock: 0, requests: 0, small: None }
     }
 
     pub fn get(&mut self, path: &Path, size: u32) -> &Pic { self.request((path.to_path_buf(), Want::Picture(size)), path) }
@@ -177,27 +203,24 @@ impl Thumbs {
         let near = nearest_first.iter().rev().map(|p| (p.as_path(), PREVIEW, true));
         let shown = in_sight.into_iter().flat_map(|p| [THUMB, SHARP, OWN_SIZE, PREVIEW].map(|side| (p, side, false)));
         let mut waiting = vec![];
+        let mut queue = self.queue.0.lock().unwrap();
         for (from, side, ask) in near.chain(shown) {
             let key = (from.to_path_buf(), Want::Picture(side));
-            match self.slots.get_mut(&key) {
-                Some(slot) => {
-                    slot.used = clock;
-                    if matches!(slot.pic, Pic::Loading) { waiting.push((key, from, None)) }
-                }
-                None if ask => {
-                    self.requests += 1;
-                    self.slots.insert(key.clone(), Slot { pic: Pic::Loading, used: clock, request: self.requests });
-                    waiting.push((key, from, Some(self.requests)));
-                }
-                None => {}
+            if let Some(slot) = self.slots.get_mut(&key) {
+                slot.used = clock;
+                if matches!(slot.pic, Pic::Loading) { waiting.push((key, from, None)) }
+            } else if ask {
+                self.requests += 1;
+                let also = claim_small(&mut self.slots, &mut queue, self.small, from, self.requests, clock);
+                self.slots.insert(key.clone(), Slot { pic: Pic::Loading, used: clock, request: self.requests });
+                waiting.push((key, from, Some((self.requests, also))));
             }
         }
         if waiting.is_empty() { return }
-        let mut queue = self.queue.0.lock().unwrap();
         let Jobs { new: line, system, .. } = &mut *queue;
         for (key, from, new) in waiting {
             match new {
-                Some(request) => line.push_back(Job::new(key, from.to_path_buf(), request)),
+                Some((request, also)) => line.push_back(Job { also, ..Job::new(key, from.to_path_buf(), request) }),
                 // One that a worker has taken stays with it. Any other moves up in the line it waits in.
                 None => for jobs in [&mut *line, &mut *system] {
                     if let Some(at) = jobs.iter().position(|j| j.key == key) {
@@ -210,6 +233,10 @@ impl Thumbs {
         }
         self.queue.1.notify_all();
     }
+
+    /// What was decoded, in the order it was begun.
+    #[cfg(test)]
+    pub fn decoded(&self) -> Vec<(PathBuf, u32)> { self.queue.0.lock().unwrap().decoded.clone() }
 
     /// A picture that was made before. Asks for nothing.
     pub fn had(&mut self, path: &Path) -> Option<&TextureHandle> {
@@ -253,13 +280,16 @@ impl Thumbs {
 
     fn request(&mut self, key: Key, from: &Path) -> &Pic {
         let clock = self.clock;
-        let (queue, requests) = (&self.queue, &mut self.requests);
-        let slot = self.slots.entry(key.clone()).or_insert_with(|| {
-            *requests += 1;
-            queue.0.lock().unwrap().new.push_back(Job::new(key, from.to_path_buf(), *requests));
-            queue.1.notify_all();
-            Slot { pic: Pic::Loading, used: clock, request: *requests }
-        });
+        if !self.slots.contains_key(&key) {
+            self.requests += 1;
+            let mut queue = self.queue.0.lock().unwrap();
+            let mut job = Job::new(key.clone(), from.to_path_buf(), self.requests);
+            if key.1 == Want::Picture(PREVIEW) { job.also = claim_small(&mut self.slots, &mut queue, self.small, from, self.requests, clock) }
+            queue.new.push_back(job);
+            self.queue.1.notify_all();
+        }
+        let requests = self.requests;
+        let slot = self.slots.entry(key).or_insert_with(|| Slot { pic: Pic::Loading, used: clock, request: requests });
         slot.used = clock;
         &slot.pic
     }
@@ -271,11 +301,31 @@ impl Thumbs {
         self.slots.retain(|k, s| k.0 != path || s.used + 1 >= clock);
         let mut queue = self.queue.0.lock().unwrap();
         let Jobs { new, system, .. } = &mut *queue;
-        for jobs in [&mut *new, system] { jobs.retain(|job| job.key.0 != path) }
-        for (key, slot) in self.slots.iter_mut().filter(|(k, _)| k.0 == path) {
+        for jobs in [new, system] { jobs.retain(|job| job.key.0 != path) }
+        let kind = Kind::of(path);
+        let large = (path.to_path_buf(), Want::Picture(PREVIEW));
+        // A large and a small picture that both stay are made again from one decoding.
+        let both = self.small.filter(|_| can_show(kind) && kind != Kind::Raw && self.slots.contains_key(&large))
+            .map(|side| (path.to_path_buf(), Want::Picture(side))).filter(|k| self.slots.contains_key(k));
+        // The large one first, since it may take the small one with it.
+        let mut keys: Vec<Key> = self.slots.keys().filter(|k| k.0 == path && Some(*k) != both.as_ref()).cloned().collect();
+        keys.sort_by_key(|k| *k != large);
+        for key in keys {
+            // Its large one may have taken it on just now.
+            if queue.new.iter().any(|j| j.key.0 == path && j.also.map(Want::Picture) == Some(key.1)) { continue }
             self.requests += 1;
-            slot.request = self.requests;
-            new.push_back(Job::new(key.clone(), path.to_path_buf(), slot.request));
+            let mut job = Job::new(key.clone(), path.to_path_buf(), self.requests);
+            if key == large {
+                job.also = match &both {
+                    Some(small) => {
+                        if let Some(slot) = self.slots.get_mut(small) { slot.request = self.requests }
+                        self.small
+                    }
+                    None => claim_small(&mut self.slots, &mut queue, self.small, path, self.requests, clock),
+                };
+            }
+            if let Some(slot) = self.slots.get_mut(&key) { slot.request = self.requests }
+            queue.new.push_back(job);
         }
         self.queue.1.notify_all();
     }
@@ -367,6 +417,7 @@ fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<M
     let session = Session::start();
     loop {
         let (job, task) = next(worker, queue, most);
+        let saved = kept;
         let kept = kept.zip(match job.key.1 { Want::Picture(side) if KEPT_SIZES.contains(&side) => Some(side), _ => None });
         if task == Task::Size {
             // Only pictures have a size to read. A strange file can make this panic as well.
@@ -381,15 +432,24 @@ fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<M
                 let Some(at) = q.new.iter().position(|j| j.request == job.request) else { continue };
                 q.new.remove(at);
                 drop(q);
-                if results.send((job.key, job.request, Some(cut(colors(img), Want::Picture(side))))).is_err() { return }
+                if results.send((job.key, job.request, Some(cut(colors(&img), Want::Picture(side))))).is_err() { return }
                 ctx.request_repaint();
             } else {
                 q.looked(job.request, needs);
                 queue.1.notify_all();
+                drop(q);
+                // A small picture saved from before needn't wait for the large one, which never waits for this.
+                let Some((k, small)) = saved.zip(job.also) else { continue };
+                let Some(img) = std::panic::catch_unwind(|| k.get(&job.from, small)).unwrap_or(None) else { continue };
+                if results.send(((job.from.clone(), Want::Picture(small)), job.request, Some(cut(colors(&img), Want::Picture(small))))).is_err() { return }
+                ctx.request_repaint();
+                if let Some(waits) = queue.0.lock().unwrap().new.iter_mut().find(|j| j.request == job.request) { waits.also = None }
             }
             continue;
         }
         let held = Held { queue, bytes: match (&task, job.needs) { (Task::Make, Needs::Known(n)) => n, _ => 0 } };
+        // What the photo was before it was opened, so that nothing old is saved for a changed one.
+        let before = saved.and_then(|_| entry::stamp(&job.from));
         let start = Instant::now();
         // A strange file can make a decoder panic. That costs only its own picture.
         let done = std::panic::catch_unwind(|| match job.key.1 {
@@ -406,21 +466,37 @@ fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<M
         };
         // A shrunk picture is small now. One at its own size stays large until it is cut.
         let held = if job.key.1 == Want::Picture(OWN_SIZE) { Some(held) } else { drop(held); None };
-        // A photo at its own size would need twice the memory with a second copy.
-        let keep = kept.filter(|_| slow).and_then(|k| Some((k, img.clone()?)));
-        let from = job.from;
-        let img = img.map(|i| cut(colors(i), job.key.1));
+        // A photo at its own size would need twice the memory with a second copy, so it is let go.
+        let keep = kept.filter(|_| slow);
+        let mut rest = None;
+        let large = img.map(|i| {
+            let c = colors(&i);
+            if keep.is_some() || job.also.is_some() { rest = Some(i) }
+            cut(c, job.key.1)
+        });
         drop(held);
-        if results.send((job.key, job.request, img)).is_err() { return }
+        if results.send((job.key, job.request, large)).is_err() { return }
         ctx.request_repaint();
-        if let Some(((k, side), img)) = keep { k.put(&from, side, &img) }
+        if let Some(side) = job.also {
+            // From this decoding, never a saved one. If the large one failed, so does this.
+            let small = rest.as_ref().map(|i| smaller(i, side));
+            let made = small.as_ref().map(|i| cut(colors(i), Want::Picture(side)));
+            if results.send(((job.from.clone(), Want::Picture(side)), job.request, made)).is_err() { return }
+            ctx.request_repaint();
+            // Always saved, however quick it was: the grid shows it too.
+            if let (Some(k), Some(img)) = (saved, &small) { save_if_same(k, &job.from, side, img, before) }
+        }
+        if let (Some((k, side)), Some(img)) = (keep, &rest) { save_if_same(k, &job.from, side, img, before) }
     }
 }
 
 /// The small picture of a photo, from its large one.
 fn smaller(large: &image::RgbaImage, side: u32) -> image::RgbaImage { image::DynamicImage::ImageRgba8(large.clone()).thumbnail(side, side).into_rgba8() }
 
-fn colors(i: image::RgbaImage) -> ColorImage { ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw()) }
+/// Saves a picture for the next time, unless the photo is no longer the one it was made from.
+fn save_if_same(k: &Kept, from: &Path, side: u32, img: &image::RgbaImage, before: Option<Stamp>) { if entry::stamp(from) == before { k.put(from, side, img) } }
+
+fn colors(i: &image::RgbaImage) -> ColorImage { ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw()) }
 
 /// Waits for a job that can be done now, and says what to do with it.
 #[cfg_attr(target_arch = "wasm32", allow(clippy::disallowed_methods))] // nobody calls it there
@@ -435,6 +511,7 @@ fn next(worker: Worker, queue: &(Mutex<Jobs>, Condvar), most: u64) -> (Job, Task
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
     #[test]
     fn a_photo_that_cannot_be_decoded_counts_as_shown() {
@@ -459,8 +536,8 @@ mod tests {
     }
     #[test]
     fn one_worker_never_waits_for_the_system() {
-        let job = |n: &str| Job { key: (n.into(), Want::Picture(THUMB)), from: n.into(), request: 0, needs: Needs::Known(0) };
-        let queue = (Mutex::new(Jobs { new: ["a", "b", "c"].map(job).into(), system: ["x", "y"].map(job).into(), in_use: 0 }), Condvar::new());
+        let job = |n: &str| Job { key: (n.into(), Want::Picture(THUMB)), from: n.into(), request: 0, needs: Needs::Known(0), also: None };
+        let queue = (Mutex::new(Jobs { new: ["a", "b", "c"].map(job).into(), system: ["x", "y"].map(job).into(), in_use: 0, ..Default::default() }), Condvar::new());
         let take = |w| { let (job, task) = next(w, &queue, MOST_DECODING); (job.from.to_str().unwrap().to_owned(), task == Task::AskSystem) };
         assert_eq!([take(Worker::Quick), take(Worker::Quick)], [("c".into(), false), ("b".into(), false)], "though others wait for the system");
         assert_eq!([(); 3].map(|_| take(Worker::AsksSystem)), [("y".into(), true), ("x".into(), true), ("a".into(), false)], "helps when it has nothing else");
@@ -471,13 +548,13 @@ mod tests {
     const LARGE: u64 = 130_965_504;
 
     /// A job whose size is known. Its number is its request.
-    fn job(n: u64, needs: u64) -> Job { Job { key: (n.to_string().into(), Want::Picture(PREVIEW)), from: n.to_string().into(), request: n, needs: Needs::Known(needs) } }
+    fn job(n: u64, needs: u64) -> Job { Job { key: (n.to_string().into(), Want::Picture(PREVIEW)), from: n.to_string().into(), request: n, needs: Needs::Known(needs), also: None } }
     fn in_line(jobs: impl IntoIterator<Item = Job>, in_use: u64) -> Jobs { Jobs { new: jobs.into_iter().collect(), in_use, ..Default::default() } }
     /// The request numbers of what is picked next.
     fn picked(q: &mut Jobs, worker: Worker, most: u64) -> Option<u64> { q.pick(worker, most).map(|(j, _)| j.request) }
 
     fn without_workers() -> Thumbs {
-        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0 }
+        Thumbs { queue: Default::default(), kept: None, results: mpsc::channel().1, slots: HashMap::new(), clock: 0, requests: 0, small: None }
     }
 
     /// As many files that claim to be 8000x5000 pixels, too small to be believed, so that they fail at once.
@@ -742,5 +819,139 @@ mod tests {
                 assert!(mean <= 3.0 && share <= 0.01, "{w}x{h} at {side}: mean {mean:.2}, share {share:.4}");
             }
         }
+    }
+
+    fn also(t: &Thumbs) -> Vec<Option<u32>> { t.queue.0.lock().unwrap().new.iter().rev().map(|j| j.also).collect() }
+    fn request_of(t: &Thumbs, path: &str, side: u32) -> Option<u64> { t.slots.get(&(path.into(), Want::Picture(side))).map(|s| s.request) }
+    fn a_ready(ctx: &egui::Context) -> Pic { Pic::Ready(ctx.load_texture("t", ColorImage::new([1, 1], vec![egui::Color32::BLACK]), TextureOptions::LINEAR)) }
+    fn forget(t: &mut Thumbs) { t.slots.clear(); t.queue.0.lock().unwrap().new.clear() }
+
+    #[test]
+    fn a_large_picture_brings_its_small_one() {
+        let ctx = egui::Context::default();
+        let mut t = without_workers();
+        t.small = Some(SHARP);
+        t.get(Path::new("a.jpg"), PREVIEW);
+        t.get(Path::new("a.jpg"), SHARP);
+        assert_eq!(line(&t), [("a.jpg".into(), PREVIEW)], "one job for both");
+        assert_eq!(also(&t), [Some(SHARP)]);
+        assert_eq!(request_of(&t, "a.jpg", SHARP), request_of(&t, "a.jpg", PREVIEW));
+        assert!(request_of(&t, "a.jpg", SHARP).is_some());
+
+        forget(&mut t);
+        t.slots.insert(("b.jpg".into(), Want::Picture(SHARP)), Slot { pic: a_ready(&ctx), used: 0, request: 0 });
+        t.get(Path::new("b.jpg"), PREVIEW);
+        assert_eq!(also(&t), [None], "the small one is there");
+
+        forget(&mut t);
+        t.get(Path::new("c.jpg"), SHARP);
+        t.get(Path::new("c.jpg"), PREVIEW);
+        assert_eq!((line(&t), also(&t)), (vec![("c.jpg".into(), PREVIEW)], vec![Some(SHARP)]), "the waiting job of the small one goes");
+        assert_eq!(request_of(&t, "c.jpg", SHARP), request_of(&t, "c.jpg", PREVIEW));
+
+        forget(&mut t);
+        t.get(Path::new("d.jpg"), SHARP);
+        t.queue.0.lock().unwrap().new.clear();
+        let taken = request_of(&t, "d.jpg", SHARP);
+        t.get(Path::new("d.jpg"), PREVIEW);
+        assert_eq!((request_of(&t, "d.jpg", SHARP), also(&t)), (taken, vec![None]), "a worker has it");
+
+        forget(&mut t);
+        t.get(Path::new("e.pdf"), PREVIEW);
+        assert_eq!((also(&t), request_of(&t, "e.pdf", SHARP)), (vec![None], None), "its small picture isn't a shrunk large one");
+
+        forget(&mut t);
+        let near: Vec<PathBuf> = (0..11).map(|i| format!("{i}.jpg").into()).collect();
+        t.prepare(None, &near);
+        assert_eq!(also(&t), [Some(SHARP); 11]);
+
+        for (small, name) in [(None, "f.jpg"), (Some(SHARP), "g.arw")] {
+            forget(&mut t);
+            t.small = small;
+            t.get(Path::new(name), PREVIEW);
+            t.get(Path::new(name), SHARP);
+            assert_eq!((line(&t).len(), also(&t)), (2, vec![None, None]), "{name}");
+        }
+    }
+
+    fn width(t: &mut Thumbs, ctx: &egui::Context, path: &Path, side: u32) -> Option<usize> {
+        t.update(ctx);
+        match t.get(path, side) { Pic::Ready(p) => Some(p.resolution()[0]), _ => None }
+    }
+
+    #[test]
+    fn one_decoding_gives_both_pictures() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, bad) = (dir.path().join("a.png"), dir.path().join("bad.jpg"));
+        image::RgbImage::from_pixel(2500, 2000, image::Rgb([9, 90, 200])).save(&file).unwrap();
+        std::fs::write(&bad, b"not a picture").unwrap();
+        let kept = || Some(Kept::new(dir.path().join("kept"), bridgecraft_core::kept::MOST));
+        let ctx = egui::Context::default();
+        let mut t = Thumbs::new(&ctx, kept());
+        t.small = Some(SHARP);
+        t.get(&file, PREVIEW);
+        t.get(&file, SHARP);
+        wait_for("both", || width(&mut t, &ctx, &file, PREVIEW) == Some(1800) && width(&mut t, &ctx, &file, SHARP) == Some(720));
+        assert_eq!(t.decoded(), [(file.clone(), PREVIEW)]);
+        wait_for("saved, however quick it was", || t.kept.as_ref().unwrap().get(&file, SHARP).is_some());
+
+        let mut again = Thumbs::new(&ctx, kept());
+        wait_for("the saved one", || width(&mut again, &ctx, &file, SHARP) == Some(720));
+        assert_eq!(again.decoded(), []);
+
+        t.get(&bad, PREVIEW);
+        t.get(&bad, SHARP);
+        wait_for("both fail", || {
+            t.update(&ctx);
+            [PREVIEW, SHARP].into_iter().all(|side| matches!(t.get(&bad, side), Pic::Failed))
+        });
+        assert_eq!(t.decoded().len(), 2);
+    }
+
+    #[test]
+    fn a_saved_small_picture_does_not_wait_for_the_large_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        image::RgbImage::from_pixel(2500, 2000, image::Rgb([9; 3])).save(&file).unwrap();
+        let kept = Kept::new(dir.path().join("kept"), bridgecraft_core::kept::MOST);
+        kept.put(&file, SHARP, &image::RgbaImage::from_pixel(720, 576, image::Rgba([9, 9, 9, 255])));
+        let ctx = egui::Context::default();
+        let mut t = Thumbs::new(&ctx, Some(kept));
+        t.small = Some(SHARP);
+        t.queue.0.lock().unwrap().in_use = MOST_DECODING;
+        t.get(&file, PREVIEW);
+        // Only looked for: asking would give it a job of its own.
+        wait_for("the saved one", || {
+            t.update(&ctx);
+            matches!(t.slots.get(&(file.clone(), Want::Picture(SHARP))), Some(Slot { pic: Pic::Ready(_), .. }))
+        });
+        assert!(matches!(t.get(&file, PREVIEW), Pic::Loading));
+    }
+
+    #[test]
+    fn after_a_change_one_decoding_gives_both() {
+        let ctx = egui::Context::default();
+        let mut t = without_workers();
+        t.small = Some(SHARP);
+        for side in [PREVIEW, SHARP] { t.slots.insert(("a.jpg".into(), Want::Picture(side)), Slot { pic: a_ready(&ctx), used: 0, request: 0 }); }
+        t.refresh(Path::new("a.jpg"));
+        assert_eq!((line(&t), also(&t)), (vec![("a.jpg".into(), PREVIEW)], vec![Some(SHARP)]));
+        assert_eq!(request_of(&t, "a.jpg", SHARP), request_of(&t, "a.jpg", PREVIEW));
+        assert!([PREVIEW, SHARP].into_iter().all(|side| matches!(t.get(Path::new("a.jpg"), side), Pic::Ready(_))), "the old ones stay on screen");
+    }
+
+    #[test]
+    fn what_was_decoded_before_a_change_is_not_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.jpg");
+        image::RgbImage::from_pixel(64, 64, image::Rgb([9; 3])).save(&file).unwrap();
+        let kept = Kept::new(dir.path().join("kept"), bridgecraft_core::kept::MOST);
+        let img = image::RgbaImage::from_pixel(64, 64, image::Rgba([9, 9, 9, 255]));
+        let before = entry::stamp(&file);
+        std::fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(b"more").unwrap();
+        save_if_same(&kept, &file, SHARP, &img, before);
+        assert!(kept.get(&file, SHARP).is_none(), "the file is another one now");
+        save_if_same(&kept, &file, SHARP, &img, entry::stamp(&file));
+        assert!(kept.get(&file, SHARP).is_some());
     }
 }

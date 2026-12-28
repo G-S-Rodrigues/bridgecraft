@@ -415,6 +415,8 @@ impl Bridge {
         let ctx = ui.ctx().clone();
         #[cfg(debug_assertions)]
         self.self_shot(&ctx);
+        // Every large picture brings the small one that the grid shows. A browser and a room have sizes of their own.
+        self.thumbs.small = (!cfg!(target_arch = "wasm32") && !self.in_room()).then_some(self.look.thumb);
         self.thumbs.update(&ctx);
         self.collect_news();
         self.collect_tags();
