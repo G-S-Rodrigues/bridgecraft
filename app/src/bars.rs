@@ -389,7 +389,7 @@ impl Bridge {
     /// trash, so an assistant's picture is taken without it.
     pub fn said(&self) -> &str { if self.remote.is_posing() { "" } else { &self.message } }
     /// What the order by date taken waits for, or which photos it couldn't place.
-    fn date_order_words(&self) -> String {
+    pub(crate) fn date_order_words(&self) -> String {
         let f = &self.files;
         if f.sort.0 != SortBy::Taken || self.look.view == View::Timeline { return String::new() }
         if self.waits_for_dates() {

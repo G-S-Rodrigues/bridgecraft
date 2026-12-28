@@ -71,6 +71,7 @@ impl Bridge {
     /// Renames the selected files, if nothing in the folder is in the way by now.
     pub fn rename_selected(&mut self) {
         self.forms.rename.preview = None;
+        if self.still_saving() || self.still_reading() { return }
         match self.rename_plan() { Ok(s) => self.run_rename(s, false), Err(e) => self.message = e }
     }
 
@@ -106,13 +107,20 @@ impl Bridge {
         ui.horizontal(|ui| for (what, code) in pieces() { if ui.button(what).clicked() { self.forms.rename.pattern.push_str(code) } });
         ui.weak(t("{name} is the current name, {n} counts up, {n:3} counts 001, 002…"));
         ui.separator();
+        let waits = self.reading_words();
+        // Photos that the date order couldn't place are numbered all the same, so they are said here.
+        let dates = if self.waits_for_dates() { String::new() } else { self.date_order_words() };
         match self.shown_plan() {
             Err(e) => { ui.colored_label(color::REJECTED, e); }
             Ok(s) if s.is_empty() => { ui.weak(t("Select some files first.")); }
             Ok(s) => {
                 first_few(ui, s.iter().map(|x| tr!("{from}  to  {to}", from = file_name(&x.from), to = file_name(&x.to)).into()));
                 ui.add_space(6.0);
-                if ui.button(tn("Rename {n} file", "Rename {n} files", s.len())).clicked() { acts.push(Act::Rename) }
+                if let Some(dates) = dates.strip_prefix(". ") { ui.weak(dates); }
+                match waits {
+                    Some(why) => { ui.weak(why); }
+                    None => if ui.button(tn("Rename {n} file", "Rename {n} files", s.len())).clicked() { acts.push(Act::Rename) },
+                }
             }
         }
     }

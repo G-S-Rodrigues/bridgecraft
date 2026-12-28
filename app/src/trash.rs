@@ -43,12 +43,7 @@ impl Bridge {
     /// Only when everything is read and saved: the question counts what the files say.
     pub fn ask_rejects(&mut self) {
         if self.still_saving() { return }
-        if let Some(why) = self.opening_text() { self.message = why; return }
-        let left = self.files.progress.total - self.files.progress.read;
-        if left > 0 {
-            self.message = tn_spaced("{n} file is still to be read. Try again in a moment, or refresh if it stays so", "{n} files are still to be read. Try again in a moment, or refresh if it stays so", left);
-            return
-        }
+        if let Some(why) = self.unread_words() { self.message = why; return }
         self.forms.rejects = self.files.rejected_files();
         self.forms.dialog = Dialog::Rejects;
     }
