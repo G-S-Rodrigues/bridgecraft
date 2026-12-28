@@ -63,7 +63,7 @@ fn read_png(o: &mut Opened) -> Result<Tags, String> {
     }
 }
 
-fn write_png(path: &Path, change: &Change, was: Stamps) -> Result<(), Refused> {
+fn write_png(path: &Path, change: &Change, was: Stamps) -> Result<Option<(Stamp, Stamp)>, Refused> {
     let b = files::read(path, files::LARGEST).map_err(|e| e.to_string())?;
     let old = png::find(Cursor::new(&b), true)?;
     let side = sidecar_text(path)?;
@@ -72,16 +72,16 @@ fn write_png(path: &Path, change: &Change, was: Stamps) -> Result<(), Refused> {
     let base = old.as_ref().map(|p| p.text.as_str()).or(side.as_deref()).unwrap_or(xmp::EMPTY);
     let new = xmp::edit(base, &change.clone().or(older))?;
     let out = png::with_xmp(&b, old, &new)?;
-    fsutil::replace_unchanged(path, &out, was[0])?;
+    let rewritten = was[0].zip(fsutil::replace_unchanged(path, &out, was[0])?);
 
     // The tags are inside now. Take them out of the sidecar, keep whatever other
     // apps put there, and drop it only if nothing at all is left.
-    let (Some(had), Some(left)) = (side, left) else { return Ok(()) };
+    let (Some(had), Some(left)) = (side, left) else { return Ok(rewritten) };
     let side = sidecar(path);
     let done = if left == xmp::EMPTY && stamp(&side) == was[1] { fs::remove_file(&side) }
-        else if left != had { fsutil::replace_unchanged(&side, left.as_bytes(), was[1]) }
+        else if left != had { fsutil::replace_unchanged(&side, left.as_bytes(), was[1]).map(drop) }
         else { Ok(()) };
-    done.map_err(|e| Refused::Other(tr!("saved in the picture, but {name} still has the old tags: {why}", name = fsutil::name_of(&side), why = e)))
+    done.map(|_| rewritten).map_err(|e| Refused::Other(tr!("saved in the picture, but {name} still has the old tags: {why}", name = fsutil::name_of(&side), why = e)))
 }
 
 fn sidecar_text(path: &Path) -> Result<Option<String>, String> {
@@ -174,7 +174,7 @@ impl<'a> Opened<'a> {
 
 pub fn read(path: &Path) -> Result<Tags, String> { Opened::at(path).tags() }
 
-pub fn write(path: &Path, change: &Change) -> Result<(), String> { save(path, change, stamps(path)).map_err(|e| e.to_string()) }
+pub fn write(path: &Path, change: &Change) -> Result<(), String> { save(path, change, stamps(path)).map(drop).map_err(|e| e.to_string()) }
 
 /// How the picture and its sidecar are now. Take these before reading either.
 type Stamps = [Option<Stamp>; 2];
@@ -192,14 +192,21 @@ impl From<io::Error> for Refused { fn from(e: io::Error) -> Self { if e.kind() =
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit { Rating(i8), Label(String), AddKeyword(String), RemoveKeyword(String) }
 
+/// What an edit found and left. `rewritten` is how the photo's own file was and how the one
+/// written in its place was, if it was replaced by one with other tags and the same picture.
+pub struct Edited { pub old: Tags, pub new: Tags, pub rewritten: Option<(Stamp, Stamp)> }
+
 /// Makes edits in one save and returns all the file's tags. Reads them first, so
 /// an edit never undoes another app's, and starts again if one saves meanwhile.
 pub fn edit(path: &Path, edits: &[Edit]) -> Result<Tags, String> { edit_from(path, edits).map(|(_, new)| new) }
 
 /// The same, with the tags as they were just before.
-pub fn edit_from(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> { fsutil::twice(|| edit_now(path, edits)) }
+pub fn edit_from(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> { edit_seen(path, edits).map(|e| (e.old, e.new)) }
 
-fn edit_now(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> {
+/// The same, and how the photo's file was and is.
+pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> { fsutil::twice(|| edit_now(path, edits)) }
+
+fn edit_now(path: &Path, edits: &[Edit]) -> Result<Edited, String> {
     const TRIES: u32 = 5;
     here(path)?;
     for n in 1.. {
@@ -207,9 +214,9 @@ fn edit_now(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> {
         let old = read(path)?;
         let mut tags = old.clone();
         let change = combine(&mut tags, edits);
-        if change == Change::default() { return Ok((old, tags)) }
+        if change == Change::default() { return Ok(Edited { old, new: tags, rewritten: None }) }
         match save(path, &change, was) {
-            Ok(()) => return Ok((old, tags)),
+            Ok(rewritten) => return Ok(Edited { old, new: tags, rewritten }),
             Err(Refused::Changed) if n < TRIES => background::pause(std::time::Duration::from_millis(10 * n as u64)),
             Err(e) => return Err(e.to_string()),
         }
@@ -240,8 +247,9 @@ fn here(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Refuses if the file or its sidecar is no longer as it `was`.
-fn save(path: &Path, change: &Change, was: Stamps) -> Result<(), Refused> {
+/// Refuses if the file or its sidecar is no longer as it `was`. Says how the photo's own file
+/// was and is, if that is what was written.
+fn save(path: &Path, change: &Change, was: Stamps) -> Result<Option<(Stamp, Stamp)>, Refused> {
     here(path)?;
     if !fs::is_file(path) { return Err(t("only files can be tagged").into()) }
     if is_png(path) { return write_png(path, change, was) }
@@ -249,9 +257,10 @@ fn save(path: &Path, change: &Change, was: Stamps) -> Result<(), Refused> {
     let old = packet(path, bytes.as_deref())?;
     let new = xmp::edit(old.as_deref().unwrap_or(xmp::EMPTY), change)?;
     let Some(b) = bytes else {
-        return Ok(fsutil::replace_unchanged(&sidecar(path), new.as_bytes(), was[1])?);
+        fsutil::replace_unchanged(&sidecar(path), new.as_bytes(), was[1])?;
+        return Ok(None);
     };
-    Ok(fsutil::replace_unchanged(path, &jpeg::with_xmp(&b, &new)?, was[0])?)
+    Ok(was[0].zip(fsutil::replace_unchanged(path, &jpeg::with_xmp(&b, &new)?, was[0])?))
 }
 
 #[cfg(test)]
@@ -265,6 +274,48 @@ mod tests {
         fs::File::options().write(true).open(&p).unwrap().set_len(64 * 1024 * 1024).unwrap();
         assert!(jpeg_header(&p).unwrap().len() <= 32 * 1024 * 1024);
         assert!(read(&p).unwrap_err().contains("damaged"));
+    }
+
+    #[test]
+    fn an_edit_says_how_the_photo_was_and_is() {
+        let d = tempfile::tempdir().unwrap();
+        let mut names = vec!["a.jpg", "b.png"];
+        if cfg!(windows) { names.push("c.jpg") }
+        for name in names {
+            let p = d.path().join(name);
+            image::RgbImage::new(8, 8).save(&p).unwrap();
+            // As a downloaded photo, with a second stream that the new file takes over.
+            #[cfg(windows)]
+            if name == "c.jpg" { std::fs::write(d.path().join("c.jpg:Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\n").unwrap() }
+            let before = stamp(&p).unwrap();
+            let done = edit_seen(&p, &[Edit::Rating(3)]).unwrap();
+            let after = stamp(&p).unwrap();
+            assert_ne!(before, after, "{name}");
+            assert_eq!((done.old.rating, done.new.rating), (0, 3), "{name}");
+            let (was, written) = done.rewritten.expect(name);
+            assert_eq!(was, before, "{name}");
+            if name == "c.jpg" {
+                // Windows may date the new file anew when it takes the second stream over.
+                assert_eq!(read(&p).unwrap().rating, 3);
+                assert!(std::fs::read_to_string(d.path().join("c.jpg:Zone.Identifier")).unwrap().contains("ZoneId=3"));
+                assert_eq!(written.0, after.0);
+            } else {
+                assert_eq!(written, after, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_written_beside_a_photo_does_not_change_it() {
+        let d = tempfile::tempdir().unwrap();
+        let jpg = d.path().join("c.jpg");
+        image::RgbImage::new(8, 8).save(&jpg).unwrap();
+        edit(&jpg, &[Edit::AddKeyword("sea".into())]).unwrap();
+        for (name, edit) in [("a.cr3", Edit::Rating(3)), ("b.psd", Edit::Rating(3)), ("c.jpg", Edit::AddKeyword("sea".into()))] {
+            let p = d.path().join(name);
+            if !p.exists() { std::fs::write(&p, "a photo").unwrap() }
+            assert_eq!(edit_seen(&p, &[edit]).unwrap().rewritten, None, "{name}");
+        }
     }
 
     /// The app marks photos while other threads decode them, and every save replaces the file.
