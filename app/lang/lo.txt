@@ -2682,3 +2682,15 @@ Memory for photos
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 ຮູບຖ່າຍອ້ອມຮູບປັດຈຸບັນຈະຖືກກຽມໄວ້ຕາມຈຳນວນນີ້. ຖ້າຄວາມຈຳຫວ່າງໜ້ອຍ ຈຳນວນຈະຫຼຸດລົງ
+
+Date order is waiting
+ການຮຽງຕາມວັນທີຖ່າຍກຳລັງລໍຖ້າ
+
+Date order is waiting for {n} files. Refresh reads them now
+ການຮຽງຕາມວັນທີຖ່າຍກຳລັງລໍຖ້າ {n} ໄຟລ ໂຫຼດໃໝ່ຈະອ່ານທັນທີ
+
+{n} photos without a date taken, at the end
+{n} ຮູບບໍ່ມີວັນທີຖ່າຍ ຢູ່ທ້າຍ
+
+{n} photos can't be read, so their dates aren't known
+ອ່ານ {n} ຮູບບໍ່ໄດ້ ຈຶ່ງບໍ່ຮູ້ວັນທີ

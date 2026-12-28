@@ -54,7 +54,7 @@ impl Reports {
     pub fn read_facts(&self, path: &Path) {
         let ticket = self.ticket();
         // One strange file must not cost the rest theirs.
-        let found = std::panic::catch_unwind(|| facts::read(path)).unwrap_or_default();
+        let found = std::panic::catch_unwind(|| facts::read(path)).unwrap_or_else(|_| unread());
         let _ = self.facts.send((path.into(), ticket, found));
         self.repaint();
     }
@@ -64,13 +64,16 @@ impl Reports {
         let mut o = Opened::at(path);
         // Each on its own, so that what trips up one doesn't cost the other.
         let result = guarded(|| tags(&mut o));
-        let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| facts(&mut o))).unwrap_or_default();
+        let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| facts(&mut o))).unwrap_or_else(|_| unread());
         // The facts first, so that a window that has a file's tags has its facts too.
         let _ = self.facts.send((path.into(), ticket, found));
         let _ = self.tags.send(Done { path: path.into(), ticket, result, did: Did::Read, stamps: None });
         self.repaint();
     }
 }
+
+/// The facts of a file that couldn't be read.
+fn unread() -> Facts { Facts { unreadable: true, ..Default::default() } }
 
 /// One strange file must never stop the thread that reads or saves the others.
 pub(crate) fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -135,14 +138,16 @@ impl Tagger {
     }
 
     /// Starts reading a folder's tags and what the headers say. A newer call
-    /// stops an older one.
-    pub fn read(&mut self, paths: Vec<PathBuf>) { self.share(paths, background::many(), |o| o.tags(), facts::of) }
+    /// stops an older one. Gives the ticket from which on its readings count.
+    pub fn read(&mut self, paths: Vec<PathBuf>) -> Ticket { self.share(paths, background::many(), |o| o.tags(), facts::of) }
 
     /// The same, with so many readers and with these readings.
-    pub fn share<T, F>(&mut self, paths: Vec<PathBuf>, readers: usize, tags: T, facts: F)
+    pub fn share<T, F>(&mut self, paths: Vec<PathBuf>, readers: usize, tags: T, facts: F) -> Ticket
     where T: Fn(&mut Opened) -> Result<Tags, String> + Clone + Send + 'static, F: Fn(&mut Opened) -> Facts + Clone + Send + 'static {
         let mine = self.reading.fetch_add(1, Ordering::SeqCst) + 1;
         let readers = readers.min(paths.len());
+        // Every file it reads is opened after this.
+        let from = self.reports.tickets.load(Ordering::SeqCst);
         // A list for each folder, so that readers stuck on the one before aren't missing from this one.
         self.line = Arc::new(Mutex::new(Line::new(paths)));
         for _ in 0..readers {
@@ -157,6 +162,7 @@ impl Tagger {
                 Next::Again
             });
         }
+        from
     }
 
     /// What to read before the rest, in place of what was asked for last.
@@ -270,6 +276,38 @@ mod tests {
             assert_eq!(d.result.is_err(), d.path == bad_tags, "the tags of {:?}", d.path);
             assert_eq!(facts[&d.path].bits, (d.path != bad_facts).then_some(8), "the facts of {:?}", d.path);
         }
+    }
+
+    #[test]
+    fn facts_that_panic_count_as_unreadable() {
+        let mut t = tagger();
+        let all = files("a", 3);
+        let bad = all[1].clone();
+        let in_facts = bad.clone();
+        t.share(all, 2, |_| Ok(Tags::default()), move |o| { assert!(o.path() != in_facts, "on purpose, for a test"); Facts::default() });
+        reports_of(&t, 3);
+        let facts: Vec<(PathBuf, bool)> = t.facts.try_iter().map(|(p, _, f)| (p, f.unreadable)).collect();
+        assert_eq!(facts.len(), 3);
+        for (p, unreadable) in facts { assert_eq!(unreadable, p == bad, "{p:?}") }
+    }
+
+    #[test]
+    fn a_reading_says_from_which_ticket_on_it_counts() {
+        let mut t = tagger();
+        let (inside, entered) = mpsc::channel();
+        let (go, told) = mpsc::channel::<()>();
+        let told = Arc::new(Mutex::new(told));
+        let first = t.share(files("old", 1), 1, move |_| {
+            let _ = inside.send(());
+            let _ = told.lock().unwrap().recv_timeout(WAIT);
+            Ok(Tags::default())
+        }, |_| Facts::default());
+        entered.recv_timeout(WAIT).unwrap();
+        let second = t.share(files("new", 4), 2, |_| Ok(Tags::default()), |_| Facts::default());
+        go.send(()).unwrap();
+        let done = reports_of(&t, 5);
+        assert!(second > first);
+        for d in done { assert_eq!(d.ticket >= second, d.path.starts_with("new"), "{:?} with {} from {second}", d.path, d.ticket) }
     }
 
     #[test]

@@ -231,16 +231,15 @@ pub fn list_all(dir: &Path, with_hidden: bool) -> io::Result<(Vec<Entry>, Vec<St
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum SortBy { #[default] Name, Size, Modified, Type, /** The person's own order, which only `arranged` knows. Here it is that of the names. */ Manual }
+pub enum SortBy { #[default] Name, Size, Modified, Type, /** The person's own order, which only `arranged` knows. Here it is that of the names. */ Manual, /** When the camera took it, which only `timeline` can tell. Here it is that of the names. */ Taken }
 
 /// Folders always come first; ties fall back to the name.
 pub fn sort(items: &mut [Entry], by: SortBy, descending: bool) {
     items.sort_by(|a, b| {
         let folders = (b.kind == Kind::Folder).cmp(&(a.kind == Kind::Folder));
-        // Drives stay in the order of their letters, also while their names arrive.
-        let names = if a.drive.is_some() && b.drive.is_some() { natural(&a.path.to_string_lossy(), &b.path.to_string_lossy()) } else { natural(&a.name, &b.name) };
+        let names = by_name(a, b);
         let key = match by {
-            SortBy::Name | SortBy::Manual => names,
+            SortBy::Name | SortBy::Manual | SortBy::Taken => names,
             SortBy::Size => a.size.cmp(&b.size),
             SortBy::Modified => a.modified.cmp(&b.modified),
             SortBy::Type => ext_of(&a.path).cmp(&ext_of(&b.path)),
@@ -249,6 +248,11 @@ pub fn sort(items: &mut [Entry], by: SortBy, descending: bool) {
             // Files of several folders can have one name, and mustn't change places by themselves.
             .then_with(|| a.path.cmp(&b.path))
     });
+}
+
+/// By name, with drives in the order of their letters, also while their names arrive.
+pub fn by_name(a: &Entry, b: &Entry) -> Ordering {
+    if a.drive.is_some() && b.drive.is_some() { natural(&a.path.to_string_lossy(), &b.path.to_string_lossy()) } else { natural(&a.name, &b.name) }
 }
 
 /// Natural order: "shot2" sorts before "shot10".

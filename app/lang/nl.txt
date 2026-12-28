@@ -2682,3 +2682,15 @@ Geheugen voor foto's
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 Zoveel foto's rond de huidige worden klaargehouden. Bij weinig vrij geheugen zijn het er minder
+
+Date order is waiting
+Sorteren op opnamedatum wacht nog
+
+Date order is waiting for {n} files. Refresh reads them now
+Sorteren op opnamedatum wacht op {n} bestand. Vernieuwen leest het nu | Sorteren op opnamedatum wacht op {n} bestanden. Vernieuwen leest ze nu
+
+{n} photos without a date taken, at the end
+{n} foto zonder opnamedatum, aan het einde | {n} foto's zonder opnamedatum, aan het einde
+
+{n} photos can't be read, so their dates aren't known
+{n} foto kan niet worden gelezen, dus de datum is niet bekend | {n} foto's kunnen niet worden gelezen, dus hun datums zijn niet bekend

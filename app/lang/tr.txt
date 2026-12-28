@@ -2682,3 +2682,15 @@ Fotoğraflar için bellek
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 Geçerli fotoğrafın çevresinde bu kadar fotoğraf hazır tutulur. Boş bellek azsa sayı düşer
+
+Date order is waiting
+Çekim tarihine göre sıralama bekliyor
+
+Date order is waiting for {n} files. Refresh reads them now
+Çekim tarihine göre sıralama {n} dosyayı bekliyor. Yenile onu şimdi okur | Çekim tarihine göre sıralama {n} dosyayı bekliyor. Yenile onları şimdi okur
+
+{n} photos without a date taken, at the end
+Çekim tarihi olmayan {n} fotoğraf sonda | Çekim tarihi olmayan {n} fotoğraf sonda
+
+{n} photos can't be read, so their dates aren't known
+{n} fotoğraf okunamıyor, bu yüzden tarihi bilinmiyor | {n} fotoğraf okunamıyor, bu yüzden tarihleri bilinmiyor

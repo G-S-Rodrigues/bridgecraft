@@ -44,6 +44,7 @@ mod sidebar;
 mod streets;
 mod together;
 mod arranged;
+mod by_date;
 mod droplets;
 mod dropped;
 mod timeline;

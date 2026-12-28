@@ -206,7 +206,9 @@ impl Bridge {
         // Watching would bring the rest after all.
         if stopped { self.watcher.rest(); self.message = t("Stopped. Refresh reads all folders").into() }
         else { self.watcher.watch(source, with_hidden, self.files.entries.clone()) }
-        self.tagger.read(self.files.entries.iter().filter(|e| to_read(e)).map(|e| e.path.clone()).collect());
+        let paths: Vec<PathBuf> = self.files.entries.iter().filter(|e| to_read(e)).map(|e| e.path.clone()).collect();
+        let from = self.tagger.read(paths.clone());
+        self.files.await_dates(paths, from);
         self.pick_dropped();
     }
 

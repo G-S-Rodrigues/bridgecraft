@@ -3,7 +3,7 @@ use super::*;
 use egui::{Key, KeyboardShortcut, Modifiers};
 
 /// A small photo that says when it was taken.
-fn photo_of(p: &Path, taken: &str, wide: u32, high: u32) {
+pub(super) fn photo_of(p: &Path, taken: &str, wide: u32, high: u32) {
     let mut jpeg = std::io::Cursor::new(vec![]);
     image::RgbImage::from_pixel(wide, high, image::Rgb([200, 90, 60])).write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
     let jpeg = jpeg.into_inner();

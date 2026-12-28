@@ -12,6 +12,8 @@ use crate::thumbs::Pic;
 use crate::widgets::{small_icon, WHOLE};
 use bridgecraft_core::drives::State;
 use bridgecraft_core::library::Place;
+use bridgecraft_core::timeline;
+use jiff::civil::DateTime;
 use bridgecraft_core::meta::Edit;
 use crate::text::size_words;
 use bridgecraft_core::entry::{day, Entry, Kind, SortBy};
@@ -216,15 +218,19 @@ impl Bridge {
     fn list_header(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let (area, _) = ui.allocate_exact_size(vec2(ui.available_width() - SCROLL_BAR, 22.0), Sense::hover());
         for (column, r) in columns(area.shrink2(vec2(6.0, 0.0))) {
-            let (name, by) = (column.title(), column.sorts());
-            let on = by == Some(self.files.sort.0);
+            let (mut name, mut by) = (column.title(), column.sorts());
+            // What the files are really in, which is the order before while the date order waits.
+            let (order, down) = self.files.sort_now();
+            // While they are by date taken, the date column is of that.
+            if column == Column::Modified && order == SortBy::Taken { (name, by) = (sort_label(SortBy::Taken), Some(SortBy::Taken)) }
+            let on = by == Some(order);
             let left = r.left_center() + vec2(if column == Column::Name { NAME_INSET } else { 0.0 }, 0.0);
             let t = ui.painter().text(left, Align2::LEFT_CENTER, name, FontId::proportional(SMALL), if on { color::GOLD } else { color::MUTED });
             let Some(by) = by else { continue };
-            if on { draw::icon(ui.painter(), if self.files.sort.1 { Icon::Down } else { Icon::Up }, t.right_center() + vec2(10.0, 0.0), 11.0, color::GOLD) }
+            if on { draw::icon(ui.painter(), if down { Icon::Down } else { Icon::Up }, t.right_center() + vec2(10.0, 0.0), 11.0, color::GOLD) }
             let resp = ui.interact(r, ui.scope_id().with(("column", column as u8)), Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("Sort by {name}", name)));
-            if resp.clicked() { acts.push(Act::Sort(by, on && !self.files.sort.1)) }
+            if resp.clicked() { acts.push(Act::Sort(by, on && !down)) }
         }
         ui.painter().hline(area.x_range(), area.max.y, Stroke::new(1.0, color::BORDER));
     }
@@ -247,7 +253,13 @@ impl Bridge {
         match self.look.view {
             View::Thumbnails | View::Filmstrip => self.cell_face(ui, &e, &tags, on, r, acts),
             View::Details => self.details_face(ui, &e, &tags, on, r, acts),
-            View::List | View::Map | View::Timeline => { self.note_on_screen(&e); let icon = self.thumbs.icon_of(&e); list_face(ui, &e, &tags, icon, r, folder.as_deref()) }
+            View::List | View::Map | View::Timeline => {
+                self.note_on_screen(&e);
+                let icon = self.thumbs.icon_of(&e);
+                // Only the List view has headings that say which date it is.
+                let taken = (self.look.view == View::List && self.files.sort_now().0 == SortBy::Taken).then(|| self.files.facts.get(&e.path).and_then(timeline::said));
+                list_face(ui, &e, &tags, icon, r, folder.as_deref(), taken)
+            }
         }
         self.outline(ui, if grid { picture_cell(r) } else { r }, on, &resp);
         if drag { self.dragging(ui, at, on, &e, r, &resp, acts) }
@@ -391,7 +403,8 @@ pub fn rating_buttons(ui: &mut Ui, rating: i8, acts: &mut Vec<Act>) {
     }
 }
 
-fn list_face(ui: &Ui, e: &Entry, tags: &Tags, icon: Option<egui::TextureId>, r: Rect, folder: Option<&str>) {
+/// With `taken` the date column is that of the date taken, which may be none.
+fn list_face(ui: &Ui, e: &Entry, tags: &Tags, icon: Option<egui::TextureId>, r: Rect, folder: Option<&str>, taken: Option<Option<DateTime>>) {
     for (column, c) in columns(r.shrink2(vec2(6.0, 0.0))) {
         let write = |x: f32, text: &str, tint| {
             let g = cut(ui, text, NAME, tint, c.max.x - x, 1);
@@ -409,7 +422,7 @@ fn list_face(ui: &Ui, e: &Entry, tags: &Tags, icon: Option<egui::TextureId>, r: 
             Column::Type if e.online_only => write(c.min.x, &tr!("Online only · {kind}", kind = type_words(&e.type_name)), color::MUTED),
             Column::Type => write(c.min.x, &type_words(&e.type_name), color::MUTED),
             Column::Size => if e.kind != Kind::Folder { write(c.min.x, &size_words(e.size), color::MUTED) },
-            Column::Modified => write(c.min.x, &e.modified.and_then(day).unwrap_or_default(), color::MUTED),
+            Column::Modified => write(c.min.x, &taken.map_or_else(|| e.modified.and_then(day), |t| t.map(|t| t.date().to_string())).unwrap_or_default(), color::MUTED),
             Column::Rating => {
                 if let Some(l) = label_color(&tags.label) { ui.painter().circle_filled(c.right_center() - vec2(8.0, 0.0), 5.0, l); }
                 if tags.rating < 0 { write(c.min.x, t("Rejected"), color::REJECTED) } else { draw::stars(ui.painter(), c.left_center(), tags.rating, color::GOLD) }

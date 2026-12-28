@@ -133,7 +133,7 @@ impl Bridge {
             Act::Zoom(z) => self.closeup.asked = Some(z),
             Act::Review(on) => self.set_review(on),
             Act::PhotoBar(on) => self.look.photo_bar = on,
-            Act::Sort(by, down) => self.files.sort_by(by, down),
+            Act::Sort(by, down) => self.sort(by, down),
             Act::Favorite(p) => self.toggle_favorite(p),
             Act::NewCollection(n) => self.new_collection(&n),
             Act::AddTo(n) => self.add_to(&n),

@@ -35,6 +35,8 @@ pub struct Facts {
     pub credits: Named,
     /// Where it was taken. This is private: think before showing it anywhere but on the map.
     pub spot: Option<Spot>,
+    /// It couldn't be opened, so what is missing here isn't known.
+    pub unreadable: bool,
 }
 
 pub fn named<'a>(list: &'a Named, name: &str) -> Option<&'a str> { list.iter().find(|n| n.0 == name).map(|n| n.1.as_str()) }
@@ -76,13 +78,14 @@ fn read_and_place(o: &mut Opened, place: bool) -> Facts {
     let (kind, ext) = (Kind::of(path), ext_of(path));
     let mut f = Facts::default();
     let mut exif = None;
+    let mut failed = false;
     if matches!(kind, Kind::Image | Kind::Raw | Kind::Layered) {
         // A JPEG's facts are all in the header that its tags are read from.
         if matches!(ext.as_str(), "jpg" | "jpeg") {
             if let Ok(header) = o.header() {
                 exif = jpeg(Cursor::new(header), &mut f);
                 if f.size.is_none() { f.size = image_size(Cursor::new(header)) }
-            }
+            } else { failed = true }
         } else {
             if let Ok(file) = o.file() {
                 let r = BufReader::new(file);
@@ -94,7 +97,7 @@ fn read_and_place(o: &mut Opened, place: bool) -> Facts {
                     _ if kind == Kind::Raw => tiff(r),
                     _ => None,
                 };
-            }
+            } else { failed = true }
             if f.size.is_none() && kind != Kind::Raw { f.size = o.file().ok().and_then(|r| image_size(BufReader::new(r))) }
         }
     }
@@ -107,6 +110,8 @@ fn read_and_place(o: &mut Opened, place: bool) -> Facts {
         match f.credits.iter_mut().find(|c| c.0 == name) { Some(c) => c.1 = value, None => f.credits.push((name, value)) }
     }
     f.credits.sort_by_key(|c| crate::xmp::CREDITS.iter().position(|x| x.1 == c.0));
+    // An online-only file is never read, so nothing failed there. Asked only after a failure.
+    f.unreadable = failed && !files::is_online_only(path);
     f
 }
 
@@ -355,6 +360,16 @@ fn short(n: f64) -> String { let s = format!("{n:.1}"); s.strip_suffix(".0").map
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_photo_that_cannot_be_opened_says_so() {
+        let d = tempfile::tempdir().unwrap();
+        for n in ["gone.jpg", "gone.png", "gone.arw"] { assert!(read(&d.path().join(n)).unreadable, "{n}") }
+        let undated = d.path().join("undated.png");
+        image::RgbImage::new(2, 2).save(&undated).unwrap();
+        for (n, text) in [("notes.txt", "x"), ("text.jpg", "no picture")] { std::fs::write(d.path().join(n), text).unwrap() }
+        for n in ["undated.png", "text.jpg", "notes.txt", "gone.mp4"] { assert!(!read(&d.path().join(n)).unreadable, "{n}") }
+    }
+
     #[test]
     fn profile_names_in_both_versions() {
         let icc = |desc: Vec<u8>| [vec![0; 128], vec![0, 0, 0, 1], b"desc".to_vec(), vec![0, 0, 0, 144, 0, 0, 0, desc.len() as u8], desc].concat();

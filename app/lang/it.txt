@@ -2682,3 +2682,15 @@ Memoria per le foto
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 Questo numero di foto intorno a quella attuale resta pronto. Con poca memoria libera sono meno
+
+Date order is waiting
+L'ordine per data di scatto è in attesa
+
+Date order is waiting for {n} files. Refresh reads them now
+L'ordine per data di scatto attende {n} file. Aggiorna lo legge ora | L'ordine per data di scatto attende {n} file. Aggiorna li legge ora
+
+{n} photos without a date taken, at the end
+{n} foto senza data di scatto, alla fine | {n} foto senza data di scatto, alla fine
+
+{n} photos can't be read, so their dates aren't known
+Impossibile leggere {n} foto, quindi la sua data non è nota | Impossibile leggere {n} foto, quindi le loro date non sono note

@@ -2682,3 +2682,15 @@ Memory for photos
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 ภาพถ่ายรอบภาพปัจจุบันจะถูกเตรียมไว้ตามจำนวนนี้ ถ้าหน่วยความจำว่างเหลือน้อย จำนวนจะลดลง
+
+Date order is waiting
+การเรียงตามวันที่ถ่ายกำลังรออยู่
+
+Date order is waiting for {n} files. Refresh reads them now
+การเรียงตามวันที่ถ่ายกำลังรอ {n} ไฟล์ รีเฟรชจะอ่านทันที
+
+{n} photos without a date taken, at the end
+{n} ภาพไม่มีวันที่ถ่าย อยู่ท้ายสุด
+
+{n} photos can't be read, so their dates aren't known
+อ่าน {n} ภาพไม่ได้ จึงไม่รู้วันที่

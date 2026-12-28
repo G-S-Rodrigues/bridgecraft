@@ -50,6 +50,9 @@ impl Refilter {
     pub fn just_ran(&mut self, took: Duration) { self.filtered = (Instant::now(), took) }
 }
 
+/// How long dates rewritten by another program must stop coming before the order follows them.
+const CALM: Duration = Duration::from_millis(500);
+
 /// How far the reading of the files' tags and facts has come.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Progress { pub read: usize, pub total: usize, /** Read, but their tags can't be. */ pub failed: usize }
@@ -119,6 +122,10 @@ pub struct Listing {
     /// Where a Shift-click selects from.
     anchor: usize,
     pub sort: (SortBy, bool),
+    /// When another program last gave a file another date, while the date order was in place.
+    rewritten: Option<Instant>,
+    /// Another wait for such dates than the usual one, for tests.
+    pub calm: Option<Duration>,
     /// The order made by dragging, if this place has one.
     pub order: Vec<PathBuf>,
     /// For the timeline: by when they were taken instead, and whether the oldest comes first.
@@ -136,6 +143,23 @@ pub struct Listing {
     pub rejected: usize,
     /// Keeps the filter when the folder changes.
     pub keep_filter: bool,
+    /// The order by date taken changes once, when every date is there. Until then the
+    /// files are where they were last shown, and these are their paths.
+    places: Vec<PathBuf>,
+    /// Files whose dates the reading under way still owes, and the ticket from which on it counts.
+    reading: HashSet<PathBuf>,
+    reading_from: Ticket,
+    /// Files that came since and have no facts yet.
+    came: HashSet<PathBuf>,
+    /// Whether the files have to be put in order again.
+    due: bool,
+    /// Photos without a date as of the last sort, and whether that is because they couldn't be read.
+    dateless: HashMap<PathBuf, bool>,
+    /// How many of those shown have no date taken, and how many couldn't be read.
+    pub undated: usize,
+    pub dates_unknown: usize,
+    /// The order the files are in, while the one that was chosen waits to take over.
+    before: Option<(SortBy, bool)>,
 }
 
 impl Listing {
@@ -250,6 +274,11 @@ impl Listing {
         self.facts.clear();
         self.problems.clear();
         self.order.clear();
+        self.places.clear();
+        self.reading.clear();
+        self.came.clear();
+        self.dateless.clear();
+        (self.due, self.before, self.rewritten) = (false, None, None);
         self.selected.clear();
         (self.cursor, self.anchor, self.from_map, self.map_trace) = (0, 0, false, false);
         if !self.keep_filter { self.filter.clear() }
@@ -266,6 +295,10 @@ impl Listing {
             if !here.contains(p) { w.saved = None } else if let Some(t) = w.shown() { self.tags.insert(p.clone(), t); }
         }
         let at = self.marks();
+        let unread: HashSet<&PathBuf> = entries.iter().filter(|e| to_read(e)).map(|e| &e.path).collect();
+        self.reading.retain(|p| unread.contains(p));
+        self.came.retain(|p| unread.contains(p));
+        self.came.extend(unread.into_iter().filter(|p| !self.facts.contains_key(*p) && !self.reading.contains(*p)).cloned());
         self.entries = entries;
         self.put_in_order();
         self.version += 1;
@@ -281,18 +314,102 @@ impl Listing {
         moved(&mut self.facts, steps);
         moved(&mut self.problems, steps);
         let to: HashMap<&PathBuf, &PathBuf> = steps.iter().map(|s| (&s.from, &s.to)).collect();
-        for p in &mut self.order { if let Some(new) = to.get(p) { *p = new.to_path_buf() } }
+        for p in self.order.iter_mut().chain(&mut self.places) { if let Some(new) = to.get(p) { *p = new.to_path_buf() } }
+        // Names decide among photos of one second, and among those without a date.
+        self.due = true;
     }
+    /// By date taken nothing moves here: `settle_dates` does that once the dates are there.
     pub fn sort_by(&mut self, by: SortBy, down: bool) {
-        self.sort = (by, down);
+        let was = std::mem::replace(&mut self.sort, (by, down));
+        // The owner's own choice doesn't wait for dates to stop changing.
+        self.rewritten = None;
         self.version += 1;
         let at = self.marks();
-        self.put_in_order();
+        if by == SortBy::Taken {
+            self.before.get_or_insert(was);
+            self.places = self.paths();
+            self.due = true;
+        } else {
+            self.places.clear();
+            self.dateless.clear();
+            (self.due, self.before) = (false, None);
+            self.put_in_order();
+        }
         self.show(at);
     }
     fn put_in_order(&mut self) {
-        // One's own order goes one way.
-        if self.sort.0 == SortBy::Manual { self.sort.1 = false; arranged::sort(&mut self.entries, &self.order) } else { entry::sort(&mut self.entries, self.sort.0, self.sort.1) }
+        match self.sort.0 {
+            // One's own order goes one way.
+            SortBy::Manual => { self.sort.1 = false; arranged::sort(&mut self.entries, &self.order) }
+            SortBy::Taken => self.put_in_places(),
+            by => entry::sort(&mut self.entries, by, self.sort.1),
+        }
+    }
+    fn paths(&self) -> Vec<PathBuf> { self.entries.iter().map(|e| e.path.clone()).collect() }
+    /// Keeps the files where they were last shown, with those that weren't there last, by name.
+    /// While another order is still in place, all of them go by that one.
+    fn put_in_places(&mut self) {
+        // In a place just opened nothing was shown before.
+        if self.places.is_empty() && !self.entries.is_empty() { self.before.get_or_insert((SortBy::Name, false)); }
+        let at: HashMap<&Path, usize> = self.places.iter().enumerate().map(|(i, p)| (p.as_path(), i)).collect();
+        match self.before {
+            // What is found later in a walk belongs among the rest, not behind it.
+            Some((by, down)) if !matches!(by, SortBy::Manual | SortBy::Taken) => entry::sort(&mut self.entries, by, down),
+            _ => self.entries.sort_by(|a, b| {
+                let folders = (b.kind == Kind::Folder).cmp(&(a.kind == Kind::Folder));
+                let (x, y) = (at.get(a.path.as_path()), at.get(b.path.as_path()));
+                folders.then_with(|| match (x, y) { (Some(x), Some(y)) => x.cmp(y), _ => y.is_some().cmp(&x.is_some()) })
+                    .then_with(|| entry::by_name(a, b)).then_with(|| a.path.cmp(&b.path))
+            }),
+        }
+        self.due |= self.entries.iter().any(|e| !at.contains_key(e.path.as_path()));
+        self.places = self.paths();
+    }
+
+    /// Reads of these are under way, and the date order waits for each. Older readings don't count.
+    pub fn await_dates(&mut self, paths: Vec<PathBuf>, from: Ticket) {
+        (self.reading, self.reading_from) = (paths.into_iter().collect(), from);
+        self.came.clear();
+        self.rewritten = None;
+    }
+    /// Whether the date order is chosen and has something left to wait for or to sort.
+    pub fn waits_for_dates(&self) -> bool { self.sort.0 == SortBy::Taken && (self.due || !self.reading.is_empty() || !self.came.is_empty()) }
+    /// Whether the reading under way still owes a date.
+    pub fn owes_dates(&self) -> bool { !self.reading.is_empty() }
+    /// How many files that came in since are still to be read.
+    pub fn newcomers(&self) -> usize { self.came.len() }
+    /// While dates that another program rewrote are left to settle, how long that still takes.
+    pub fn calm_left(&self) -> Option<Duration> {
+        self.calm.unwrap_or(CALM).checked_sub(self.rewritten?.elapsed()).filter(|left| !left.is_zero())
+    }
+    /// Puts the files in the order they were taken if that is due and every date is there, and
+    /// none has just been rewritten. Says whether anything moved.
+    pub fn settle_dates(&mut self) -> bool {
+        if self.sort.0 != SortBy::Taken || !self.due || !self.reading.is_empty() || !self.came.is_empty() || self.calm_left().is_some() { return false }
+        let at = self.marks();
+        let (facts, dateless) = (&self.facts, &mut self.dateless);
+        dateless.clear();
+        timeline::sort_by_taken(&mut self.entries, self.sort.1, |e| {
+            let f = facts.get(&e.path);
+            let taken = f.and_then(timeline::said);
+            if taken.is_none() && e.kind.is_photo() { dateless.insert(e.path.clone(), !to_read(e) || f.is_some_and(|f| f.unreadable)); }
+            taken
+        });
+        let now = self.paths();
+        let moved = now != self.places;
+        // Without a filter the places in view are the same numbers as before, so `show` can't tell.
+        if moved { self.version += 1 }
+        self.places = now;
+        self.show(at);
+        (self.due, self.before, self.rewritten) = (false, None, None);
+        moved
+    }
+    /// The order the files are really in, which is the one before while the date order waits to take over.
+    pub fn sort_now(&self) -> (SortBy, bool) { self.before.unwrap_or(self.sort) }
+    /// The same, in words that every assistants' server knows.
+    pub fn known_sort(&self) -> (SortBy, bool) {
+        let now = self.sort_now();
+        if now.0 == SortBy::Taken { (SortBy::Manual, false) } else { now }
     }
 
     /// Moves the selected files in front of the one at this place in the view, or behind the
@@ -371,7 +488,18 @@ impl Listing {
     pub fn take_facts(&mut self, path: PathBuf, ticket: Ticket, facts: Facts) -> bool {
         if !newer(&mut self.newest_facts, &path, ticket) { return false }
         self.facts_version += 1;
-        self.facts.insert(path, facts.clone()) != Some(facts)
+        let awaited = self.reading.contains(&path);
+        if ticket >= self.reading_from {
+            self.reading.remove(&path);
+            self.came.remove(&path);
+        }
+        let was = self.facts.insert(path, facts.clone());
+        if self.sort.0 == SortBy::Taken && was.as_ref().is_none_or(|w| w.taken != facts.taken || w.unreadable != facts.unreadable) {
+            self.due = true;
+            // A date that changes by itself, while the order is in place: more may follow.
+            if was.is_some() && !awaited && self.before.is_none() { self.rewritten = Some(Instant::now()) }
+        }
+        was != Some(facts)
     }
 
     fn order_by_time(&mut self) {
@@ -411,6 +539,8 @@ impl Listing {
         self.counts = self.filter.count_known(&self.entries, &self.tags, &self.facts, &known);
         self.progress = progress(&self.entries, &known, &self.problems);
         self.rejected = self.entries.iter().filter(|e| self.is_rejected(e)).count();
+        (self.undated, self.dates_unknown) = self.shown.iter().filter_map(|&i| self.dateless.get(&self.entries[i].path))
+            .fold((0, 0), |(undated, unknown), &unreadable| if unreadable { (undated, unknown + 1) } else { (undated + 1, unknown) });
         self.photos_left = self.entries.iter().zip(&known).filter(|(e, known)| !**known && e.kind.is_photo()).count();
         let [cursor, anchor] = marks.map(|p| p.and_then(|p| self.position(&p)));
         let last = self.shown.len().saturating_sub(1);
@@ -580,6 +710,206 @@ mod tests {
         l.refilter();
         assert!(!l.is_unread(&l.entries[0]));
         assert_eq!(l.progress.read, 1);
+    }
+
+    fn taken(second: u32) -> Facts { Facts { taken: Some(format!("2025-06-14 10:00:{second:02}")), ..Default::default() } }
+    fn order(l: &Listing) -> Vec<&str> { l.entries.iter().map(|e| e.name.as_str()).collect() }
+    fn paths_of(all: &[Entry]) -> Vec<PathBuf> { all.iter().map(|e| e.path.clone()).collect() }
+    /// Files that are read, taken at these seconds, and in the order of that.
+    fn dated(all: &[(&str, u32)], down: bool) -> (Listing, Vec<Entry>) {
+        let entries = files(&all.iter().map(|f| f.0).collect::<Vec<_>>());
+        let mut l = Listing::default();
+        l.replace(entries.clone());
+        for (e, f) in entries.iter().zip(all) { l.take_facts(e.path.clone(), 1, taken(f.1)); }
+        l.sort_by(SortBy::Taken, down);
+        l.settle_dates();
+        (l, entries)
+    }
+
+    #[test]
+    fn the_date_order_waits_and_changes_once() {
+        let entries = files(&["a1.jpg", "b.jpg", "c1.jpg", "d1.jpg", "e1.jpg"]);
+        let mut l = Listing::default();
+        l.replace(entries.clone());
+        l.sort_by(SortBy::Size, true);
+        l.pick(2);
+        l.toggle(0);
+        l.toggle(4);
+        l.filter.text = "1".into();
+        l.refilter();
+        l.sort_by(SortBy::Taken, false);
+        let chosen = |l: &Listing| (l.current().map(|e| e.name.clone()), l.selection().map(|e| e.name.clone()).collect::<HashSet<_>>());
+        let before = chosen(&l);
+        assert_eq!(before.1.len(), 3);
+        let names = ["a1.jpg", "b.jpg", "c1.jpg", "d1.jpg", "e1.jpg"];
+        for (n, (e, second)) in entries.iter().zip([3, 5, 1, 4, 2]).enumerate() {
+            assert_eq!((order(&l), l.sort_now().0), (names.to_vec(), SortBy::Size), "before fact {n}");
+            assert!(!l.settle_dates() && l.waits_for_dates(), "before fact {n}");
+            l.take_facts(e.path.clone(), 1, taken(second));
+            assert_eq!(chosen(&l), before);
+            // The other way round, which moves nothing now.
+            if n == 1 {
+                l.sort_by(SortBy::Taken, true);
+                assert_eq!((order(&l), l.sort_now()), (names.to_vec(), (SortBy::Size, true)));
+            }
+        }
+        assert!(l.settle_dates());
+        assert_eq!(order(&l), ["b.jpg", "d1.jpg", "a1.jpg", "e1.jpg", "c1.jpg"]);
+        assert_eq!((chosen(&l), l.sort_now(), l.waits_for_dates()), (before, (SortBy::Taken, true), false));
+        let version = l.version;
+        assert!(!l.settle_dates());
+        assert_eq!(l.version, version);
+    }
+
+    #[test]
+    fn a_late_reading_does_not_end_the_wait() {
+        let entries = files(&["a.jpg", "b.jpg", "c.jpg"]);
+        let mut l = Listing::default();
+        l.replace(entries.clone());
+        l.sort_by(SortBy::Taken, false);
+        l.await_dates(paths_of(&entries), 10);
+        let [a, b, c] = [0, 1, 2].map(|n| entries[n].path.clone());
+        l.take_facts(a, 10, taken(3));
+        l.take_facts(c, 11, taken(1));
+        l.take_facts(b.clone(), 9, taken(9));
+        assert!(!l.settle_dates() && l.waits_for_dates() && l.owes_dates());
+        assert_eq!(order(&l), ["a.jpg", "b.jpg", "c.jpg"]);
+        l.take_facts(b, 11, taken(2));
+        assert!(l.settle_dates());
+        assert_eq!(order(&l), ["c.jpg", "b.jpg", "a.jpg"]);
+    }
+
+    #[test]
+    fn files_read_again_keep_their_places() {
+        let (mut l, entries) = dated(&[("a.jpg", 1), ("b.jpg", 2), ("c.jpg", 3)], false);
+        let path = |n: usize| entries[n].path.clone();
+        assert!(!l.waits_for_dates());
+        l.replace(entries.clone());
+        l.await_dates(paths_of(&entries), 10);
+        let version = l.version;
+        for (n, ticket, second) in [(0, 10, 5), (1, 11, 4)] {
+            l.take_facts(path(n), ticket, taken(second));
+            assert!(!l.settle_dates() && l.waits_for_dates());
+            assert_eq!(order(&l), ["a.jpg", "b.jpg", "c.jpg"]);
+        }
+        l.take_facts(path(2), 12, taken(3));
+        assert!(l.settle_dates() && l.version > version);
+        assert_eq!(order(&l), ["c.jpg", "b.jpg", "a.jpg"]);
+        // Nothing has changed this time.
+        l.replace(entries.clone());
+        l.await_dates(paths_of(&entries), 20);
+        for (n, second) in [5, 4, 3].into_iter().enumerate() {
+            assert!(l.waits_for_dates());
+            l.take_facts(path(n), 20, taken(second));
+        }
+        assert!(!l.waits_for_dates() && !l.settle_dates());
+    }
+
+    #[test]
+    fn a_walk_in_parts_stays_by_name() {
+        let all = files(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+        let mut l = Listing::default();
+        l.sort_by(SortBy::Taken, false);
+        l.replace(vec![all[1].clone(), all[3].clone()]);
+        l.replace(all.clone());
+        assert_eq!((order(&l), l.sort_now()), (vec!["a.jpg", "b.jpg", "c.jpg", "d.jpg"], (SortBy::Name, false)));
+        // The date order chosen while another one is in place: what comes later goes by that one.
+        let mut l = Listing::default();
+        l.sort_by(SortBy::Name, true);
+        l.replace(vec![all[1].clone(), all[3].clone()]);
+        l.sort_by(SortBy::Taken, false);
+        l.replace(all.clone());
+        assert_eq!((order(&l), l.sort_now()), (vec!["d.jpg", "c.jpg", "b.jpg", "a.jpg"], (SortBy::Name, true)));
+    }
+
+    #[test]
+    fn a_new_file_is_last_until_it_is_read() {
+        let (mut l, mut entries) = dated(&[("a.jpg", 1), ("b.jpg", 3), ("c.jpg", 2)], true);
+        assert_eq!(order(&l), ["b.jpg", "c.jpg", "a.jpg"]);
+        entries.extend(files(&["0.jpg"]));
+        l.replace(entries.clone());
+        assert_eq!(order(&l), ["b.jpg", "c.jpg", "a.jpg", "0.jpg"]);
+        assert!(!l.settle_dates() && l.waits_for_dates());
+        // Not yet one without a date.
+        assert_eq!((l.newcomers(), l.owes_dates(), l.undated), (1, false, 0));
+        l.take_facts(entries[3].path.clone(), 5, taken(4));
+        assert!(l.settle_dates());
+        assert_eq!(order(&l), ["0.jpg", "b.jpg", "c.jpg", "a.jpg"]);
+        l.replace(entries.clone());
+        assert!(!l.settle_dates());
+        assert_eq!(order(&l), ["0.jpg", "b.jpg", "c.jpg", "a.jpg"]);
+        // Two of one name from two folders: by path, however they come.
+        let (x, y) = (files(&["n.jpg"]).remove(0), files(&["n.jpg"]).remove(0));
+        let mut two = [x.path.clone(), y.path.clone()];
+        two.sort();
+        for new in [[x.clone(), y.clone()], [y, x]] {
+            let mut l = dated(&[("a.jpg", 1)], false).0;
+            l.replace(l.entries.clone().into_iter().chain(new).collect());
+            assert_eq!(paths_of(&l.entries[1..]), two);
+        }
+        // Drives by their letters, not their names.
+        let mut drives = files(&["Zed", "Alpha"]);
+        for (d, letter) in drives.iter_mut().zip(["C:", "D:"]) { (d.drive, d.kind, d.path) = (Some(bridgecraft_core::drives::State::Ready), Kind::Folder, letter.into()) }
+        drives.reverse();
+        let mut l = Listing::default();
+        l.sort_by(SortBy::Taken, false);
+        l.replace(drives);
+        assert_eq!(order(&l), ["Zed", "Alpha"]);
+    }
+
+    #[test]
+    fn renamed_files_keep_their_places() {
+        let (mut l, entries) = dated(&[("a.jpg", 9), ("b.jpg", 8), ("x.jpg", 1), ("y.jpg", 1)], false);
+        assert_eq!(order(&l), ["x.jpg", "y.jpg", "b.jpg", "a.jpg"]);
+        let at = |name: &str| entries.iter().find(|e| e.name == name).unwrap().path.clone();
+        let other = at("a.jpg").with_file_name("c.jpg");
+        // a to b and b to c, while the two of one second swap their names.
+        let steps = [(at("a.jpg"), at("b.jpg")), (at("b.jpg"), other.clone()), (at("x.jpg"), at("y.jpg")), (at("y.jpg"), at("x.jpg"))].map(|(from, to)| Step { from, to });
+        l.follow(&steps);
+        let mut renamed = entries.clone();
+        (renamed[0].path, renamed[0].name) = (other, "c.jpg".into());
+        l.replace(renamed.clone());
+        l.await_dates(paths_of(&renamed), 10);
+        assert!(!l.settle_dates());
+        assert_eq!(order(&l), ["y.jpg", "x.jpg", "c.jpg", "b.jpg"]);
+        for e in &renamed { let facts = l.facts[&e.path].clone(); l.take_facts(e.path.clone(), 10, facts); }
+        assert!(l.settle_dates());
+        assert_eq!(order(&l), ["x.jpg", "y.jpg", "c.jpg", "b.jpg"]);
+    }
+
+    #[test]
+    fn only_another_date_sorts_again() {
+        let (mut l, mut entries) = dated(&[("a.jpg", 1), ("b.jpg", 2), ("c.jpg", 3)], false);
+        let a = entries[0].path.clone();
+        let still = |l: &mut Listing, what: &str| {
+            // Asked first: a sort that moves nothing is a sort all the same.
+            assert!(!l.waits_for_dates() && !l.settle_dates(), "{what}");
+            assert_eq!(order(l), ["a.jpg", "b.jpg", "c.jpg"], "{what}");
+        };
+        for e in &entries { l.take_tags(e.path.clone(), 2, rated(0)); }
+        l.take_tags(a.clone(), 3, rated(4));
+        still(&mut l, "a star");
+        l.take_tags(a.clone(), 4, Tags { label: "Red".into(), ..Default::default() });
+        still(&mut l, "a label");
+        l.filter.text = "a".into();
+        l.refilter();
+        still(&mut l, "a filter");
+        l.filter.text.clear();
+        l.refilter();
+        l.take_facts(a.clone(), 5, Facts { size: Some([3, 2]), ..taken(1) });
+        still(&mut l, "another width");
+        entries[0].modified = None;
+        l.replace(entries.clone());
+        still(&mut l, "a new stamp");
+        l.mark(&a, Edit::Rating(-1));
+        still(&mut l, "a mark that waits");
+        assert_eq!(l.tags_of(&a).rating, -1);
+        let version = l.version;
+        // Without the wait for more rewritten dates.
+        l.calm = Some(Duration::ZERO);
+        l.take_facts(a, 6, taken(9));
+        assert!(l.settle_dates() && l.version > version);
+        assert_eq!(order(&l), ["b.jpg", "c.jpg", "a.jpg"]);
     }
 
     #[test]

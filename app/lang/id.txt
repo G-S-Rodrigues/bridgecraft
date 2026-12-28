@@ -2682,3 +2682,15 @@ Memori untuk foto
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 Sebanyak ini foto di sekitar foto saat ini selalu disiapkan. Jika sisa memori sedikit, jumlahnya berkurang
+
+Date order is waiting
+Urutan tanggal pengambilan masih menunggu
+
+Date order is waiting for {n} files. Refresh reads them now
+Urutan tanggal pengambilan menunggu {n} berkas. Segarkan membacanya sekarang
+
+{n} photos without a date taken, at the end
+{n} foto tanpa tanggal pengambilan, di akhir
+
+{n} photos can't be read, so their dates aren't known
+{n} foto tidak bisa dibaca, jadi tanggalnya tidak diketahui

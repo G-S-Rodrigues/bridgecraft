@@ -2683,3 +2683,15 @@ Memory for photos
 
 This many photos around the current one are kept ready. With little free memory it is fewer
 現在の写真の前後をこの枚数だけ準備しておきます。空きメモリが少ないと枚数は減ります
+
+Date order is waiting
+撮影日での並べ替えは待機中です
+
+Date order is waiting for {n} files. Refresh reads them now
+撮影日での並べ替えは {n} 個のファイルを待っています。更新するとすぐに読み込みます
+
+{n} photos without a date taken, at the end
+撮影日のない写真 {n} 枚は最後にあります
+
+{n} photos can't be read, so their dates aren't known
+{n} 枚の写真を読み込めないため、撮影日がわかりません
