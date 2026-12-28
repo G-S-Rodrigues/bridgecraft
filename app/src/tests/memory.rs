@@ -518,13 +518,15 @@ fn moving_photos_away_keeps_the_others_ready() {
     let before: Vec<usize> = (0..24).map(|i| count(&b, &format!("p{i:03}.png"))).collect();
     let moved = |s: &Screen, b: &mut Bridge, left: usize| {
         frames(s, b, "moved", |b| !b.moving.is_busy() && b.files.entries.len() == left);
-        // Moving the photo in review leaves none current, so one is picked, as with an arrow key.
-        if b.files.current().is_none() { pick(b, "p006.png") }
         frames(s, b, "all kept", |b| b.thumbs.kept_photos() == left && b.thumbs.loading() == 0);
         s.rest(b);
         each_has_its_own(b);
     };
+    let next = named(&b, "p006.png");
     b.act(Act::MoveFiles(beside.clone(), false));
+    frames(&s, &mut b, "it is away", |b| !b.moving.is_busy() && b.files.entries.len() == 23);
+    assert!(b.files.current().is_some_and(|e| e.path == next), "the next one comes up, as after a Delete: {}", b.message);
+    assert!(b.thumbs.state_of(&next, b.look.thumb).0, "ready at once");
     moved(&s, &mut b, 23);
     assert!(beside.join("p005.png").exists(), "{}", b.message);
     b.act(Act::UndoRename);
