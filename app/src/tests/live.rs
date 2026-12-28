@@ -341,10 +341,15 @@ fn real_photos_keep_up() {
     }
 }
 
+/// Eight flat pictures, quick to enlarge also in an unoptimised build.
+fn eight_strips(dir: &Path) {
+    for i in 0..8 { image::RgbImage::from_fn(360, 24, |x, y| image::Rgb([x as u8, y as u8, 90])).save(dir.join(format!("{i}.png"))).unwrap() }
+}
+
 #[test]
 fn a_folder_of_photos_can_be_measured() {
     let d = scratch();
-    for i in 0..8 { picture(&d.join(format!("{i}.png"))) }
+    eight_strips(&d);
     // Each step waits as long as the first photo may take, so that "became sharp" is no hidden
     // time limit on a busy computer with an unoptimised build.
     let m = measure_folder(&d, true, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20), None);
@@ -360,7 +365,7 @@ fn a_folder_of_photos_can_be_measured() {
 #[test]
 fn a_folder_can_be_measured_without_the_photo_bar() {
     let d = scratch();
-    for i in 0..8 { picture(&d.join(format!("{i}.png"))) }
+    eight_strips(&d);
     let m = measure_folder(&d, false, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20), None);
     assert!(!m.bar, "it ran without the photo bar");
     assert_eq!((m.photos, m.steps.len()), (8, 5));
