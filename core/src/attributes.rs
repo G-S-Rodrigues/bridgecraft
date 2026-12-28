@@ -281,10 +281,10 @@ fn swap_by(replace: impl FnOnce(&Path, &Path, &Path) -> io::Result<()>, new: &Pa
     if replace(new, old, &kept).is_err() {
         if is_taken(&kept) {
             // It stopped halfway. Something else may have the name by now, so nothing is replaced.
-            rename_new(new, old).inspect_err(|_| { let _ = twice(|| rename_new(&kept, old)); }).map_err(&said)?;
+            rename_new(new, old).inspect_err(|_| { let _ = twice(|| rename_new(&kept, old)); }).map_err(said)?;
         } else {
             // Some disks, such as those of cameras and networks, can't do this. A rename can still save the contents.
-            std::fs::rename(new, old).inspect_err(|_| if !old.is_file() { let _ = rename_new(new, &kept); }).map_err(&said)?;
+            std::fs::rename(new, old).inspect_err(|_| if !old.is_file() { let _ = rename_new(new, &kept); }).map_err(said)?;
         }
     }
     if old.is_file() { let _ = twice(|| remove_if_there(&kept)); }
