@@ -154,3 +154,35 @@ fn opening_one_says_that_it_downloads() {
     s.click_text(&mut b, "Cancel");
     assert!(b.forms.dialog == Dialog::None && unread(&mut b, &d));
 }
+
+#[test]
+fn the_photo_bar_opens_nothing_that_is_online_only() {
+    let (d, _home, s, mut b) = desk(View::Thumbnails, SIZE);
+    let at = names(&b).iter().position(|n| *n == "a.jpg").unwrap();
+    b.act(Act::Pick(at));
+    b.act(Act::Review(true));
+    s.rest(&mut b);
+    // The mark of a file that isn't here, small, in the bar at the bottom of the window.
+    let clouds = |b: &mut Bridge| s.shapes(b, vec![]).into_iter().filter_map(|c| match c.shape {
+        egui::Shape::Circle(c) if c.radius == 10.0 && c.center.y > SIZE.y - 140.0 => Some(c.center),
+        _ => None,
+    }).collect::<Vec<_>>();
+    let nothing_asked = |b: &mut Bridge| assert!(["b.jpg", "c.jpg"].iter().all(|n| !b.thumbs.asked_of(&d.join(n))), "a picture was asked for");
+    s.rest(&mut b);
+    nothing_asked(&mut b);
+    assert_eq!(clouds(&mut b).len(), 2);
+    for name in ["b.jpg", "c.jpg"] {
+        b.act(Act::Step(1));
+        s.rest(&mut b);
+        assert_eq!(current(&b), name);
+        nothing_asked(&mut b);
+    }
+    for n in 0..2 {
+        let cloud = clouds(&mut b)[n];
+        s.click(&mut b, cloud);
+        s.rest(&mut b);
+        assert_eq!(current(&b), ["b.jpg", "c.jpg"][n]);
+        nothing_asked(&mut b);
+    }
+    assert!(unread(&mut b, &d));
+}

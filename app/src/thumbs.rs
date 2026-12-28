@@ -234,6 +234,11 @@ fn has_own_icon(path: &Path, kind: Kind) -> bool {
     kind == Kind::Folder || matches!(ext_of(path).as_str(), "" | "app" | "cur" | "exe" | "ico" | "lnk" | "msi" | "scr" | "url")
 }
 
+/// What an icon is remembered by.
+fn icon_name(path: &Path, kind: Kind) -> PathBuf {
+    if has_own_icon(path, kind) { path.to_path_buf() } else { format!("*.{}", ext_of(path)).into() }
+}
+
 impl Thumbs {
     /// Thumbnails that took a while are `kept` for the next time, if there is a place for them.
     pub fn new(ctx: &egui::Context, kept: Option<Kept>) -> Self {
@@ -342,6 +347,18 @@ impl Thumbs {
         if added { self.queue.1.notify_all() }
     }
 
+    /// How many pictures are still loading, whether or not they were asked for in the last frame.
+    #[cfg(test)]
+    pub fn loading(&self) -> usize { self.slots.iter().filter(|(k, s)| k.1 != Want::Icon && matches!(s.pic, Pic::Loading)).count() }
+    /// The photos that wait in the bar's line.
+    #[cfg(test)]
+    pub fn bar_waiting(&self) -> Vec<PathBuf> { self.queue.0.lock().unwrap().bar.iter().map(|j| j.from.clone()).collect() }
+    /// Whether any picture of this file has been asked for.
+    #[cfg(test)]
+    pub fn asked_of(&self, path: &Path) -> bool { self.slots.keys().any(|k| k.1 != Want::Icon && k.0 == path) }
+    #[cfg(test)]
+    pub fn icons_asked(&self) -> usize { self.slots.keys().filter(|k| k.1 == Want::Icon).count() }
+
     /// What was decoded, in the order it was begun.
     #[cfg(test)]
     pub fn decoded(&self) -> Vec<(PathBuf, u32)> { self.queue.0.lock().unwrap().decoded.clone() }
@@ -378,12 +395,28 @@ impl Thumbs {
 
     /// The icon the system uses for a file.
     pub fn icon(&mut self, path: &Path, kind: Kind) -> Option<egui::TextureId> {
-        let name = if has_own_icon(path, kind) { path.to_path_buf() } else { format!("*.{}", ext_of(path)).into() };
+        let name = icon_name(path, kind);
         if let Pic::Ready(t) = self.request((name, Want::Icon), path) { Some(t.id()) } else { None }
     }
     /// None for a file that is online only, since asking for it could download the file,
     /// and for a drive, which might not answer.
     pub fn icon_of(&mut self, e: &Entry) -> Option<egui::TextureId> { if e.online_only || e.drive.is_some() { None } else { self.icon(&e.path, e.kind) } }
+
+    /// An icon that is in memory. Asks the system for nothing.
+    pub fn icon_there(&mut self, e: &Entry) -> Option<egui::TextureId> {
+        if e.online_only || e.drive.is_some() { return None }
+        let clock = self.clock;
+        let slot = self.slots.get_mut(&(icon_name(&e.path, e.kind), Want::Icon))?;
+        let Pic::Ready(t) = &slot.pic else { return None };
+        slot.used = clock;
+        Some(t.id())
+    }
+
+    /// Whether no picture of this file can be had: one failed, and none is on its way.
+    pub fn failed(&self, path: &Path) -> bool {
+        let pics = [THUMB, SHARP, PREVIEW].map(|s| self.slots.get(&(path.to_path_buf(), Want::Picture(s))).map(|s| &s.pic));
+        pics.iter().any(|p| matches!(p, Some(Pic::Failed))) && !pics.iter().any(|p| matches!(p, Some(Pic::Loading)))
+    }
 
     fn request(&mut self, key: Key, from: &Path) -> &Pic {
         let clock = self.clock;

@@ -32,7 +32,7 @@ const NAME_INSET: f32 = 24.0;
 pub const SCROLL_BAR: f32 = 14.0;
 pub const USUAL_WINDOW: f32 = 1360.0;
 
-fn fit(size: Vec2, into: Rect) -> Rect {
+pub fn fit(size: Vec2, into: Rect) -> Rect {
     let s = (into.width() / size.x).min(into.height() / size.y);
     Rect::from_center_size(into.center(), size * s)
 }
@@ -106,6 +106,21 @@ fn columns(area: Rect) -> Vec<(Column, Rect)> {
     out
 }
 
+/// What stands for a file without a picture: the system's icon if there is one, or else a card of our own.
+pub fn stand_in(painter: &egui::Painter, e: &Entry, area: Rect, icon: Option<egui::TextureId>) {
+    let side = area.width().min(area.height());
+    if let Some(icon) = icon {
+        painter.image(icon, Rect::from_center_size(area.center(), vec2(side, side) * 0.8), WHOLE, Color32::WHITE);
+    } else if e.kind == Kind::Folder {
+        let side = side * 0.62;
+        let r = Rect::from_center_size(area.center(), vec2(side, side * 0.7));
+        painter.rect_filled(Rect::from_min_size(r.min - vec2(0.0, side * 0.08), vec2(side * 0.42, side * 0.2)), 4.0, Color32::from_rgb(120, 98, 74));
+        painter.rect_filled(r, 5.0, Color32::from_rgb(160, 128, 92));
+    } else {
+        draw::card(painter, area, e.kind, &ending(e));
+    }
+}
+
 impl Bridge {
     /// Draws a picture, the system's icon for the file, or a card of our own.
     pub fn picture(&mut self, ui: &Ui, e: &Entry, size: u32, area: Rect) {
@@ -132,22 +147,13 @@ impl Bridge {
             }
             if coming { return }
         }
-        let side = area.width().min(area.height());
-        if let Some(icon) = self.thumbs.icon_of(e) {
-            painter.image(icon, Rect::from_center_size(area.center(), vec2(side, side) * 0.8), WHOLE, Color32::WHITE);
-        } else if e.kind == Kind::Folder {
-            let side = side * 0.62;
-            let r = Rect::from_center_size(area.center(), vec2(side, side * 0.7));
-            painter.rect_filled(Rect::from_min_size(r.min - vec2(0.0, side * 0.08), vec2(side * 0.42, side * 0.2)), 4.0, Color32::from_rgb(120, 98, 74));
-            painter.rect_filled(r, 5.0, Color32::from_rgb(160, 128, 92));
-        } else {
-            draw::card(&painter, area, e.kind, &ending(e));
-        }
+        let icon = self.thumbs.icon_of(e);
+        stand_in(&painter, e, area, icon);
     }
 
     /// The mark for a file that isn't on this computer, with the picture we had
     /// before it went away, or else a card.
-    fn picture_online(&mut self, painter: &egui::Painter, e: &Entry, area: Rect) {
+    pub fn picture_online(&mut self, painter: &egui::Painter, e: &Entry, area: Rect) {
         const WORDS: f32 = 96.0;
         const HIGH: f32 = 20.0;
         const SIDE: f32 = 16.0;
@@ -248,7 +254,7 @@ impl Bridge {
         self.item_events(ui, at, on, resp.on_hover_text(match &folder { Some(f) => format!("{}\n{}", told(&e), tr!("in {folder}", folder = f)), None => told(&e) }), acts);
     }
 
-    fn note_on_screen(&mut self, e: &Entry) {
+    pub fn note_on_screen(&mut self, e: &Entry) {
         if self.files.is_unread(e) { self.look.on_screen.push(e.path.clone()) }
     }
 
@@ -362,7 +368,7 @@ impl Bridge {
 }
 
 /// The label and rating. On a selected file every star can be clicked.
-fn rating_row(ui: &mut Ui, e: &Entry, tags: &Tags, on: bool, row: Rect, acts: &mut Vec<Act>) {
+pub fn rating_row(ui: &mut Ui, e: &Entry, tags: &Tags, on: bool, row: Rect, acts: &mut Vec<Act>) {
     if is_away(e) { ui.painter().text(row.left_center(), Align2::LEFT_CENTER, type_words(&e.type_name), FontId::proportional(SMALL), color::MUTED); }
     if e.kind == Kind::Folder { return }
     let dot = label_color(&tags.label);

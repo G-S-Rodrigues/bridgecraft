@@ -184,7 +184,8 @@ impl Bridge {
 
     fn set_review(&mut self, on: bool) {
         self.review = on && self.can_review();
-        self.look.reveal = true
+        self.look.reveal = true;
+        self.film.centred = None
     }
 
     fn speak(&mut self, l: Option<&'static Language>) {

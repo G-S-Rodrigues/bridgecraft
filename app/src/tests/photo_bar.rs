@@ -1,12 +1,20 @@
 //! The row of small photos below the large one, the number of the photo, and the line under it.
 use super::*;
 use crate::lang;
+use egui::{Key, Modifiers};
 
 /// A photo that is cheap to decode and to enlarge.
 fn strip(p: &Path) { image::RgbImage::from_fn(360, 4, |x, _| image::Rgb([x as u8, 90, 90])).save(p).unwrap() }
 
 /// The window on a folder with these files. A name that ends in `/` is a folder.
 fn desk(files: &[&str], size: egui::Vec2) -> (Scratch, Screen, Bridge) {
+    let (home, s, mut b) = unseen(files, size);
+    s.rest(&mut b);
+    (home, s, b)
+}
+
+/// The same before the grid was ever drawn, so that it hasn't asked for any picture.
+fn unseen(files: &[&str], size: egui::Vec2) -> (Scratch, Screen, Bridge) {
     let home = scratch();
     let dir = home.join("in");
     fs::create_dir(&dir).unwrap();
@@ -14,6 +22,8 @@ fn desk(files: &[&str], size: egui::Vec2) -> (Scratch, Screen, Bridge) {
         let p = dir.join(n);
         match Path::new(n).extension().and_then(|e| e.to_str()) {
             _ if n.ends_with('/') => fs::create_dir(p).unwrap(),
+            // To measure the large photo's place, one that is higher than a strip.
+            Some("png") if n.starts_with("big") => picture(&p),
             Some("png" | "jpg") => strip(&p),
             _ => fs::write(p, "words").unwrap(),
         }
@@ -21,7 +31,6 @@ fn desk(files: &[&str], size: egui::Vec2) -> (Scratch, Screen, Bridge) {
     let s = Screen::new(size);
     let mut b = open(&s.ctx, &dir, &home);
     settle_files(&mut b);
-    s.rest(&mut b);
     (home, s, b)
 }
 
@@ -118,4 +127,266 @@ fn nothing_overlaps_in_the_line_below() {
         }
         lang::set(&lang::ALL[0]);
     }
+}
+
+/// Names of so many photos.
+fn numbered_files(many: usize) -> Vec<String> { (0..many).map(|i| format!("p{i:03}.png")).collect() }
+fn desk_of(many: usize, size: egui::Vec2) -> (Scratch, Screen, Bridge) { desk(&numbered_files(many).iter().map(String::as_str).collect::<Vec<_>>(), size) }
+fn unseen_of(many: usize, size: egui::Vec2) -> (Scratch, Screen, Bridge) { unseen(&numbered_files(many).iter().map(String::as_str).collect::<Vec<_>>(), size) }
+
+/// Frames until no picture is on its way, then as many as things take to come to rest.
+fn loaded(s: &Screen, b: &mut Bridge) {
+    let start = Instant::now();
+    loop {
+        s.rest(b);
+        if b.thumbs.loading() == 0 { break }
+        assert!(start.elapsed() < WAIT, "never happened: all loaded");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    s.rest(b);
+}
+
+/// The one gold edge as wide as a photo's place in the bar, if there is one.
+fn outline(s: &Screen, b: &mut Bridge) -> Rect {
+    let all: Vec<Rect> = s.blocks(b).into_iter().filter(|r| r.edge == color::GOLD && (r.at.width() - 108.0).abs() < 0.5).map(|r| r.at).collect();
+    assert_eq!(all.len(), 1, "the current photo is outlined in the bar");
+    all[0]
+}
+fn middle_at(s: &Screen, b: &mut Bridge, x: f32) {
+    let at = outline(s, b).center().x;
+    assert!((at - x).abs() <= 1.0, "the outline's middle is at {at}, not {x}");
+}
+/// The large photo's rectangle.
+fn photo(s: &Screen, b: &mut Bridge) -> Rect {
+    loaded(s, b);
+    let drawn = s.shapes(b, vec![]).into_iter().filter(|c| c.shape.texture_id() != egui::TextureId::default()).map(|c| c.shape.visual_bounding_rect());
+    drawn.max_by(|a, b| a.area().total_cmp(&b.area())).expect("a photo")
+}
+fn key_event(k: Key, pressed: bool, repeat: bool) -> egui::Event { egui::Event::Key { key: k, physical_key: None, pressed, repeat, modifiers: Modifiers::NONE } }
+/// A key pressed and let go again, or else the next press would count as holding it.
+fn tap(s: &Screen, b: &mut Bridge, k: Key) { s.frame(b, vec![key_event(k, true, false), key_event(k, false, false)]); }
+fn turn_wheel(s: &Screen, b: &mut Bridge, over: egui::Pos2, by: f32) {
+    s.frame(b, vec![egui::Event::PointerMoved(over)]);
+    s.frame(b, vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, by), modifiers: Default::default(), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel }]);
+    for _ in 0..30 { s.frame(b, vec![]); }
+}
+
+#[test]
+fn the_current_photo_stays_in_the_middle() {
+    let (_home, mut s, mut b) = desk_of(40, vec2(1360.0, 860.0));
+    b.act(Act::Pick(20));
+    b.act(Act::Review(true));
+    middle_at(&s, &mut b, 680.0);
+    b.act(Act::Step(1));
+    middle_at(&s, &mut b, 680.0);
+    s.size = vec2(1100.0, 860.0);
+    middle_at(&s, &mut b, 550.0);
+    s.size = vec2(1360.0, 860.0);
+
+    b.act(Act::Pick(0));
+    let first = outline(&s, &mut b);
+    assert!(first.min.x >= 0.0 && first.min.x <= 12.0, "at the left edge: {first:?}");
+    b.act(Act::Pick(39));
+    let last = outline(&s, &mut b);
+    assert!(last.max.x <= 1360.0 && last.max.x >= 1348.0, "at the right edge: {last:?}");
+
+    b.act(Act::Pick(20));
+    let at = outline(&s, &mut b);
+    turn_wheel(&s, &mut b, at.center(), -300.0);
+    assert_eq!(b.files.cursor, 20);
+    let slid = outline(&s, &mut b).center().x;
+    assert!(slid < 600.0, "the wheel slides the row: {slid}");
+    tap(&s, &mut b, Key::ArrowRight);
+    assert_eq!(b.files.cursor, 21);
+    middle_at(&s, &mut b, 680.0);
+
+    turn_wheel(&s, &mut b, pos2(680.0, at.center().y), -300.0);
+    b.act(Act::Review(false));
+    s.rest(&mut b);
+    b.act(Act::Review(true));
+    middle_at(&s, &mut b, 680.0);
+
+    for (many, places) in [(1, vec![680.0]), (3, vec![564.0, 680.0, 796.0])] {
+        let (_home, s, mut b) = desk_of(many, vec2(1360.0, 860.0));
+        b.act(Act::Pick(0));
+        b.act(Act::Review(true));
+        for (i, x) in places.into_iter().enumerate() {
+            b.act(Act::Pick(i));
+            middle_at(&s, &mut b, x);
+        }
+    }
+}
+
+#[test]
+fn the_bar_leaves_the_photo_its_room() {
+    let size = vec2(820.0, 520.0);
+    let (_home, s, mut b) = desk(&["big1.png", "big2.png"], size);
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    loaded(&s, &mut b);
+    let cell = outline(&s, &mut b);
+    assert!(cell.max.y < size.y && size.y - cell.min.y <= 140.0, "bar and line: {cell:?}");
+    let with = photo(&s, &mut b);
+    assert!(with.max.y <= cell.min.y, "{with:?} above {cell:?}");
+    b.look.photo_bar = false;
+    assert!(photo(&s, &mut b).height() > with.height() + 50.0);
+}
+
+fn click_with(s: &Screen, b: &mut Bridge, at: egui::Pos2, modifiers: Modifiers) {
+    let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers };
+    s.frame(b, vec![egui::Event::PointerMoved(at)]);
+    s.frame(b, vec![button(true)]);
+    s.frame(b, vec![button(false)]);
+}
+
+#[test]
+fn a_click_in_the_bar_goes_there() {
+    let (_home, s, mut b) = desk_of(30, vec2(1360.0, 860.0));
+    b.act(Act::Pick(10));
+    b.act(Act::Review(true));
+    let two_on = |s: &Screen, b: &mut Bridge| outline(s, b).center() + vec2(2.0 * 116.0, 0.0);
+    for (modifiers, to) in [(Modifiers::NONE, 12), (Modifiers::COMMAND, 14), (Modifiers::SHIFT, 16)] {
+        let at = two_on(&s, &mut b);
+        click_with(&s, &mut b, at, modifiers);
+        assert_eq!((b.files.cursor, b.files.selected.len()), (to, 1));
+        middle_at(&s, &mut b, 680.0);
+    }
+    let at = two_on(&s, &mut b);
+    s.click(&mut b, at);
+    s.click(&mut b, at);
+    assert!(b.review && b.forms.dialog == Dialog::None && b.message.is_empty(), "a double click opens nothing: {}", b.message);
+    s.rest(&mut b);
+    let before = b.files.cursor;
+    tap(&s, &mut b, Key::ArrowRight);
+    assert_eq!(b.files.cursor, before + 1);
+}
+
+#[test]
+fn marks_show_in_the_bar_at_once() {
+    let (_home, s, mut b) = desk_of(5, vec2(1360.0, 860.0));
+    b.act(Act::Pick(2));
+    b.act(Act::Review(true));
+    let cell = outline(&s, &mut b);
+    /// What is drawn under the picture of the cell from `left`: stars, the dot of a label, and "Rejected".
+    fn marks(s: &Screen, b: &mut Bridge, under: Rect) -> (usize, Vec<egui::Color32>, bool) {
+        let (mut stars, mut dots, mut rejected) = (0, vec![], false);
+        for c in s.shapes(b, vec![]) {
+            if !under.contains(c.shape.visual_bounding_rect().center()) { continue }
+            match &c.shape {
+                egui::Shape::Mesh(m) if m.vertices.iter().all(|v| v.color == color::GOLD) => stars += 1,
+                egui::Shape::Circle(c) => dots.push(c.fill),
+                egui::Shape::Text(t) => rejected |= t.galley.text() == "Rejected",
+                _ => {}
+            }
+        }
+        (stars, dots, rejected)
+    }
+    let below = |r: Rect| Rect::from_min_max(pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y + 19.0));
+    let red = crate::theme::label_color("Red").unwrap();
+    assert_eq!(marks(&s, &mut b, below(cell)), (0, vec![], false));
+    b.act(Act::Tag(Edit::Rating(3)));
+    assert_eq!(marks(&s, &mut b, below(cell)), (3, vec![], false));
+    b.act(Act::Tag(Edit::Label("Red".into())));
+    assert_eq!(marks(&s, &mut b, below(cell)), (3, vec![red], false));
+    b.act(Act::Tag(Edit::Rating(-1)));
+    assert_eq!(marks(&s, &mut b, below(cell)), (0, vec![red], true));
+
+    let next = b.files.at(3).unwrap().path.clone();
+    b.files.tags.insert(next, bridgecraft_core::xmp::Tags { rating: 2, ..Default::default() });
+    assert_eq!(marks(&s, &mut b, below(cell).translate(vec2(116.0, 0.0))), (2, vec![], false));
+}
+
+#[test]
+fn the_grid_shows_the_photo_the_bar_ended_at() {
+    let (_home, s, mut b) = desk_of(200, vec2(1360.0, 860.0));
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    outline(&s, &mut b);
+    b.act(Act::Pick(150));
+    outline(&s, &mut b);
+    b.act(Act::Review(false));
+    assert!(shows(&s, &mut b, "p150.png"));
+}
+
+/// Where in what was decoded each photo's large and small picture stand.
+fn twice(decoded: &[(PathBuf, u32)]) -> Vec<&PathBuf> {
+    let mut seen = std::collections::HashSet::new();
+    decoded.iter().map(|d| &d.0).filter(|p| !seen.insert(*p)).collect()
+}
+/// Photos whose small picture was begun after their large one.
+fn small_after_large(decoded: &[(PathBuf, u32)]) -> Vec<&PathBuf> {
+    let large = |d: &(PathBuf, u32)| d.1 == crate::thumbs::PREVIEW;
+    decoded.iter().enumerate().filter(|(i, d)| !large(d) && decoded[..*i].iter().any(|e| large(e) && e.0 == d.0)).map(|(_, d)| &d.0).collect()
+}
+fn all_there(b: &mut Bridge, places: std::ops::RangeInclusive<usize>) {
+    for i in places {
+        let p = b.files.at(i).unwrap().path.clone();
+        assert!(b.thumbs.there(&p).is_some(), "no picture at {i}");
+    }
+}
+
+#[test]
+fn no_photo_is_decoded_twice() {
+    let (_home, s, mut b) = unseen_of(40, vec2(1360.0, 860.0));
+    b.act(Act::Pick(20));
+    b.act(Act::Review(true));
+    loaded(&s, &mut b);
+    all_there(&mut b, 15..=25);
+    let decoded = b.thumbs.decoded();
+    assert_eq!(twice(&decoded), Vec::<&PathBuf>::new());
+    assert_eq!(decoded.iter().filter(|d| d.1 == crate::thumbs::PREVIEW).count(), 12, "{decoded:?}");
+    for _ in 0..8 {
+        b.act(Act::Step(1));
+        loaded(&s, &mut b);
+    }
+    assert_eq!(twice(&b.thumbs.decoded()), Vec::<&PathBuf>::new());
+    b.act(Act::Pick(2));
+    loaded(&s, &mut b);
+    all_there(&mut b, 0..=7);
+    assert_eq!(small_after_large(&b.thumbs.decoded()), Vec::<&PathBuf>::new());
+}
+
+#[test]
+fn other_files_have_an_icon_in_the_bar() {
+    let (_home, s, mut b) = unseen(&["a/", "b.png", "c.txt", "d.png", "e.mp4", "f.pdf", "g.png"], vec2(1360.0, 860.0));
+    pick(&mut b, "d.png");
+    b.act(Act::Review(true));
+    loaded(&s, &mut b);
+    outline(&s, &mut b);
+    let others: Vec<PathBuf> = b.files.entries.iter().filter(|e| !e.kind.is_photo()).map(|e| e.path.clone()).collect();
+    assert_eq!(others.len(), 4);
+    assert!(b.thumbs.decoded().iter().all(|d| !others.contains(&d.0)));
+    assert!(others.iter().all(|p| !b.thumbs.asked_of(p)));
+    assert_eq!(b.thumbs.icons_asked(), 0);
+    assert!(shows(&s, &mut b, "TXT"), "a card of our own");
+}
+
+#[test]
+fn a_held_arrow_leaves_nothing_behind() {
+    let (_home, s, mut b) = unseen_of(60, vec2(1360.0, 860.0));
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    s.frame(&mut b, vec![]);
+    for n in 0..40 {
+        let cursor = b.files.cursor;
+        s.frame(&mut b, vec![key_event(Key::ArrowRight, true, n > 0)]);
+        // What was in the bar's sight in that frame.
+        let from = (cursor as f32 * 116.0 - (1344.0 - 108.0) / 2.0).max(0.0);
+        let sight = (from / 116.0) as usize..((from + 1344.0) / 116.0).ceil() as usize;
+        for p in b.thumbs.bar_waiting() {
+            let at = b.files.position(&p).unwrap();
+            assert!(sight.contains(&at), "{at} waits, out of sight {sight:?}");
+        }
+    }
+    s.frame(&mut b, vec![key_event(Key::ArrowRight, false, false)]);
+    assert_eq!(b.files.cursor, 40);
+    loaded(&s, &mut b);
+    for i in 37..=48 {
+        let p = b.files.at(i).unwrap().path.clone();
+        assert!(b.thumbs.state_of(&p, b.look.thumb).0, "no large picture at {i}");
+    }
+    // And the row followed: its current photo is outlined, with a picture on each side.
+    outline(&s, &mut b);
+    all_there(&mut b, 35..=45);
+    assert_eq!(small_after_large(&b.thumbs.decoded()), Vec::<&PathBuf>::new());
 }

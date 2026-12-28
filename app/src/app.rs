@@ -76,6 +76,8 @@ pub struct Look {
     pub drag: Option<Option<usize>>,
     /// The folder in the sidebar that they are held over.
     pub drag_to: Option<PathBuf>,
+    /// The row of small photos in the large view.
+    pub photo_bar: bool,
     /// Remembered, unlike the rest here.
     pub hidden_files: bool,
     pub left_open: bool,
@@ -90,7 +92,7 @@ impl Default for Look {
     fn default() -> Look {
         Look {
             view: View::Thumbnails, cell: 170.0, columns: 1, captions: true, grid_lines: false, thumb: SHARP, reveal: false, on_screen: vec![], drag: None, drag_to: None,
-            hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
+            photo_bar: true, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
         }
     }
 }
