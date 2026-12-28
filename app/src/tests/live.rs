@@ -206,7 +206,7 @@ fn a_large_folder_stays_quick() {
 }
 
 /// What a folder of photos took. Holds counts and times only, never a name.
-struct Measured { photos: usize, screen: Option<Duration>, on_screen: usize, read: (usize, Duration), steps: Vec<Step> }
+struct Measured { bar: bool, photos: usize, screen: Option<Duration>, on_screen: usize, read: (usize, Duration), steps: Vec<Step> }
 /// `sharp` is None if the next step came first.
 struct Step { sharp: Option<Duration>, blank_frames: usize }
 
@@ -216,7 +216,7 @@ const FRAME: Duration = Duration::from_millis(7);
 /// Opens `folder` in a window of 1920 by 1080, reads it, and goes through its photos in review,
 /// one every `pace`. A step waits up to `most_waiting` for its photo to be sharp: the next press
 /// is held back only if that is longer than the pace. Only reads the folder.
-fn measure_folder(folder: &Path, steps: usize, pace: Duration, most_waiting: Duration, most_reading: Duration) -> Measured {
+fn measure_folder(folder: &Path, bar: bool, steps: usize, pace: Duration, most_waiting: Duration, most_reading: Duration) -> Measured {
     let home = scratch();
     let s = Screen::new(vec2(1920.0, 1080.0));
     // A frame, or a wait for the next one. A slow frame is followed at once.
@@ -226,6 +226,7 @@ fn measure_folder(folder: &Path, steps: usize, pace: Duration, most_waiting: Dur
 
     let start = Instant::now();
     let mut b = open(&s.ctx, folder, &home);
+    b.look.photo_bar = bar;
     let (mut screen, mut on_screen, mut read) = (None, 0, None);
     while (screen.is_none() || read.is_none()) && start.elapsed() < most_reading {
         let began = frame(&mut b, vec![]);
@@ -273,7 +274,7 @@ fn measure_folder(folder: &Path, steps: usize, pace: Duration, most_waiting: Dur
             rest(began);
         }
     }
-    Measured { photos, screen, on_screen, read: (files_read, read_in), steps: made }
+    Measured { bar: b.look.photo_bar, photos, screen, on_screen, read: (files_read, read_in), steps: made }
 }
 
 /// The figures of one run on the owner's photos. Prints counts and times, never a name.
@@ -284,7 +285,10 @@ fn real_photos_keep_up() {
     let folder = std::env::var_os("BRIDGECRAFT_PHOTOS").expect("set BRIDGECRAFT_PHOTOS to a folder of photos");
     // It waits no longer than the pace, so no press is ever held back.
     let pace = Duration::from_millis(100);
-    let m = measure_folder(Path::new(&folder), STEPS, pace, pace, Duration::from_secs(25));
+    // "off" measures without the photo bar.
+    let bar = std::env::var_os("BRIDGECRAFT_BAR").is_none_or(|v| v != "off");
+    println!("photo bar: {}", if bar { "on" } else { "off" });
+    let m = measure_folder(Path::new(&folder), bar, STEPS, pace, pace, Duration::from_secs(25));
     assert!(m.photos > STEPS, "the folder has {} photos, and {} are needed", m.photos, STEPS + 1);
     println!("photos: {}", m.photos);
     println!("first screen: {:?}", m.screen);
@@ -311,11 +315,14 @@ fn a_folder_of_photos_can_be_measured() {
     for i in 0..8 { picture(&d.join(format!("{i}.png"))) }
     // Each step waits as long as the first photo may take, so that "became sharp" is no hidden
     // time limit on a busy computer with an unoptimised build.
-    let m = measure_folder(&d, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
-    assert_eq!(m.photos, 8, "photos found");
-    assert_eq!(m.read.0, 8, "photos read");
-    assert!(m.on_screen > 0, "pictures on the first screen");
-    assert_eq!(m.steps.len(), 5, "steps recorded");
-    assert!(m.steps.iter().all(|s| s.sharp.is_some()), "every step became sharp");
-    assert!(m.steps.iter().all(|s| s.blank_frames == 0), "no step was blank");
+    for bar in [true, false] {
+        let m = measure_folder(&d, bar, 5, Duration::from_millis(100), Duration::from_secs(20), Duration::from_secs(20));
+        assert_eq!(m.bar, bar, "the photo bar it ran with");
+        assert_eq!(m.photos, 8, "photos found");
+        assert_eq!(m.read.0, 8, "photos read");
+        assert!(m.on_screen > 0, "pictures on the first screen");
+        assert_eq!(m.steps.len(), 5, "steps recorded");
+        assert!(m.steps.iter().all(|s| s.sharp.is_some()), "every step became sharp");
+        assert!(m.steps.iter().all(|s| s.blank_frames == 0), "no step was blank");
+    }
 }
