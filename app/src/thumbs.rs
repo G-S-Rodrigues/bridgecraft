@@ -612,6 +612,11 @@ impl Thumbs {
         &slot.pic
     }
 
+    /// Whether the large picture of this photo is kept, is a texture, or is on its way.
+    pub fn has_large(&self, path: &Path) -> bool {
+        self.ahead.large(path).is_some() || self.slots.contains_key(&(path.to_path_buf(), Want::Picture(PREVIEW)))
+    }
+
     /// A texture of a picture that is kept, if this one is.
     fn from_kept(&self, key: &Key) -> Option<Pic> {
         let Want::Picture(side) = key.1 else { return None };

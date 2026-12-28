@@ -72,6 +72,7 @@ impl Bridge {
         };
         self.reviewed(ui, &e, area, acts);
         self.ready_neighbours();
+        self.ready_further(&[]);
         // Which photo it is and how close, as review says in its line.
         let says = Some(self.closeup.says.clone()).filter(|s| !s.is_empty());
         let all: Vec<String> = self.number_text().into_iter().chain(says).collect();
@@ -97,6 +98,13 @@ impl Bridge {
             .filter(|e| can_show(e.kind) && !e.online_only).map(|e| e.path.clone()).collect();
         let in_sight = self.files.current().map(|e| e.path.clone());
         self.thumbs.prepare(in_sight.as_deref(), &near);
+    }
+
+    /// Asks for the photos to keep beyond the neighbours: those the photo bar `shown` ahead. Called once
+    /// a frame, or one call would take back what another asked for.
+    pub fn ready_further(&mut self, shown: &[PathBuf]) {
+        if cfg!(target_arch = "wasm32") || self.in_room() { return }
+        self.thumbs.make_ahead(shown, std::iter::empty());
     }
 
     /// The row of thumbnails. Only those in sight are made.
