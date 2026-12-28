@@ -175,7 +175,9 @@ fn it_is_the_photo_that_was_pressed_even_at_the_end_of_the_row() {
 /// Twenty photos, with what else is named among them.
 fn folder(extra: &[&str]) -> (Scratch, Scratch, Screen, Bridge) {
     let (d, home) = (scratch(), scratch());
-    for n in 0..20 { picture(&d.join(format!("p{n:03}.png"))) }
+    // A few rows high: the large picture made of each is then small, and quick to make without optimisation.
+    let strip = image::RgbImage::from_fn(360, 4, |x, y| image::Rgb([x as u8, y as u8, 90]));
+    for n in 0..20 { strip.save(d.join(format!("p{n:03}.png"))).unwrap() }
     for n in extra { fs::write(d.join(n), "words").unwrap() }
     let s = Screen::new(vec2(1360.0, 860.0));
     let mut b = open(&s.ctx, &d, &home);
