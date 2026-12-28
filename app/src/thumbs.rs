@@ -638,12 +638,13 @@ fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<M
         };
         // A shrunk picture is small now. One at its own size stays large until it is cut.
         let held = if job.key.1 == Want::Picture(OWN_SIZE) { Some(held) } else { drop(held); None };
-        // A photo at its own size would need twice the memory with a second copy, so it is let go.
+        // A photo at its own size would need twice the memory with a second copy, so it is let go
+        // before it is cut, unless something is still to be made or saved from it.
         let keep = kept.filter(|_| slow);
         let mut rest = None;
         let large = img.map(|i| {
             let c = colors(&i);
-            if keep.is_some() || job.also.is_some() { rest = Some(i) }
+            if keep.is_some() || job.also.is_some() { rest = Some(i) } else { drop(i) }
             cut(c, job.key.1)
         });
         drop(held);
