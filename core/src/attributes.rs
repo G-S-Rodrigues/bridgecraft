@@ -265,6 +265,28 @@ pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
     std::fs::rename(new, old)
 }
 
+/// `swap` around the system's call, which `replace` stands for: `replace(new, old, kept)` puts
+/// `new` in the place of `old`, whose file goes to the name `kept`. However the call ends, one whole
+/// file is left, under the name of `old` or one that carries it.
+#[cfg(any(windows, test))]
+fn swap_by(replace: impl FnOnce(&Path, &Path, &Path) -> io::Result<()>, new: &Path, old: &Path) -> io::Result<()> {
+    use crate::fsutil::{is_taken, remove_if_there, rename_new, temp_carrying, twice};
+    // Free, since the call would replace what has it, such as a file that was rescued earlier.
+    let mut kept = temp_carrying(old);
+    while is_taken(&kept) { kept = temp_carrying(old) }
+    if replace(new, old, &kept).is_err() {
+        if is_taken(&kept) {
+            // It stopped halfway. Something else may have the name by now, so nothing is replaced.
+            rename_new(new, old).inspect_err(|_| { let _ = twice(|| rename_new(&kept, old)); })?;
+        } else {
+            // Some disks, such as those of cameras and networks, can't do this. A rename can still save the contents.
+            std::fs::rename(new, old).inspect_err(|_| if !old.is_file() { let _ = rename_new(new, &kept); })?;
+        }
+    }
+    if old.is_file() { let _ = twice(|| remove_if_there(&kept)); }
+    Ok(())
+}
+
 /// Whether something is a folder that only this person can look into. On Windows the folder around it sees to that.
 pub fn is_only_ours(m: &Metadata) -> bool {
     #[cfg(unix)]
@@ -411,5 +433,62 @@ mod rename_tests {
         assert_eq!(rename_as(&a, &b, libc::c_uint::MAX).unwrap_err().kind(), io::ErrorKind::Unsupported);
         assert_eq!(rename_as(&b, &a, 0).unwrap_err().kind(), io::ErrorKind::NotFound);
         assert!(a.exists());
+    }
+}
+
+#[cfg(test)]
+mod swap_tests {
+    use super::*;
+    use crate::fsutil::{carried, temp_beside};
+    use std::fs;
+
+    /// Stands for the system's call, with the names `new`, `old` and `kept`.
+    type StandIn = fn(&Path, &Path, &Path) -> io::Result<()>;
+    fn failed() -> io::Result<()> { Err(io::Error::other("it failed")) }
+
+    /// Swaps in a new folder and removes the new file after an error, as `save` does.
+    /// Gives whether it worked and what is there then.
+    fn after(replace: StandIn) -> (bool, Vec<(String, String)>) {
+        let d = tempfile::tempdir().unwrap();
+        let old = d.path().join("a.jpg");
+        let new = temp_beside(&old);
+        fs::write(&old, "old").unwrap();
+        fs::write(&new, "new").unwrap();
+        let done = swap_by(replace, &new, &old).is_ok();
+        if !done { let _ = fs::remove_file(&new); }
+        let mut there: Vec<_> = fs::read_dir(d.path()).unwrap().map(|e| {
+            let e = e.unwrap();
+            let name = e.file_name().to_string_lossy().into_owned();
+            let name = carried(&name).map(|n| format!("hidden {n}")).unwrap_or(name);
+            (name, fs::read_to_string(e.path()).unwrap_or_else(|_| "a folder".into()))
+        }).collect();
+        there.sort();
+        (done, there)
+    }
+    fn files(all: &[(&str, &str)]) -> Vec<(String, String)> { all.iter().map(|(n, c)| (n.to_string(), c.to_string())).collect() }
+
+    #[test]
+    fn a_swap_leaves_only_the_new_file() {
+        let got = [
+            ("done", after(|new, old, kept| { fs::rename(old, kept)?; fs::rename(new, old) })),
+            ("refused", after(|_, _, _| failed())),
+            ("halfway", after(|_, old, kept| { fs::rename(old, kept)?; failed() })),
+        ];
+        let wanted = (true, files(&[("a.jpg", "new")]));
+        assert_eq!(got, [("done", wanted.clone()), ("refused", wanted.clone()), ("halfway", wanted)]);
+    }
+
+    #[test]
+    fn a_swap_that_fails_never_costs_the_last_copy() {
+        let got = [
+            ("the new one can't be moved", after(|new, old, kept| { fs::rename(old, kept)?; fs::remove_file(new)?; failed() })),
+            ("another program took the name", after(|_, old, kept| { fs::rename(old, kept)?; fs::write(old, "theirs")?; failed() })),
+            ("nothing left", after(|_, old, _| { fs::remove_file(old)?; fs::create_dir(old)?; fs::write(old.join("inside"), "")?; failed() })),
+        ];
+        assert_eq!(got, [
+            ("the new one can't be moved", (false, files(&[("a.jpg", "old")]))),
+            ("another program took the name", (false, files(&[("a.jpg", "theirs"), ("hidden a.jpg", "old")]))),
+            ("nothing left", (false, files(&[("a.jpg", "a folder"), ("hidden a.jpg", "new")]))),
+        ]);
     }
 }
