@@ -150,6 +150,9 @@ impl Ahead {
         self.bytes += both.bytes();
     }
 
+    /// What a photo takes, if its large picture is kept.
+    pub fn size(&self, path: &Path) -> Option<u64> { self.kept.get(path).filter(|b| b.large.is_some()).map(Both::bytes) }
+
     /// The file has changed.
     pub fn forget(&mut self, path: &Path) {
         if let Some(both) = self.kept.remove(path) { self.bytes -= both.bytes() }
