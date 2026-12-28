@@ -29,8 +29,8 @@ pub struct Film {
     under: Option<PathBuf>,
     /// Where the row stays while a file is dragged out of it.
     still: Option<f32>,
-    /// What the large view's bar was last centred for: the current file's place, the list, and the width.
-    pub centred: Option<(usize, u64, f32)>,
+    /// What the large view's bar was last centred for: the current file's place, how many there are, and the width.
+    pub centred: Option<(usize, usize, f32)>,
 }
 
 /// Whether a drag from here to there means the file, and not the row, which slides sideways.

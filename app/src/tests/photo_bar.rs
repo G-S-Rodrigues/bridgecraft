@@ -198,6 +198,10 @@ fn the_current_photo_stays_in_the_middle() {
     assert_eq!(b.files.cursor, 20);
     let slid = outline(&s, &mut b).center().x;
     assert!(slid < 600.0, "the wheel slides the row: {slid}");
+    // A star changes a file, and the folder is listed again with the same files.
+    let same = b.files.entries.clone();
+    b.files.replace(same);
+    middle_at(&s, &mut b, slid);
     tap(&s, &mut b, Key::ArrowRight);
     assert_eq!(b.files.cursor, 21);
     middle_at(&s, &mut b, 680.0);

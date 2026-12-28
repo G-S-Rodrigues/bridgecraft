@@ -57,7 +57,7 @@ impl Bridge {
         let long = (all as f32 * step - GAP).max(0.0);
         let room = full.shrink2(vec2(((full.width() - long) / 2.0).max(0.0), 0.0));
         // In between, the row stays where the wheel or a drag leaves it.
-        let now = (cursor, self.files.version, full.width());
+        let now = (cursor, all, full.width());
         let to = (self.film.centred != Some(now)).then(|| (cursor as f32 * step - (room.width() - CELL.x) / 2.0).clamp(0.0, (long - room.width()).max(0.0)));
         self.film.centred = Some(now);
         let (mut wanted, mut picked) = (vec![], None);
