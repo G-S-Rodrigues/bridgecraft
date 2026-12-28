@@ -53,6 +53,8 @@ impl Bridge {
     fn photo_bar(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) -> Vec<PathBuf> {
         let (full, cursor, all) = (ui.available_rect_before_wrap(), self.files.cursor, self.files.shown.len());
         let step = CELL.x + GAP;
+        // Its stars are wanted first, before those of the photos to its left.
+        if let Some(e) = self.files.current().cloned() { self.note_on_screen(&e) }
         // A row that fits stands in the middle.
         let long = (all as f32 * step - GAP).max(0.0);
         let room = full.shrink2(vec2(((full.width() - long) / 2.0).max(0.0), 0.0));

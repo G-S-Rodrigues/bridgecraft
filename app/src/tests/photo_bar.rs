@@ -542,3 +542,19 @@ fn the_bar_finds_the_photo_when_the_row_changes() {
     glide(&s, &mut b);
     middle_at(&s, &mut b, 680.0);
 }
+
+#[test]
+fn the_current_photo_is_read_before_those_of_the_bar() {
+    let (_home, s, mut b) = desk_of(40, vec2(1360.0, 860.0));
+    b.act(Act::Pick(20));
+    b.act(Act::Review(true));
+    s.rest(&mut b);
+    // As in a folder that is still being read.
+    b.files.tags.clear();
+    b.files.facts.clear();
+    b.look.on_screen.clear();
+    // Not a whole frame, which would hand the list on to the reader.
+    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), s.size)), ..Default::default() };
+    s.ctx.run_ui(input, |ui| b.review_screen(ui, &mut vec![])).textures_delta.clear();
+    assert_eq!(b.look.on_screen.first(), b.files.current().map(|e| &e.path));
+}
