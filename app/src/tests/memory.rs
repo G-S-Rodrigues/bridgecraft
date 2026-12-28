@@ -275,3 +275,16 @@ fn far_ones_are_asked_for_again_once_memory_is_back() {
     s.rest(&mut b);
     assert!(b.thumbs.waiting_to_be_kept() > 0, "asked for again, with nothing else changed");
 }
+
+#[test]
+fn a_file_replaced_outside_is_not_shown_as_before() {
+    let (_home, s, mut b) = all_kept(0);
+    let path = b.files.entries.iter().find(|e| e.name == "p020.png").unwrap().path.clone();
+    let listed = |b: &Bridge| b.files.entries.iter().any(|e| e.path == path);
+    fs::remove_file(&path).unwrap();
+    frames(&s, &mut b, "it is gone from the list", |b| !listed(b));
+    assert!(!b.thumbs.is_kept(&path), "its picture goes with it");
+    image::RgbImage::from_fn(360, 4, |x, _| image::Rgb([90, x as u8, 90])).save(&path).unwrap();
+    frames(&s, &mut b, "the new one is kept", |b| listed(b) && b.thumbs.is_kept(&path) && b.thumbs.loading() == 0);
+    assert_eq!(large(&b).iter().filter(|p| **p == path).count(), 2, "the new one was decoded");
+}

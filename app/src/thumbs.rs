@@ -787,6 +787,18 @@ impl Thumbs {
         self.queue.1.notify_all();
     }
 
+    /// The file is no longer there. Nothing of its pictures stays, or another of the same name would be
+    /// shown as this one.
+    pub fn gone(&mut self, path: &Path) {
+        let picture = |key: &Key| key.0 == path && key.1 != Want::Icon;
+        let mut queue = self.queue.0.lock().unwrap();
+        let Jobs { new, system, bar, ahead, .. } = &mut *queue;
+        for line in [new, system, bar, ahead] { line.retain(|job| !picture(&job.key)) }
+        drop(queue);
+        self.slots.retain(|key, _| !picture(key));
+        self.ahead.forget(path);
+    }
+
     /// Call once a frame.
     pub fn update(&mut self, ctx: &egui::Context) {
         self.clock += 1;
