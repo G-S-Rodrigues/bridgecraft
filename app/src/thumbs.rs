@@ -464,10 +464,9 @@ impl Thumbs {
 
         let (clock, small) = (self.clock, self.small);
         let mut queue = self.queue.0.lock().unwrap();
+        let marked = take_marked(&mut queue.system, &mut self.slots, &mut self.ahead);
         // What waits, and whether it has gone to the system's line.
         let mut waiting: HashMap<PathBuf, (Job, bool)> = queue.ahead.drain(..).map(|job| (job.from.clone(), (job, false))).collect();
-        let (marked, others): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(&mut queue.system).into_iter().partition(|j| j.bar.is_some());
-        queue.system = others;
         waiting.extend(marked.into_iter().map(|job| (job.from.clone(), (job, true))));
 
         // A far one that needs more than the share doesn't start here, so it doesn't count among those
@@ -521,8 +520,9 @@ impl Thumbs {
         let mut queue = self.queue.0.lock().unwrap();
         let (gone, stays): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(&mut queue.ahead).into_iter().partition(far);
         queue.ahead = stays;
-        let (marked, stays): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(&mut queue.system).into_iter().partition(far);
-        queue.system = stays;
+        let (marked, near): (Vec<Job>, Vec<Job>) = take_marked(&mut queue.system, &mut self.slots, &mut self.ahead).into_iter().partition(far);
+        // What the bar shows stays, at the end of the system's line that is taken last.
+        for job in near.into_iter().rev() { queue.system.push_front(job) }
         drop_jobs(&mut self.slots, &mut self.ahead, gone.into_iter().chain(marked));
     }
 
@@ -531,8 +531,7 @@ impl Thumbs {
         self.ahead.shown.clear();
         self.ahead.watch.lock().unwrap().wants_more = false;
         let mut queue = self.queue.0.lock().unwrap();
-        let (marked, others): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(&mut queue.system).into_iter().partition(|j| j.bar.is_some());
-        queue.system = others;
+        let marked = take_marked(&mut queue.system, &mut self.slots, &mut self.ahead);
         let waiting = std::mem::take(&mut queue.ahead);
         drop_jobs(&mut self.slots, &mut self.ahead, waiting.into_iter().chain(marked));
     }
@@ -867,6 +866,19 @@ impl Thumbs {
 fn hear(watch: &Mutex<Watch>, queue: &Queue, ctx: Option<&egui::Context>, free: Option<u64>) {
     let free = free.map(|f| f.saturating_add(queue.0.lock().unwrap().in_use));
     if watch.lock().unwrap().heard(free) { if let Some(ctx) = ctx { ctx.request_repaint() } }
+}
+
+/// Takes the jobs of photos to be kept out of the system's line. A worker may have handed one back after
+/// its picture was taken back or asked for anew: that one is forgotten. One that has come near meanwhile
+/// is wanted now: it loses its mark and is taken next.
+fn take_marked(system: &mut VecDeque<Job>, slots: &mut HashMap<Key, Slot>, ahead: &mut Ahead) -> Vec<Job> {
+    let (marked, others): (VecDeque<Job>, VecDeque<Job>) = std::mem::take(system).into_iter().partition(|j| j.bar.is_some());
+    *system = others;
+    let (marked, stale): (Vec<Job>, Vec<Job>) = marked.into_iter().partition(|j| slots.get(&j.key).is_some_and(|s| s.request == j.request));
+    drop_jobs(slots, ahead, stale.into_iter());
+    let (kept, wanted): (Vec<Job>, Vec<Job>) = marked.into_iter().partition(|j| ahead.only.contains(&j.request));
+    system.extend(wanted.into_iter().map(|job| Job { bar: None, ..job }));
+    kept
 }
 
 /// Forgets jobs that were taken out of their line, and the places kept for their pictures.
@@ -1933,5 +1945,46 @@ mod tests {
         ask(&mut t, &many("f", 3));
         assert_eq!(far_line(&t), ["f1.jpg", "f2.jpg"]);
         assert!(!t.ahead.watch.lock().unwrap().heard(Some(5 << 30)), "and nothing is left out");
+    }
+
+    #[test]
+    fn a_job_handed_back_late_harms_nothing() {
+        let (mut t, _tx) = with_room();
+        let far = many("f", 1);
+        ask(&mut t, &far);
+        let old = t.queue.0.lock().unwrap().ahead.pop_front().unwrap(); // a worker has it
+        t.refresh(&far[0]);
+        ask(&mut t, &far);
+        t.queue.0.lock().unwrap().system.push_front(old);
+        ask(&mut t, &far);
+        let now = requests_of(&t, &far)[0];
+        {
+            let q = t.queue.0.lock().unwrap();
+            assert!(q.ahead.iter().chain(&q.system).any(|j| j.request == now), "the new request still has its job");
+        }
+
+        let (mut t, _tx) = with_room();
+        ask(&mut t, &far);
+        let taken = t.queue.0.lock().unwrap().ahead.pop_front().unwrap();
+        t.prepare(Some(Path::new("in")), &far); // it came near
+        t.queue.0.lock().unwrap().system.push_front(taken);
+        ask(&mut t, &[]);
+        assert!(t.asked_of(&far[0]), "its place stays");
+        assert!(t.queue.0.lock().unwrap().system.iter().any(|j| j.bar.is_none()), "as one that is wanted");
+    }
+
+    #[test]
+    fn what_is_taken_back_spares_a_job_that_is_wanted_by_now() {
+        for all in [false, true] {
+            let (mut t, _tx) = with_room();
+            let far = many("f", 1);
+            ask(&mut t, &far);
+            let taken = t.queue.0.lock().unwrap().ahead.pop_front().unwrap();
+            t.prepare(Some(Path::new("in")), &far); // it came near
+            t.queue.0.lock().unwrap().system.push_front(taken);
+            if all { t.take_back() } else { t.take_back_far() }
+            assert!(t.asked_of(&far[0]), "its place stays, taking back all: {all}");
+            assert!(t.queue.0.lock().unwrap().system.iter().any(|j| j.bar.is_none()), "as one that is wanted");
+        }
     }
 }
