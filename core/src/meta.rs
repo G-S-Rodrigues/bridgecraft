@@ -567,6 +567,42 @@ mod tests {
         assert_eq!((tags.rating, tags.label.as_str()), (3, "Red"));
     }
 
+    #[test]
+    fn a_put_back_that_failed_keeps_the_photo_it_was_noted_for() {
+        let d = tempfile::tempdir().unwrap();
+        let at = |n: &str| d.path().join(n);
+        let (cr3, dng) = (at("a.cr3"), at("a.dng"));
+        for p in [&cr3, &dng] { fs::write(p, "a photo").unwrap() }
+        // It can't get its name back as long as the folder isn't there.
+        let left = StaysHidden { file: at("later/a.xmp"), hidden: at("kept.tmp") };
+        fs::write(&left.hidden, DEVELOPED).unwrap();
+        remember(&cr3, Look::at(&cr3), &left);
+        assert!(edit(&dng, &[Edit::Label("Red".into())]).unwrap_err().contains("kept.tmp"));
+        assert!(!sidecar(&dng).exists(), "saved as if there had been none");
+        // Nothing is in the way any more.
+        fs::create_dir(at("later")).unwrap();
+        edit(&cr3, &[Edit::Rating(2)]).unwrap();
+        assert!(!left.hidden.exists() && left.file.exists(), "the noted photo did not get its file back");
+    }
+
+    #[test]
+    fn a_hidden_file_that_is_out_of_reach_is_not_forgotten() {
+        let d = tempfile::tempdir().unwrap();
+        let (trip, away) = (d.path().join("trip"), d.path().join("away"));
+        fs::create_dir(&trip).unwrap();
+        let p = trip.join("a.cr3");
+        fs::write(&p, "a photo").unwrap();
+        fs::write(sidecar(&p), DEVELOPED).unwrap();
+        stopped_star(&p, 3);
+        // As when a network drive is away for a while.
+        fs::rename(&trip, &away).unwrap();
+        assert!(edit(&p, &[Edit::Label("Red".into())]).is_err());
+        fs::rename(&away, &trip).unwrap();
+        edit(&p, &[Edit::Label("Red".into())]).unwrap();
+        let s = fs::read_to_string(sidecar(&p)).unwrap();
+        assert_eq!((xmp::read(&s).unwrap().label.as_str(), s.contains("+0.65"), hidden(&trip, "a.xmp").len()), ("Red", true, 0));
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_file_that_is_still_held_stays_hidden_and_nothing_is_written() {
