@@ -277,6 +277,9 @@ impl Bridge {
                 Err(e) if d.did == Did::Arranged => self.message = tr!("Your order is only here until you leave this folder. It couldn't be saved: {why}", why = e),
                 Ok(t) => {
                     if let Some(Stamps { looked_up: (before, after), .. }) = d.stamps { self.watcher.tagged(d.path.clone(), before, after) }
+                    // Only what the write itself put there: another program's save just before or after our
+                    // mark must not pass as ours.
+                    if let Some(Stamps { written: Some((before, after)), .. }) = d.stamps { self.thumbs.tagged(&d.path, before, after) }
                     // For a RAW photo, what is asked for beside it says so below, whoever wrote that.
                     if d.did == Did::Turned && !bridgecraft_core::entry::is_raw(&bridgecraft_core::entry::ext_of(&d.path)) { self.thumbs.refresh(&d.path) }
                     changed |= if d.did == Did::Tagged { self.files.written(d.path, d.ticket, Some(t)) } else { self.files.take_tags(d.path, d.ticket, t) };
@@ -344,6 +347,7 @@ impl Bridge {
         let there: HashSet<&Path> = entries.iter().map(|e| e.path.as_path()).collect();
         for old in self.files.entries.iter().filter(|e| !there.contains(e.path.as_path())) { self.thumbs.gone(&old.path) }
         self.files.replace(entries);
+        self.thumbs.note_files(&self.files.entries);
         self.keep_reviewing();
     }
 

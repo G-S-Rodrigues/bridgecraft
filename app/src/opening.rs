@@ -77,6 +77,15 @@ impl OpenPlace {
     }
 
     pub fn stop_walk(&mut self) { if let Some(w) = self.opening.as_mut().and_then(|o| o.walk.as_mut()) { w.stopped = true; w.stop.store(true, SeqCst) } }
+    /// As if `source` had been asked for already, by a walk that has found `so_far`. The next time it
+    /// is listed, the answer is what is sent here.
+    #[cfg(test)]
+    pub fn listing_by_hand(&mut self, source: Source, with_hidden: bool, so_far: Vec<Entry>) -> mpsc::Sender<Listed> {
+        let (send, answer) = mpsc::channel();
+        let walk = Walk { stop: Arc::default(), so_far: Arc::new(Mutex::new(so_far)), stopped: false };
+        self.late.push(Opening { source, with_hidden, since: Instant::now(), answer, walk: Some(walk) });
+        send
+    }
     /// How many files a walk has found by now.
     pub fn walked(&self) -> Option<usize> { self.opening.as_ref()?.walk.as_ref().map(|w| w.so_far.lock().unwrap().len()) }
 }
@@ -168,8 +177,15 @@ impl Bridge {
     /// Lists the open place again and reads everything in it. What was known about
     /// the files stays until the new readings arrive.
     pub fn load(&mut self) {
-        self.remote.moved_on();
         self.thumbs.clear();
+        self.load_again()
+    }
+
+    /// The same, but pictures stay for the files that turn out to be as they were. Only for what changes
+    /// nothing about the others: a new caller that isn't sure uses `load`.
+    pub fn load_again(&mut self) {
+        self.thumbs.forget_waiting_icons();
+        self.remote.moved_on();
         self.sidebar.wilt();
         self.open.trouble = None;
         self.open.set_aside();
@@ -183,6 +199,8 @@ impl Bridge {
         if self.open.opening.is_none() { return }
         self.watcher.rest();
         if self.open.listed.as_ref() != Some(&self.history.place) { self.files.replace(vec![]) }
+        // The list in sight stays for now. Its stamps are older than any picture asked for from here on.
+        else { self.thumbs.note_files(&self.files.entries) }
     }
 
     /// Takes in the files of the open place, if they are there within `wait`.
@@ -203,6 +221,7 @@ impl Bridge {
         self.taking_back.cut_off = cut_off;
         self.files.order = order;
         self.files.replace(files);
+        self.thumbs.retain_known(&self.files.entries);
         // Watching would bring the rest after all.
         if stopped { self.watcher.rest(); self.message = t("Stopped. Refresh reads all folders").into() }
         else { self.watcher.watch(source, with_hidden, self.files.entries.clone()) }
@@ -224,6 +243,7 @@ impl Bridge {
         self.remote.moved_on();
         self.files.order.clear();
         self.files.replace(found);
+        self.thumbs.note_files(&self.files.entries);
     }
 
     /// Shows the files of all folders inside this one too, or only its own again.

@@ -545,6 +545,9 @@ impl Thumbs {
     /// The photos that wait in the bar's line.
     #[cfg(test)]
     pub fn bar_waiting(&self) -> Vec<PathBuf> { self.queue.0.lock().unwrap().bar.iter().map(|j| j.from.clone()).collect() }
+    /// The stamp noted for this file, if one is.
+    #[cfg(test)]
+    pub fn noted(&self, path: &Path) -> Option<Option<Stamp>> { self.seen.get(path).copied() }
     /// Whether any picture of this file has been asked for.
     #[cfg(test)]
     pub fn asked_of(&self, path: &Path) -> bool { self.slots.keys().any(|k| k.1 != Want::Icon && k.0 == path) }

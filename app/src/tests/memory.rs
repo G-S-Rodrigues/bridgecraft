@@ -1,8 +1,11 @@
 //! Photos further away, kept ready while there is memory for them.
 use super::*;
 use crate::ahead;
+use crate::tagger::{Did, Stamps};
 use crate::thumbs::PREVIEW;
 use bridgecraft_core::entry::SortBy;
+use bridgecraft_core::library::Source;
+use bridgecraft_core::xmp::Tags;
 
 const G: u64 = 1 << 30;
 
@@ -287,4 +290,138 @@ fn a_file_replaced_outside_is_not_shown_as_before() {
     image::RgbImage::from_fn(360, 4, |x, _| image::Rgb([90, x as u8, 90])).save(&path).unwrap();
     frames(&s, &mut b, "the new one is kept", |b| listed(b) && b.thumbs.is_kept(&path) && b.thumbs.loading() == 0);
     assert_eq!(large(&b).iter().filter(|p| **p == path).count(), 2, "the new one was decoded");
+}
+
+/// A photo of so many rows. Its picture is as high, which tells it from others.
+fn strip(p: &Path, rows: u32) { image::RgbImage::from_fn(360, rows, |x, _| image::Rgb([x as u8, 90, 90])).save(p).unwrap() }
+fn rows(i: usize) -> usize { 4 + i % 7 }
+fn named(b: &Bridge, name: &str) -> PathBuf { b.files.entries.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("no {name}")).path.clone() }
+fn pick(b: &mut Bridge, name: &str) {
+    let at = (0..).find(|&i| b.files.at(i).unwrap_or_else(|| panic!("no {name}")).name == name).unwrap();
+    b.act(Act::Pick(at));
+}
+/// How many rows the photo of the large picture of this file has. The picture has to be there.
+fn high(b: &mut Bridge, name: &str) -> usize {
+    let path = named(b, name);
+    match b.thumbs.get(&path, PREVIEW) { Pic::Ready(t) => t.resolution()[1] * 360 / t.resolution()[0], _ => panic!("no picture of {name}") }
+}
+/// `n` photos of different heights, one of them in review, with all of them kept. What goes to the
+/// Recycle Bin is removed.
+fn ready(n: usize, at: usize) -> (Scratch, Screen, Bridge) {
+    let home = scratch();
+    let dir = home.join("in");
+    fs::create_dir(&dir).unwrap();
+    for i in 0..n { strip(&dir.join(format!("p{i:03}.png")), rows(i) as u32) }
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &dir, &home);
+    settle_files(&mut b);
+    b.to_bin = |all| all.iter().try_for_each(|p| fs::remove_file(p).map_err(|e| e.to_string()));
+    b.act(Act::Pick(at));
+    b.act(Act::Review(true));
+    b.thumbs.keep_at_most(1 << 40);
+    frames(&s, &mut b, "all kept", |b| b.thumbs.kept_photos() == n && b.thumbs.loading() == 0);
+    s.rest(&mut b);
+    (home, s, b)
+}
+/// Every photo has the picture that was made of it.
+fn each_has_its_own(b: &mut Bridge) {
+    let names: Vec<String> = b.files.entries.iter().map(|e| e.name.clone()).collect();
+    for name in names { assert_eq!(high(b, &name), rows(name[1..4].parse().unwrap()), "{name}") }
+}
+
+#[test]
+fn a_delete_keeps_all_other_photos_ready() {
+    let (_home, s, mut b) = ready(24, 5);
+    let (gone, next) = (named(&b, "p005.png"), named(&b, "p006.png"));
+    let before = b.thumbs.decoded();
+    b.act(Act::Bin);
+    s.frame(&mut b, vec![]);
+    assert!(!gone.exists() && b.files.current().unwrap().path == next, "{}", b.message);
+    assert!(b.thumbs.state_of(&next, b.look.thumb).0, "ready in the first frame");
+    assert!(!b.thumbs.is_kept(&gone), "nothing stays of the deleted one");
+    loaded(&s, &mut b);
+    assert_eq!(b.thumbs.decoded(), before, "nothing is decoded again");
+    assert_eq!(b.thumbs.kept_photos(), 23);
+    each_has_its_own(&mut b);
+}
+
+#[test]
+fn clearing_the_rejects_keeps_the_others() {
+    let (_home, s, mut b) = ready(24, 5);
+    for (name, rating) in [("p010.png", -1), ("p011.png", -1), ("p012.png", -1), ("p015.png", 5)] {
+        pick(&mut b, name);
+        b.act(Act::Tag(Edit::Rating(rating)));
+    }
+    pick(&mut b, "p005.png");
+    frames(&s, &mut b, "saved and shown", |b| b.tagger.pending == 0 && b.thumbs.loading() == 0);
+    s.rest(&mut b);
+    let before = b.thumbs.decoded();
+    b.act(Act::AskRejects);
+    b.act(Act::BinRejects);
+    frames(&s, &mut b, "moved", |b| !b.moving.is_busy());
+    loaded(&s, &mut b);
+    assert_eq!(b.files.entries.len(), 21, "{}", b.message);
+    assert_eq!(b.thumbs.decoded(), before, "nothing is decoded again");
+    assert_eq!(b.thumbs.kept_photos(), 21);
+    each_has_its_own(&mut b);
+}
+
+#[test]
+fn a_photo_changed_just_before_a_delete_is_made_again() {
+    let (_home, s, mut b) = ready(24, 5);
+    let changed = named(&b, "p008.png");
+    let len = fs::metadata(&changed).unwrap().len();
+    strip(&changed, 14);
+    assert_ne!(fs::metadata(&changed).unwrap().len(), len, "its size tells, whatever the clock says");
+    b.act(Act::Bin);
+    loaded(&s, &mut b);
+    assert_eq!(high(&mut b, "p008.png"), 14);
+}
+
+#[test]
+fn what_was_shown_while_folders_were_read_stays() {
+    let (home, s, mut b) = folder(3);
+    let dir = home.join("in");
+    let all = b.files.entries.clone();
+    let first = all[0].path.clone();
+    let made = |b: &Bridge| large(b).iter().filter(|p| **p == first).count();
+    let is_made = |b: &mut Bridge| b.thumbs.is_kept(&first) && b.thumbs.loading() == 0;
+    b.patience.files = Duration::ZERO;
+    let list = b.open.listing_by_hand(Source::Deep(dir.clone()), b.look.hidden_files, all[..2].to_vec());
+    b.show_inside(true);
+    frames(&s, &mut b, "two are found", |b| b.files.entries.len() == 2);
+    review_with_room(&mut b);
+    frames(&s, &mut b, "the first is made", is_made);
+    let before = made(&b);
+    list.send(Ok((all.clone(), None, vec![]))).unwrap();
+    frames(&s, &mut b, "all three are listed", |b| b.files.entries.len() == 3);
+    loaded(&s, &mut b);
+    assert_eq!(made(&b), before, "kept from before the whole list was there");
+
+    // Listed again, and slowly: what is shown meanwhile stays too.
+    let before = made(&b);
+    let list = b.open.listing_by_hand(Source::Deep(dir), b.look.hidden_files, vec![]);
+    b.act(Act::Refresh);
+    frames(&s, &mut b, "the photo in sight is made", is_made);
+    list.send(Ok((all, None, vec![]))).unwrap();
+    frames(&s, &mut b, "the list is taken in", |b| b.opening_text().is_none());
+    loaded(&s, &mut b);
+    assert_eq!(made(&b), before + 1, "once since the refresh");
+}
+
+/// The window notes what the write itself put there, not what was looked up around it.
+#[test]
+fn a_mark_is_noted_as_the_write_made_the_file() {
+    let (_home, _s, mut b) = folder(2);
+    let photo = b.files.entries[0].clone();
+    let was = photo.stamp();
+    assert_eq!(b.thumbs.noted(&photo.path), Some(Some(was)), "noted when it was listed");
+    let mut report = |written| {
+        let stamps = Some(Stamps { looked_up: (was, (1, None)), written });
+        b.tagger.reports.tags.send(Done { path: photo.path.clone(), ticket: 0, result: Ok(Tags::default()), did: Did::Tagged, stamps }).unwrap();
+        b.collect_tags();
+        b.thumbs.noted(&photo.path)
+    };
+    assert_eq!(report(None), Some(Some(was)), "nothing to go by");
+    assert_eq!(report(Some((was, (2, None)))), Some(Some((2, None))));
 }
