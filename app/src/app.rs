@@ -270,6 +270,8 @@ impl Bridge {
     /// Takes in tags that finished reading or saving in the background.
     pub fn collect_tags(&mut self) {
         let mut changed = false;
+        // RAW photos rotated here. Their picture may be made from before, whether or not their facts tell.
+        let mut turned = HashSet::new();
         while let Ok(d) = self.tagger.done.try_recv() {
             if d.did != Did::Read { self.tagger.pending = self.tagger.pending.saturating_sub(1) }
             match d.result {
@@ -280,8 +282,12 @@ impl Bridge {
                     // Only what the write itself put there: another program's save just before or after our
                     // mark must not pass as ours.
                     if let Some(Stamps { written: Some((before, after)), .. }) = d.stamps { self.thumbs.tagged(&d.path, before, after) }
-                    // For a RAW photo, what is asked for beside it says so below, whoever wrote that.
-                    if d.did == Did::Turned && !bridgecraft_core::entry::is_raw(&bridgecraft_core::entry::ext_of(&d.path)) { self.thumbs.refresh(&d.path) }
+                    // For a RAW photo the facts below say so, whoever wrote what is beside it. One whose facts
+                    // don't, as there are none from before, is made again after them.
+                    if d.did == Did::Turned {
+                        if bridgecraft_core::entry::is_raw(&bridgecraft_core::entry::ext_of(&d.path)) { turned.insert(d.path.clone()); }
+                        else { self.thumbs.refresh(&d.path) }
+                    }
                     changed |= if d.did == Did::Tagged { self.files.written(d.path, d.ticket, Some(t)) } else { self.files.take_tags(d.path, d.ticket, t) };
                 }
                 Err(e) if d.did == Did::Turned => self.message = tr!("Couldn't rotate {name}: {why}", name = fsutil::name_of(&d.path), why = e),
@@ -293,9 +299,13 @@ impl Bridge {
             }
         }
         while let Ok((p, ticket, f)) = self.tagger.facts.try_recv() {
-            if self.files.facts.get(&p).is_some_and(|was| was.turn != f.turn) { self.thumbs.refresh(&p) }
+            if self.files.facts.get(&p).is_some_and(|was| was.turn != f.turn) {
+                self.thumbs.refresh(&p);
+                turned.remove(&p);
+            }
             changed |= self.files.take_facts(p, ticket, f);
         }
+        for p in turned { self.thumbs.refresh(&p) }
         let mut news = self.refilter.catch_up(&mut self.files, changed);
         // Every time, since a reading can end without any news.
         let takes_over = self.files.sort_now() != self.files.sort;
