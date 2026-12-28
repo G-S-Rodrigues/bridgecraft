@@ -193,13 +193,17 @@ impl Thumbs {
         }
         if waiting.is_empty() { return }
         let mut queue = self.queue.0.lock().unwrap();
+        let Jobs { new: line, system, .. } = &mut *queue;
         for (key, from, new) in waiting {
             match new {
-                Some(request) => queue.new.push_back(Job::new(key, from.to_path_buf(), request)),
-                // One that a worker has taken, or that waits for the system, stays there.
-                None => if let Some(at) = queue.new.iter().position(|j| j.key == key) {
-                    let job = queue.new.remove(at);
-                    queue.new.extend(job);
+                Some(request) => line.push_back(Job::new(key, from.to_path_buf(), request)),
+                // One that a worker has taken stays with it. Any other moves up in the line it waits in.
+                None => for jobs in [&mut *line, &mut *system] {
+                    if let Some(at) = jobs.iter().position(|j| j.key == key) {
+                        let job = jobs.remove(at);
+                        jobs.extend(job);
+                        break
+                    }
                 }
             }
         }
@@ -595,6 +599,25 @@ mod tests {
 
         t.prepare(Some(Path::new("new")), &near(10));
         assert!(line(&t).iter().all(|(n, _)| n != "new") && !t.slots.keys().any(|k| k.0 == Path::new("new")), "the photo in sight is never asked for here");
+    }
+
+    #[test]
+    fn what_waits_for_the_system_is_put_in_the_same_order() {
+        let mut t = without_workers();
+        let near = ["11", "9", "12", "8"].map(PathBuf::from);
+        t.get(Path::new("10"), PREVIEW);
+        t.prepare(Some(Path::new("10")), &near);
+        // Our own decoders hand them over as they take them, so the farthest comes to that line's end.
+        {
+            let mut q = t.queue.0.lock().unwrap();
+            let Jobs { new, system, .. } = &mut *q;
+            system.extend(new.drain(..).rev());
+        }
+        t.prepare(Some(Path::new("10")), &near);
+        let mut q = t.queue.0.lock().unwrap();
+        assert!(q.new.is_empty(), "none changes lines");
+        let order: Vec<_> = std::iter::from_fn(|| q.pick(Worker::AsksSystem, MOST_DECODING)).map(|(j, _)| j.key.0).collect();
+        assert_eq!(order, ["10", "11", "9", "12", "8"].map(PathBuf::from), "in sight, then the nearest");
     }
 
     #[test]
