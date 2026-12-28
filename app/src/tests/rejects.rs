@@ -196,12 +196,13 @@ fn keys_of_one_frame_count_in_their_order() {
 }
 
 /// The assumption of this part, in the app: a photo is replaced while it is decoded.
+/// The PNG shows it, since its decoder reads from the open file as it goes.
 #[test]
 fn a_photo_is_marked_while_it_is_decoded() {
     use crate::thumbs::PREVIEW;
-    let names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"];
+    let names = ["a.jpg", "b.png"];
     let (home, _s, mut b) = desk_with(&[], |d| for n in names {
-        image::RgbImage::from_fn(3000, 2000, |x, y| image::Rgb([(x / 12) as u8, (y / 8) as u8, 90])).save(d.join(n)).unwrap()
+        image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([x as u8, y as u8, 90])).save(d.join(n)).unwrap()
     });
     let all = names.map(|n| path(&home, n));
     let mut last = 0;
@@ -212,11 +213,18 @@ fn a_photo_is_marked_while_it_is_decoded() {
         last
     };
     let mut end;
+    // Writes that came back while the PNG was still decoded.
+    let mut during = 0;
     for round in 0..6 {
         if round > 0 { b.thumbs.clear_all() }
         for p in &all { b.thumbs.get(p, PREVIEW); }
         end = mark(&mut b);
         until(&mut b, "the pictures", |b| {
+            if b.tagger.pending == 0 {
+                // A picture that is still loading now was so when the writes came back.
+                b.thumbs.update(&egui::Context::default());
+                if matches!(b.thumbs.get(&all[1], PREVIEW), Pic::Loading) { during += 1 }
+            }
             if all.iter().any(|p| matches!(b.thumbs.get(p, PREVIEW), Pic::Loading)) {
                 if b.tagger.pending == 0 { end = mark(b) }
                 return false;
@@ -226,7 +234,9 @@ fn a_photo_is_marked_while_it_is_decoded() {
         for (p, n) in all.iter().zip(names) { assert!(matches!(b.thumbs.get(p, PREVIEW), Pic::Ready(_)), "round {round}: the picture of {n} failed") }
         assert_eq!(b.message, "", "round {round}");
         for n in names { assert_eq!((shown(&home, &b, n), saved(&home, n)), (end, end), "round {round}: {n}") }
+        if during > 0 { break }
     }
+    assert!(during > 0, "no write came back while the PNG was decoded");
 }
 
 fn button_text(n: &str) -> String { format!("Move {n} rejected to the {}", crate::text::trash_name()) }
