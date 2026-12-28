@@ -963,11 +963,11 @@ mod tests {
         assert!(matches!(t.get(&other, THUMB), Pic::Loading));
     }
 
-    /// Slow colour changes and hard edges 300 px apart. With `lines`, one quarter has soft fine ones 3 px apart.
+    /// Slow colour changes and hard edges 310 px apart, so that they fall between pixels. With `lines`, one quarter has soft fine ones 3 px apart.
     fn like_a_photo(w: u32, h: u32, lines: bool) -> image::RgbImage {
         image::RgbImage::from_fn(w, h, |x, y| {
             if lines && x < w / 2 && y < h / 2 { return image::Rgb([if x % 3 == 0 { 100 } else { 155 }; 3]) }
-            let edge = if (x / 300 + y / 300) % 2 == 0 { 40 } else { 200 };
+            let edge = if (x / 310 + y / 310) % 2 == 0 { 40 } else { 200 };
             image::Rgb([(x * 255 / w) as u8, (y * 255 / h) as u8, edge])
         })
     }
@@ -976,7 +976,7 @@ mod tests {
     fn a_small_picture_from_the_large_one_looks_the_same() {
         let dir = tempfile::tempdir().unwrap();
         let decoded = |p: &Path, side| match pictures::decode_ourselves(p, side) { Ours::Done(Some(i)) => i, _ => panic!("{p:?} at {side}") };
-        for (w, h, lines) in [(3000, 2000, true), (2000, 3000, true), (1000, 700, false), (300, 200, false)] {
+        for (w, h, lines) in [(3000, 400, true), (400, 3000, true), (1000, 140, false), (300, 40, false)] {
             let p = dir.path().join(format!("{w}x{h}.png"));
             like_a_photo(w, h, lines).save(&p).unwrap();
             let large = decoded(&p, PREVIEW);
