@@ -455,6 +455,13 @@ mod tests {
         assert!(swap(&new, &old).is_err());
         drop(scanner);
         assert_eq!((read(&old), read(&new), number(d.path())), ("old".into(), "new".into(), 2));
+
+        // As by a program that lets others read the old photo, but not move or remove it.
+        let (d, new, old) = photo();
+        let program = OpenOptions::new().read(true).share_mode(1).open(&old).unwrap();
+        assert!(swap(&new, &old).is_err());
+        drop(program);
+        assert_eq!((read(&old), read(&new), number(d.path())), ("old".into(), "new".into(), 2));
     }
 }
 
@@ -514,6 +521,12 @@ mod swap_tests {
         ];
         let wanted = (true, files(&[("a.jpg", "new")]));
         assert_eq!(got, [("done", wanted.clone()), ("refused", wanted.clone()), ("halfway", wanted)]);
+    }
+
+    #[test]
+    fn the_old_copy_stays_until_something_has_the_name() {
+        let got = after(|new, old, kept| { fs::rename(old, kept)?; fs::remove_file(new) });
+        assert_eq!(got, (true, files(&[("hidden a.jpg", "old")])));
     }
 
     #[test]
