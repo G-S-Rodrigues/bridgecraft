@@ -87,11 +87,15 @@ impl Kept {
         let there: HashSet<String> = fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| ours(p))
             .filter_map(|p| p.file_name()?.to_str().map(str::to_owned)).filter(|n| starts.contains(&n[..16])).collect();
         let saved: HashSet<&str> = there.iter().map(|n| &n[..16]).collect();
+        let new_names: HashSet<&Path> = steps.iter().map(|s| s.to.as_path()).collect();
         let mut moves = Vec::new();
         for s in steps {
             // A photo without a thumbnail costs no look at the disk.
             if !saved.contains(start(&s.from).as_str()) { continue }
             let Some(stamp) = stamp(&s.to) else { continue };
+            // Another photo has the old name now and looks the same from outside: whose thumbnail it is
+            // can't be told, so it goes.
+            if new_names.contains(s.from.as_path()) && crate::entry::stamp(&s.from) == Some(stamp) { continue }
             for side in TIERS {
                 for turns in turns_of(&s.from) {
                     let old = name(&s.from, stamp, turns, side);
@@ -99,10 +103,6 @@ impl Kept {
                 }
             }
         }
-        // A new name that is also an old one means two photos that look alike from outside: neither
-        // thumbnail can be told from the other, so it goes.
-        let olds: HashSet<String> = moves.iter().map(|m| m.0.clone()).collect();
-        moves.retain(|m| !olds.contains(&m.1));
         // Everything else under these names goes first. No new name is an old one now.
         let stays: HashSet<&String> = moves.iter().map(|m| &m.0).collect();
         for n in there.iter().filter(|n| !stays.contains(n)) { let _ = fs::remove_file(self.dir.join(n).as_path()); }
@@ -258,6 +258,20 @@ mod tests {
         renamed(&steps);
         k.follow(&steps);
         assert_eq!((shade(&k, &a), shade(&k, &b), k.all().len()), (None, None, 0));
+    }
+
+    #[test]
+    fn a_picture_saved_during_a_rename_is_not_given_to_another_photo() {
+        let d = tempfile::tempdir().unwrap();
+        let k = store(&d);
+        let at = |n: &str| d.path().join(n);
+        for n in ["a.jpg", "b.jpg"] { std::fs::write(at(n), [0; 10]).unwrap(); dated(&at(n)) }
+        let steps = [step(d.path(), "a.jpg", "b.jpg"), step(d.path(), "b.jpg", "c.jpg")];
+        renamed(&steps);
+        // A decoder finishes the photo that is called b by now, before the store hears of the rename.
+        for side in TIERS { k.put(&at("b.jpg"), side, &RgbaImage::from_pixel(90, 60, image::Rgba([30, 0, 0, 255]))) }
+        k.follow(&steps);
+        assert_eq!(shade(&k, &at("c.jpg")), None);
     }
 
     #[test]
