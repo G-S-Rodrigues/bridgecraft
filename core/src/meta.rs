@@ -537,18 +537,24 @@ mod tests {
 
     #[test]
     fn a_photo_that_gets_the_name_during_the_save_gets_no_edits_with_it() {
-        let d = tempfile::tempdir().unwrap();
-        let at = |n: &str| d.path().join(n);
-        let p = at("a.cr3");
-        fs::write(&p, "a photo").unwrap();
-        fs::write(at("c.cr3"), "another photo").unwrap();
-        fs::write(sidecar(&p), DEVELOPED).unwrap();
-        let (name, first, second) = (p.clone(), at("b.cr3"), at("c.cr3"));
-        instead(move |new, old| { fs::rename(&name, first)?; fs::rename(second, &name)?; stops_halfway(new, old) });
-        assert!(edit(&p, &[Edit::Rating(3)]).unwrap_err().contains(".bridgecraft-"));
-        edit(&p, &[Edit::Rating(2)]).unwrap();
-        assert!(!fs::read_to_string(sidecar(&p)).unwrap().contains("+0.65"), "another photo got its edits");
-        assert_eq!(hidden(d.path(), "a.xmp").len(), 1);
+        // For a star and for a rotation, which notes the photo on its own.
+        for turned in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let at = |n: &str| d.path().join(n);
+            let p = at("a.cr3");
+            // A rotation has to be able to tell which way up the photo was taken.
+            for (n, plain) in [("a.cr3", "a photo"), ("c.cr3", "another photo")] {
+                fs::write(at(n), if turned { turn::alone(6) } else { plain.into() }).unwrap();
+            }
+            fs::write(sidecar(&p), DEVELOPED).unwrap();
+            let (name, first, second) = (p.clone(), at("b.cr3"), at("c.cr3"));
+            instead(move |new, old| { fs::rename(&name, first)?; fs::rename(second, &name)?; stops_halfway(new, old) });
+            let done = if turned { turn::turn(&p, true) } else { edit(&p, &[Edit::Rating(3)]).map(drop) };
+            assert!(done.unwrap_err().contains(".bridgecraft-"), "turned: {turned}");
+            edit(&p, &[Edit::Rating(2)]).unwrap();
+            assert!(!fs::read_to_string(sidecar(&p)).unwrap().contains("+0.65"), "another photo got its edits, turned: {turned}");
+            assert_eq!(hidden(d.path(), "a.xmp").len(), 1, "turned: {turned}");
+        }
     }
 
     #[cfg(unix)]
