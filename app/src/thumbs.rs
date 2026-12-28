@@ -796,9 +796,11 @@ impl Thumbs {
         self.queue.1.notify_all();
     }
 
-    /// The file is no longer there. Nothing of its pictures stays, or another of the same name would be
-    /// shown as this one.
-    pub fn gone(&mut self, path: &Path) { self.drop_of(|p| p == path) }
+    /// These files are no longer there. Nothing of their pictures stays, or another of the same name would
+    /// be shown as one of them. All in one pass, however many they are.
+    pub fn gone_all(&mut self, gone: &HashSet<&Path>) {
+        if !gone.is_empty() { self.drop_of(|p| gone.contains(p)) }
+    }
 
     /// Nothing stays of the pictures of these files, nor of what waits for them.
     fn drop_of(&mut self, gone: impl Fn(&Path) -> bool) {
@@ -2110,6 +2112,22 @@ mod tests {
         assert!(!renamed(20, false), "changed outside");
         assert!(renamed(10, false), "as it was");
         assert!(!renamed(10, true), "noticed, and its new picture not there yet");
+    }
+
+    #[test]
+    fn many_files_that_are_gone_take_one_pass() {
+        let (mut t, _tx) = with_results();
+        let ctx = egui::Context::default();
+        t.keep_at_most(1 << 30);
+        t.note_files(&files_of(&an_entry(), &[("a", 10), ("b", 10), ("c", 10)]));
+        for name in ["a", "b", "c"] { both_of(&mut t, &ctx, name, 10) }
+        let before = t.ahead.arrived;
+        t.gone_all(&HashSet::new());
+        assert_eq!(t.ahead.arrived, before, "nothing to do");
+        t.gone_all(&["a", "c"].map(Path::new).into_iter().collect());
+        assert_eq!(t.ahead.arrived, before + 1, "one pass over all of them");
+        assert_eq!(["a", "b", "c"].map(|n| has_picture(&t, n)), [false, true, false]);
+        assert_eq!(["a", "b", "c"].map(|n| t.noted(Path::new(n)).is_some()), [false, true, false]);
     }
 
     fn far_job(n: u64, needs: u64) -> Job { Job { bar: Some(BarJob::Far), ..job(n, needs) } }

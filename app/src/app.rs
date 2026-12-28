@@ -345,7 +345,8 @@ impl Bridge {
         // Something that assistants may not see could have come in while a picture is taken.
         self.remote.moved_on();
         let there: HashSet<&Path> = entries.iter().map(|e| e.path.as_path()).collect();
-        for old in self.files.entries.iter().filter(|e| !there.contains(e.path.as_path())) { self.thumbs.gone(&old.path) }
+        let gone: HashSet<&Path> = self.files.entries.iter().map(|e| e.path.as_path()).filter(|p| !there.contains(p)).collect();
+        self.thumbs.gone_all(&gone);
         self.files.replace(entries);
         self.thumbs.note_files(&self.files.entries);
         self.keep_reviewing();
