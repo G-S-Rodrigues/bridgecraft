@@ -1,14 +1,15 @@
 //! How much of the computer's memory is free.
 
 /// In bytes: what can be taken at once without writing anything to disk first. None where it can't be
-/// told, as in a browser.
+/// told, as in a browser. On Windows never more than it still promises to programs, which with a small
+/// page file can run out first.
 #[cfg(windows)]
 pub fn free() -> Option<u64> {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     // Without its own size set, the call fails.
     let mut status = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
-    Some(status.ullAvailPhys)
+    Some(status.ullAvailPhys.min(status.ullAvailPageFile))
 }
 
 #[cfg(target_os = "linux")]
