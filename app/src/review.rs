@@ -4,15 +4,15 @@ use crate::app::Bridge;
 use crate::commands::Command;
 use crate::draw::{icon_button, Icon};
 use crate::lang::{spaced, t};
-use crate::tr;
 use crate::text::{facet_text, label_name};
 use crate::theme::{color, label_color};
+use crate::tr;
 use crate::views::{fit, rating_row, stand_in, told, GAP};
 use crate::widgets::{middle, WHOLE};
 use bridgecraft_core::filter::Facet;
-use std::path::PathBuf;
 use eframe::egui::scroll_area::ScrollBarVisibility;
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Sense, Ui, UiBuilder, Vec2};
+use std::path::PathBuf;
 
 /// The bar's height, a photo's place in it, and how much of that is the picture.
 const BAR: f32 = 100.0;
@@ -113,7 +113,7 @@ impl Bridge {
             let rating = facet_text(Facet::Rating, &tags.rating.to_string());
             let label = label_color(&tags.label).map(|c| (c, label_name(&tags.label)));
             let gap = ui.spacing().item_spacing.x;
-            let after = width(ui, &rating) + gap + label.as_ref().map_or(0.0, |l| width(ui, &l.1) + gap);
+            let after = width(ui, &rating) + gap + label.as_ref().map_or(0.0, |l| width(ui, l.1) + gap);
             let room = (ui.available_width() - after - gap).clamp(NAME.1, NAME.0);
             ui.label(middle(ui, &e.name, 14.0, room)).on_hover_text(&e.name);
             ui.colored_label(color::GOLD, rating);
