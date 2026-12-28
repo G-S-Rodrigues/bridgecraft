@@ -2667,3 +2667,6 @@ Gồm cả các tệp bị từ chối đang bị bộ lọc ẩn.
 
 {n} stayed: no longer rejected, or can't be read
 {n} mục ở lại: không còn bị từ chối, hoặc không đọc được
+
+{at} of {all}
+{at} trên {all}

@@ -2667,3 +2667,6 @@ Filtrelerin gizlediği reddedilen dosyalar da dahildir.
 
 {n} stayed: no longer rejected, or can't be read
 {n} öğe kaldı: artık reddedilmiş değil veya okunamıyor | {n} öğe kaldı: artık reddedilmiş değil veya okunamıyor
+
+{at} of {all}
+{at} / {all}

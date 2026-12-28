@@ -2667,3 +2667,6 @@ Rejected files that filters hide are included.
 
 {n} stayed: no longer rejected, or can't be read
 {n} ລາຍການຍັງຢູ່: ບໍ່ໄດ້ປະຕິເສດແລ້ວ ຫຼື ອ່ານບໍ່ໄດ້
+
+{at} of {all}
+{at} ຈາກ {all}

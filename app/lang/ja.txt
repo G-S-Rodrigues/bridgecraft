@@ -2668,3 +2668,6 @@ Rejected files that filters hide are included.
 
 {n} stayed: no longer rejected, or can't be read
 {n} 個は残りました: もう却下ではないか、読み込めません
+
+{at} of {all}
+{all} 枚中 {at} 枚目

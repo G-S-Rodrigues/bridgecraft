@@ -2667,3 +2667,6 @@ Berkas ditolak yang disembunyikan filter juga termasuk.
 
 {n} stayed: no longer rejected, or can't be read
 {n} tetap di tempatnya: tidak lagi ditolak, atau tidak bisa dibaca
+
+{at} of {all}
+{at} dari {all}

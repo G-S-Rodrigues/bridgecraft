@@ -2667,3 +2667,6 @@ Afgewezen bestanden die filters verbergen, horen erbij.
 
 {n} stayed: no longer rejected, or can't be read
 {n} is gebleven: niet meer afgewezen, of niet te lezen | {n} zijn gebleven: niet meer afgewezen, of niet te lezen
+
+{at} of {all}
+{at} van {all}

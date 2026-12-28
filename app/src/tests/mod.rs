@@ -30,6 +30,7 @@ mod live;
 mod map;
 mod moving;
 mod online;
+mod photo_bar;
 mod place;
 mod rejects;
 mod remote;

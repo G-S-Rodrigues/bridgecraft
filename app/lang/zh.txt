@@ -2668,3 +2668,6 @@ Rejected files that filters hide are included.
 
 {n} stayed: no longer rejected, or can't be read
 {n} 项留下了：不再是已拒绝，或无法读取
+
+{at} of {all}
+第 {at} 张，共 {all} 张

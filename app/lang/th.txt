@@ -2667,3 +2667,6 @@ Rejected files that filters hide are included.
 
 {n} stayed: no longer rejected, or can't be read
 {n} รายการยังอยู่: ไม่ได้ปฏิเสธแล้ว หรืออ่านไม่ได้
+
+{at} of {all}
+{at} จาก {all}

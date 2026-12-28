@@ -2668,3 +2668,6 @@ Rejected files that filters hide are included.
 
 {n} stayed: no longer rejected, or can't be read
 {n}개는 남았어요: 더 이상 거부가 아니거나 읽을 수 없어요
+
+{at} of {all}
+{all}장 중 {at}번째

@@ -2667,3 +2667,6 @@ Les fichiers rejetés que les filtres masquent sont compris.
 
 {n} stayed: no longer rejected, or can't be read
 {n} est resté : il n'est plus rejeté, ou est illisible | {n} sont restés : ils ne sont plus rejetés, ou sont illisibles
+
+{at} of {all}
+{at} sur {all}

@@ -2667,3 +2667,6 @@ Abgelehnte Dateien, die Filter ausblenden, gehören dazu.
 
 {n} stayed: no longer rejected, or can't be read
 {n} ist geblieben: nicht mehr abgelehnt oder nicht lesbar | {n} sind geblieben: nicht mehr abgelehnt oder nicht lesbar
+
+{at} of {all}
+{at} von {all}

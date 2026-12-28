@@ -70,9 +70,11 @@ impl Bridge {
         };
         self.reviewed(ui, &e, area, acts);
         self.ready_neighbours();
-        if self.closeup.says.is_empty() { return }
-        // How close it is, as review says in its bar.
-        let words = ui.painter().layout_no_wrap(self.closeup.says.clone(), FontId::proportional(13.0), color::TEXT);
+        // Which photo it is and how close, as review says in its line.
+        let says = Some(self.closeup.says.clone()).filter(|s| !s.is_empty());
+        let all: Vec<String> = self.number_text().into_iter().chain(says).collect();
+        if all.is_empty() { return }
+        let words = ui.painter().layout_no_wrap(all.join("   "), FontId::proportional(13.0), color::TEXT);
         let r = Align2::RIGHT_BOTTOM.anchor_size(area.max - vec2(8.0, 8.0), words.size() + vec2(12.0, 6.0));
         ui.painter().rect_filled(r, 4.0, color::BG.gamma_multiply(0.8));
         ui.painter().galley(r.min + vec2(6.0, 3.0), words, color::TEXT);

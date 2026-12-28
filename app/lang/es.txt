@@ -2667,3 +2667,6 @@ Queda {n} archivo por leer. Inténtalo de nuevo en un momento, o actualiza si si
 
 {n} stayed: no longer rejected, or can't be read
 {n} se quedó: ya no está rechazado o no se puede leer | {n} se quedaron: ya no están rechazados o no se pueden leer
+
+{at} of {all}
+{at} de {all}

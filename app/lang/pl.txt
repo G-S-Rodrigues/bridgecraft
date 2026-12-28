@@ -2667,3 +2667,6 @@ Dotyczy to też odrzuconych plików ukrytych przez filtry.
 
 {n} stayed: no longer rejected, or can't be read
 {n} został: nie jest już odrzucony albo nie można go odczytać | {n} zostały: nie są już odrzucone albo nie można ich odczytać | {n} zostało: nie są już odrzucone albo nie można ich odczytać
+
+{at} of {all}
+{at} z {all}
