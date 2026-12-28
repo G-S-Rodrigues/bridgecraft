@@ -218,7 +218,7 @@ fn edit_now(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> {
 }
 
 /// Applies the edits to `tags`, and says what that changes in the file.
-fn combine(tags: &mut Tags, edits: &[Edit]) -> Change {
+pub fn combine(tags: &mut Tags, edits: &[Edit]) -> Change {
     let mut change = Change::default();
     for e in edits {
         match e {

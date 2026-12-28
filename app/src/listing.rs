@@ -2,6 +2,7 @@
 //! selected. Nothing here draws or touches a file.
 use crate::filters::MOST_ROWS;
 use crate::tagger::Ticket;
+use bridgecraft_core::meta::{self, Edit};
 use bridgecraft_core::entry::{self, Entry, Kind, SortBy};
 use bridgecraft_core::facts::Facts;
 use bridgecraft_core::filter::{Counts, Filter};
@@ -10,7 +11,7 @@ use bridgecraft_core::arranged;
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::timeline;
 use bridgecraft_core::xmp::Tags;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -74,6 +75,18 @@ fn progress(entries: &[Entry], known: &[bool], problems: &HashMap<PathBuf, Strin
     p
 }
 
+/// Marks on their way to a file, oldest first, and what the file is known to hold without them.
+struct Waiting { saved: Option<Tags>, edits: VecDeque<Edit> }
+
+impl Waiting {
+    fn shown(&self) -> Option<Tags> {
+        if self.edits.is_empty() { return self.saved.clone() }
+        let mut tags = self.saved.clone().unwrap_or_default();
+        for e in &self.edits { meta::combine(&mut tags, std::slice::from_ref(e)); }
+        Some(tags)
+    }
+}
+
 #[derive(Default)]
 pub struct Listing {
     pub entries: Vec<Entry>,
@@ -89,6 +102,8 @@ pub struct Listing {
     /// How new the tags and facts shown for each file are.
     newest_tags: HashMap<PathBuf, Ticket>,
     newest_facts: HashMap<PathBuf, Ticket>,
+    /// `tags` is what is shown: what the file holds, with these on it.
+    marks: HashMap<PathBuf, Waiting>,
     pub selected: HashSet<PathBuf>,
     /// What is selected, or was last, was chosen on the map, which an assistant may not
     /// be told. It stays so until something else is chosen or another place is opened.
@@ -128,7 +143,9 @@ impl Listing {
         let t = self.tags_of(p);
         Tags { rating: t.rating, label: t.label.clone(), keywords: t.keywords.iter().take(MOST_ROWS).cloned().collect() }
     }
-    pub fn is_unread(&self, e: &Entry) -> bool { to_read(e) && !is_read(&e.path, &self.tags, &self.facts, &self.problems) }
+    pub fn is_unread(&self, e: &Entry) -> bool { to_read(e) && (!is_read(&e.path, &self.tags, &self.facts, &self.problems) || self.only_marked(&e.path)) }
+    /// What is shown of it is only what was marked: the file itself isn't read yet.
+    fn only_marked(&self, p: &Path) -> bool { self.marks.get(p).is_some_and(|w| w.saved.is_none()) && !self.problems.contains_key(p) }
     /// The entry at a place in the view.
     pub fn at(&self, i: usize) -> Option<&Entry> { self.shown.get(i).map(|&e| &self.entries[e]) }
     /// Where a file is among those shown.
@@ -209,6 +226,7 @@ impl Listing {
 
     /// Forgets the place that was open.
     pub fn leave(&mut self) {
+        for w in self.marks.values_mut() { w.saved = None }
         self.tags.clear();
         self.facts.clear();
         self.problems.clear();
@@ -224,6 +242,10 @@ impl Listing {
         self.tags.retain(|p, _| here.contains(p));
         self.facts.retain(|p, _| here.contains(p));
         self.problems.retain(|p, _| here.contains(p));
+        for (p, w) in &mut self.marks {
+            // Old tags of a file that isn't here mustn't come back with it.
+            if !here.contains(p) { w.saved = None } else if let Some(t) = w.shown() { self.tags.insert(p.clone(), t); }
+        }
         let at = self.marks();
         self.entries = entries;
         self.put_in_order();
@@ -284,11 +306,43 @@ impl Listing {
     /// Ask for this after the filter changes, and after tags do, since they decide what passes.
     pub fn refilter(&mut self) { let at = self.marks(); self.show(at) }
 
+    /// Shows a mark that is still to be saved. Says whether that changed anything.
+    pub fn mark(&mut self, path: &Path, edit: Edit) -> bool {
+        let w = self.marks.entry(path.to_path_buf()).or_insert_with(|| Waiting { saved: self.tags.get(path).cloned(), edits: VecDeque::new() });
+        w.edits.push_back(edit);
+        let Some(now) = w.shown() else { return false };
+        self.tags.insert(path.to_path_buf(), now.clone()) != Some(now)
+    }
+
+    /// The oldest mark of this file was saved, with these tags as the result, or couldn't be.
+    pub fn written(&mut self, path: PathBuf, ticket: Ticket, now: Option<Tags>) -> bool {
+        let Some(w) = self.marks.get_mut(&path) else { return now.is_some_and(|t| self.take_tags(path, ticket, t)) };
+        w.edits.pop_front();
+        let mut news = false;
+        if let Some(t) = now {
+            if newer(&mut self.newest_tags, &path, ticket) {
+                w.saved = Some(t);
+                news = self.problems.remove(&path).is_some();
+            }
+        }
+        let show = w.shown();
+        if w.edits.is_empty() { self.marks.remove(&path); }
+        news | match show {
+            Some(t) => self.tags.insert(path, t.clone()) != Some(t),
+            None => self.tags.remove(&path).is_some(),
+        }
+    }
+
     /// These say whether anything changed. A reading older than the last one is ignored.
     pub fn take_tags(&mut self, path: PathBuf, ticket: Ticket, tags: Tags) -> bool {
         if !newer(&mut self.newest_tags, &path, ticket) { return false }
         // A file that was repaired is news too, with the same tags as before the damage.
         let repaired = self.problems.remove(&path).is_some();
+        // Marks that wait go on top of what was just read.
+        let tags = match self.marks.get_mut(&path) {
+            Some(w) => { w.saved = Some(tags); w.shown().unwrap_or_default() }
+            None => tags,
+        };
         let changed = self.tags.insert(path, tags.clone()) != Some(tags);
         repaired || changed
     }
@@ -320,7 +374,10 @@ impl Listing {
     fn show(&mut self, (marks, place): ([Option<PathBuf>; 2], usize)) {
         let (none, unread) = (Tags::default(), Facts::default());
         let before = std::mem::take(&mut self.shown);
-        let known = known(&self.entries, &self.tags, &self.facts, &self.problems);
+        let mut known = known(&self.entries, &self.tags, &self.facts, &self.problems);
+        for (k, e) in known.iter_mut().zip(&self.entries) {
+            if to_read(e) && self.only_marked(&e.path) { *k = false }
+        }
         // Nothing is known yet of what is inside an unread file.
         let asks = self.filter.asks_inside();
         self.shown = (0..self.entries.len()).filter(|&i| {
@@ -388,5 +445,109 @@ mod tests {
         assert!(l.take_problem(p.clone(), 2, "damaged".into()));
         assert!(!l.take_problem(p.clone(), 3, "damaged".into()));
         assert!(l.take_tags(p, 4, Tags::default()), "the same tags as before the damage");
+    }
+
+    fn rated(rating: i8) -> Tags { Tags { rating, ..Default::default() } }
+    /// A listing with one file that is read, and has so many stars.
+    fn read_with(rating: i8) -> (Listing, PathBuf) {
+        let mut l = Listing::default();
+        l.replace(files(&["a.jpg"]));
+        let p = l.entries[0].path.clone();
+        l.take_facts(p.clone(), 1, Facts::default());
+        l.take_tags(p.clone(), 1, rated(rating));
+        l.refilter();
+        (l, p)
+    }
+
+    #[test]
+    fn marks_show_at_once_and_the_last_one_stays() {
+        let (mut l, p) = read_with(3);
+        for r in [-1, 0, 2] {
+            assert!(l.mark(&p, Edit::Rating(r)));
+            assert_eq!(l.tags_of(&p).rating, r);
+        }
+        for (ticket, r) in [(2, -1), (3, 0), (4, 2)] {
+            assert!(!l.written(p.clone(), ticket, Some(rated(r))), "nothing to see at {r}");
+            assert_eq!(l.tags_of(&p).rating, 2);
+        }
+        l.mark(&p, Edit::Label("Red".into()));
+        l.mark(&p, Edit::Rating(5));
+        assert_eq!((l.tags_of(&p).rating, l.tags_of(&p).label.as_str()), (5, "Red"));
+    }
+
+    #[test]
+    fn a_mark_that_could_not_be_saved_goes_back() {
+        for (second_works, want) in [(false, 3), (true, 4)] {
+            let (mut l, p) = read_with(3);
+            l.mark(&p, Edit::Rating(-1));
+            l.mark(&p, Edit::Rating(4));
+            l.written(p.clone(), 2, None);
+            assert_eq!(l.tags_of(&p).rating, 4, "the newer mark waits");
+            l.written(p.clone(), 3, second_works.then(|| rated(4)));
+            assert_eq!(l.tags_of(&p).rating, want);
+        }
+        let mut l = Listing::default();
+        let p = PathBuf::from("unread.jpg");
+        l.mark(&p, Edit::Rating(-1));
+        assert_eq!(l.tags_of(&p).rating, -1);
+        assert!(l.written(p.clone(), 2, None));
+        assert!(!l.tags.contains_key(&p));
+    }
+
+    #[test]
+    fn a_reading_does_not_hide_a_mark() {
+        let newer = Tags { rating: 2, keywords: vec!["sea".into()], ..Default::default() };
+        let (mut l, p) = read_with(3);
+        l.mark(&p, Edit::Rating(-1));
+        l.take_tags(p.clone(), 2, newer.clone());
+        assert_eq!((l.tags_of(&p).rating, &l.tags_of(&p).keywords), (-1, &newer.keywords));
+        l.written(p.clone(), 3, None);
+        assert_eq!(l.tags_of(&p), &newer);
+
+        // Older than the write's result.
+        l.mark(&p, Edit::Rating(5));
+        l.written(p.clone(), 6, Some(rated(5)));
+        assert!(!l.take_tags(p.clone(), 5, rated(1)));
+        assert_eq!(l.tags_of(&p).rating, 5);
+
+        // A reading that fails while a mark waits.
+        l.mark(&p, Edit::Rating(-1));
+        l.take_problem(p.clone(), 7, "half saved".into());
+        assert_eq!(l.tags_of(&p).rating, -1);
+        assert!(l.written(p.clone(), 8, Some(rated(-1))), "the problem is gone");
+        assert!(l.problems.is_empty() && l.tags_of(&p).rating == -1);
+    }
+
+    #[test]
+    fn a_mark_does_not_make_a_file_read() {
+        let mut l = Listing::default();
+        l.replace(files(&["a.jpg"]));
+        let p = l.entries[0].path.clone();
+        l.take_facts(p.clone(), 1, Facts::default());
+        l.mark(&p, Edit::Rating(-1));
+        l.refilter();
+        assert!(l.is_unread(&l.entries[0]));
+        assert_eq!(l.progress.read, 0);
+        l.written(p.clone(), 2, Some(rated(-1)));
+        l.refilter();
+        assert!(!l.is_unread(&l.entries[0]));
+        assert_eq!(l.progress.read, 1);
+    }
+
+    #[test]
+    fn a_mark_outlasts_leaving_its_folder() {
+        let (mine, other) = (files(&["a.jpg"]), files(&["b.jpg"]));
+        let mut l = Listing::default();
+        l.replace(mine.clone());
+        let p = mine[0].path.clone();
+        l.take_facts(p.clone(), 1, Facts::default());
+        l.take_tags(p.clone(), 1, rated(3));
+        l.mark(&p, Edit::Rating(-1));
+        l.leave();
+        l.replace(other);
+        l.leave();
+        l.replace(mine);
+        assert_eq!(l.tags_of(&p).rating, -1);
+        assert!(l.is_unread(&l.entries[0]));
     }
 }
