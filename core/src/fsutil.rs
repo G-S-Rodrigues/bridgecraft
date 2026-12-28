@@ -167,6 +167,7 @@ pub fn replace_unchanged(path: &Path, bytes: &[u8], was: Option<Stamp>) -> io::R
         // Other copies of BridgeCraft wait their turn between the check and the swap.
         let _turn = attributes::hold(target)?;
         if stamp(target) != was { return Err(changed()) }
+        #[cfg(test)] if let Some(f) = INSTEAD.take() { return f(tmp, target) }
         attributes::swap(tmp, target)
     })?;
     Ok(new)
@@ -234,6 +235,13 @@ pub fn unseen(c: char) -> bool {
         '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}'
         | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
         | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+// Stands in for the next swap of this thread in a test: the system's call can't be made to stop halfway.
+#[cfg(test)]
+thread_local! {
+    #[allow(clippy::type_complexity)]
+    pub(crate) static INSTEAD: std::cell::RefCell<Option<Box<dyn FnOnce(&Path, &Path) -> io::Result<()>>>> = Default::default();
 }
 
 #[cfg(test)]

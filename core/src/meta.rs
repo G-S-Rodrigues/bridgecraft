@@ -9,6 +9,7 @@ use crate::entry::{ext_of, is_raw, stamp, Stamp};
 use crate::geo::Spot;
 use crate::xmp::{self, Change, Tags};
 use crate::{background, disk as fs, files, fsutil};
+use crate::fsutil::StaysHidden;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::{BufReader, Cursor, Read, Seek};
@@ -81,7 +82,10 @@ fn write_png(path: &Path, change: &Change, was: Stamps) -> Result<Option<(Stamp,
     let done = if left == xmp::EMPTY && stamp(&side) == was[1] { fs::remove_file(&side) }
         else if left != had { fsutil::replace_unchanged(&side, left.as_bytes(), was[1]).map(drop) }
         else { Ok(()) };
-    done.map(|_| rewritten).map_err(|e| Refused::Other(tr!("saved in the picture, but {name} still has the old tags: {why}", name = fsutil::name_of(&side), why = e)))
+    done.map(|_| rewritten).map_err(|e| {
+        if left_hidden(&e).is_some() { return e.into() }
+        Refused::Other(tr!("saved in the picture, but {name} still has the old tags: {why}", name = fsutil::name_of(&side), why = e))
+    })
 }
 
 fn sidecar_text(path: &Path) -> Result<Option<String>, String> {
@@ -180,14 +184,24 @@ pub fn write(path: &Path, change: &Change) -> Result<(), String> { save(path, ch
 type Stamps = [Option<Stamp>; 2];
 fn stamps(path: &Path) -> Stamps { [stamp(path), stamp(&sidecar(path))] }
 
-/// Why tags weren't saved. If another app got there first, it is worth trying again.
-enum Refused { Changed, Other(String) }
+/// Why tags weren't saved. If another app got there first, it is worth trying again, but never
+/// after a save left a file under a hidden name: it would count as none.
+enum Refused { Changed, Hidden(StaysHidden), Other(String) }
 impl std::fmt::Display for Refused {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(match self { Refused::Changed => t("another app just changed this file"), Refused::Other(e) => e }) }
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self { Refused::Changed => f.write_str(t("another app just changed this file")), Refused::Hidden(h) => h.fmt(f), Refused::Other(e) => f.write_str(e) }
+    }
 }
 impl From<String> for Refused { fn from(e: String) -> Self { Refused::Other(e) } }
 impl From<&str> for Refused { fn from(e: &str) -> Self { Refused::Other(e.into()) } }
-impl From<io::Error> for Refused { fn from(e: io::Error) -> Self { if e.kind() == io::ErrorKind::ResourceBusy { Refused::Changed } else { Refused::Other(e.to_string()) } } }
+/// What the error of a save says about a file that was left under a hidden name.
+fn left_hidden(e: &io::Error) -> Option<&StaysHidden> { e.get_ref()?.downcast_ref() }
+impl From<io::Error> for Refused {
+    fn from(e: io::Error) -> Self {
+        if let Some(h) = left_hidden(&e) { return Refused::Hidden(h.clone()) }
+        if e.kind() == io::ErrorKind::ResourceBusy { Refused::Changed } else { Refused::Other(e.to_string()) }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit { Rating(i8), Label(String), AddKeyword(String), RemoveKeyword(String) }
@@ -204,7 +218,13 @@ pub fn edit(path: &Path, edits: &[Edit]) -> Result<Tags, String> { edit_from(pat
 pub fn edit_from(path: &Path, edits: &[Edit]) -> Result<(Tags, Tags), String> { edit_seen(path, edits).map(|e| (e.old, e.new)) }
 
 /// The same, and how the photo's file was and is.
-pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> { fsutil::twice(|| edit_now(path, edits)).map_err(|e| e.to_string()) }
+pub fn edit_seen(path: &Path, edits: &[Edit]) -> Result<Edited, String> {
+    fsutil::twice(|| match edit_now(path, edits) {
+        // Ends the looking: with the file away, a second try would save as if there had been none.
+        Err(Refused::Hidden(h)) => Ok(Err(h.to_string())),
+        done => done.map(Ok),
+    }).map_err(|e| e.to_string()).and_then(|done| done)
+}
 
 fn edit_now(path: &Path, edits: &[Edit]) -> Result<Edited, Refused> {
     here(path)?;
@@ -309,6 +329,49 @@ mod tests {
                 assert_eq!(written, after, "{name}");
             }
         }
+    }
+
+    /// What the next swap of this thread does instead of swapping.
+    fn instead(f: impl FnOnce(&Path, &Path) -> io::Result<()> + 'static) { fsutil::INSTEAD.set(Some(Box::new(f))) }
+
+    /// The system's call stops halfway, and the old file can't be put back.
+    fn stops_halfway(_new: &Path, old: &Path) -> io::Result<()> {
+        let hidden = fsutil::temp_carrying(old);
+        fs::rename(old, &hidden)?;
+        Err(io::Error::other(fsutil::StaysHidden { file: old.into(), hidden }))
+    }
+
+    /// The hidden files of this folder that carry `name`.
+    fn hidden(d: &Path, name: &str) -> Vec<PathBuf> { all_in(d).into_iter().filter(|p| p.file_name().and_then(|n| fsutil::carried(n.to_str()?)) == Some(name)).collect() }
+
+    /// An `.xmp` as a raw developer leaves it, with a field that BridgeCraft doesn't write.
+    const DEVELOPED: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+0.65"/></rdf:RDF></x:xmpmeta>"#;
+
+    #[test]
+    fn a_save_that_leaves_a_file_hidden_is_not_tried_again() {
+        let got = ["a.cr3", "b.png", "c.jpg"].map(|name| {
+            let d = tempfile::tempdir().unwrap();
+            let p = d.path().join(name);
+            // The file whose swap stops, and whether another one is swapped before it.
+            let (file, first) = match name {
+                "a.cr3" => (sidecar(&p), false),
+                "b.png" => (sidecar(&p), true),
+                _ => (p.clone(), false),
+            };
+            if name == "a.cr3" { fs::write(&p, "a photo").unwrap() } else { image::RgbImage::new(8, 8).save(&p).unwrap() }
+            if file != p { fs::write(&file, DEVELOPED).unwrap() }
+            let old = fs::read(&file).unwrap();
+            if first { instead(|new, old| { instead(stops_halfway); fs::rename(new, old) }) } else { instead(stops_halfway) }
+            let done = edit_seen(&p, &[Edit::Rating(3)]).map(|_| ());
+            let kept = hidden(d.path(), &fsutil::name_of(&file));
+            let said = match (&done, kept.as_slice()) {
+                (Ok(()), _) => "saved".to_string(),
+                (Err(e), [k]) if e.contains(&fsutil::name_of(k)) => "names the hidden file".into(),
+                (Err(e), _) => e.clone(),
+            };
+            (name, said, file.exists(), kept.len() == 1 && fs::read(&kept[0]).unwrap() == old)
+        });
+        assert_eq!(got, ["a.cr3", "b.png", "c.jpg"].map(|name| (name, "names the hidden file".to_string(), false, true)));
     }
 
     #[test]
