@@ -31,6 +31,7 @@ mod map;
 mod memory;
 mod moving;
 mod online;
+mod original_name;
 mod photo_bar;
 mod place;
 mod rejects;
