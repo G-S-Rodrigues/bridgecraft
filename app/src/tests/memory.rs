@@ -5,6 +5,7 @@ use crate::tagger::{Did, Stamps};
 use crate::thumbs::PREVIEW;
 use bridgecraft_core::entry::SortBy;
 use bridgecraft_core::library::Source;
+use bridgecraft_core::rename::Step;
 use bridgecraft_core::xmp::Tags;
 
 const G: u64 = 1 << 30;
@@ -424,4 +425,54 @@ fn a_mark_is_noted_as_the_write_made_the_file() {
     };
     assert_eq!(report(None), Some(Some(was)), "nothing to go by");
     assert_eq!(report(Some((was, (2, None)))), Some(Some((2, None))));
+}
+
+fn renames(b: &Bridge, names: &[(&str, &str)]) -> Vec<Step> {
+    let dir = b.files.entries[0].path.parent().unwrap().to_path_buf();
+    names.iter().map(|&(from, to)| Step { from: dir.join(from), to: dir.join(to) }).collect()
+}
+
+#[test]
+fn a_rename_decodes_nothing_again() {
+    let (_home, s, mut b) = ready(24, 5);
+    // A swap of neighbours, a row further away, and the photo in sight to a free name at the same place.
+    let steps = renames(&b, &[("p004.png", "p006.png"), ("p006.png", "p004.png"), ("p005.png", "p005b.png"),
+        ("p020.png", "p021.png"), ("p021.png", "p022.png"), ("p022.png", "p022b.png")]);
+    let name_of = |i: usize| steps.iter().find(|x| x.from.ends_with(format!("p{i:03}.png"))).map_or(format!("p{i:03}.png"), |x| x.to.file_name().unwrap().to_str().unwrap().into());
+    let (shown, before) = (texture(&mut b), b.thumbs.decoded());
+    for undone in [false, true] {
+        if undone { b.act(Act::UndoRename) } else { b.run_rename(steps.clone(), false) }
+        s.frame(&mut b, vec![]);
+        assert_eq!(b.files.current().unwrap().name, if undone { "p005.png" } else { "p005b.png" }, "{}", b.message);
+        assert_eq!(texture(&mut b), shown, "the very same picture, in the first frame");
+        loaded(&s, &mut b);
+        assert_eq!(b.thumbs.decoded(), before, "nothing is decoded again");
+        assert_eq!(b.thumbs.kept_photos(), 24);
+        for i in 0..24 {
+            let name = if undone { format!("p{i:03}.png") } else { name_of(i) };
+            assert_eq!(high(&mut b, &name), rows(i), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_photo_changed_just_before_a_rename_is_made_again() {
+    let (_home, s, mut b) = ready(24, 5);
+    let changed = named(&b, "p008.png");
+    let len = fs::metadata(&changed).unwrap().len();
+    strip(&changed, 14);
+    assert_ne!(fs::metadata(&changed).unwrap().len(), len, "its size tells, whatever the clock says");
+    b.run_rename(renames(&b, &[("p008.png", "p009.png"), ("p009.png", "p008.png")]), false);
+    loaded(&s, &mut b);
+    assert_eq!([high(&mut b, "p009.png"), high(&mut b, "p008.png")], [14, rows(9)], "{}", b.message);
+}
+
+#[test]
+fn a_rename_that_fails_starts_anew() {
+    let (_home, s, mut b) = ready(24, 5);
+    b.run_rename(renames(&b, &[("p005.png", "p006.png")]), false);
+    assert_eq!(b.thumbs.kept_photos(), 0, "which names have changed isn't known: {}", b.message);
+    frames(&s, &mut b, "all made again", |b| b.thumbs.kept_photos() == 24 && b.thumbs.loading() == 0);
+    s.rest(&mut b);
+    each_has_its_own(&mut b);
 }
