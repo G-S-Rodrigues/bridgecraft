@@ -113,7 +113,7 @@ impl Bridge {
             Act::NewFolder(name) => self.new_folder(&name),
             Act::Bin => self.discard(),
             Act::AskRejects => self.ask_rejects(),
-            Act::BinRejects => {}
+            Act::BinRejects => self.bin_rejects(),
             Act::AskBinFolder(p) => self.ask_bin_folder(p),
             Act::BinFolder => self.discard_folder(),
             Act::MoveFiles(to, copy) => self.move_files(to, copy),

@@ -2665,3 +2665,6 @@ Rejected files that filters hide are included.
 
 {n} files are still to be read. Try again in a moment, or refresh if it stays so
 읽을 파일이 {n}개 남았어요. 잠시 후 다시 해 보고, 그대로이면 새로 고침하세요
+
+{n} stayed: no longer rejected, or can't be read
+{n}개는 남았어요: 더 이상 거부가 아니거나 읽을 수 없어요

@@ -2665,3 +2665,6 @@ Rejected files that filters hide are included.
 
 {n} files are still to be read. Try again in a moment, or refresh if it stays so
 読み込み待ちのファイルが {n} 個あります。少ししてからもう一度お試しください。変わらなければ更新してください
+
+{n} stayed: no longer rejected, or can't be read
+{n} 個は残りました: もう却下ではないか、読み込めません

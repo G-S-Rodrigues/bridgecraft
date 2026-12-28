@@ -326,3 +326,83 @@ fn clearing_asks_first() {
     assert_eq!(b.forms.dialog, Dialog::None);
     assert!(["a.png", "b.png", "c.png"].iter().all(|n| path(&home, n).exists()));
 }
+
+/// Answers the question with yes, and waits for the moving to end. No frame in between, so the
+/// window learns of nothing that happened outside.
+fn yes(b: &mut Bridge) {
+    b.act(Act::BinRejects);
+    until(b, "moved", |b| !b.moving.is_busy());
+}
+fn left(home: &Scratch) -> Vec<String> {
+    let mut all: Vec<_> = fs::read_dir(home.join("in")).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).filter(|n| !n.starts_with('.')).collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn every_reject_goes_with_its_sidecar() {
+    let all = ["a.jpg", "b.png", "c.png", "1.cr3", "1.dng", "2.cr3", "2.jpg"];
+    let (home, s, mut b) = desk_with(&all, |d| {
+        for n in ["a.jpg", "b.png", "1.cr3", "2.cr3"] { rate_outside(&d.join(n), -1) }
+        rate_outside(&d.join("c.png"), 2);
+        rate_outside(&d.join("2.jpg"), 3);
+    });
+    b.look.left_bottom = 1;
+    b.files.filter.toggle(Facet::Rating, "3");
+    b.files.refilter();
+    assert_eq!(names(&b), ["2.jpg"], "the rejects are hidden");
+    s.click_text(&mut b, &button_text("5"));
+    // The question's button, under its title of the same words.
+    let words = format!("Move to {}", crate::text::trash_name());
+    let t = s.rest(&mut b);
+    let at = t.iter().rev().find(|t| t.text == words).expect("the button").at.center();
+    s.click(&mut b, at);
+    until(&mut b, "moved", |b| !b.moving.is_busy());
+    assert_eq!(left(&home), ["2.jpg", "c.png"]);
+    assert_eq!((saved(&home, "2.jpg"), saved(&home, "c.png")), (3, 2));
+    assert_eq!(b.message, format!("Moved 5 items to the {}", crate::text::trash_name()));
+}
+
+#[test]
+fn only_what_is_still_rejected_goes() {
+    let three = |d: &Path| for n in ["a.png", "b.png", "c.png"] { rate_outside(&d.join(n), -1) };
+    let gone = format!("Moved 2 items to the {}. 1 stayed: no longer rejected, or can't be read", crate::text::trash_name());
+    for refresh in [false, true] {
+        let (home, _s, mut b) = desk_with(&["a.png", "b.png", "c.png", "d.png"], three);
+        if refresh {
+            rate_outside(&path(&home, "c.png"), 4);
+            b.act(Act::Refresh);
+        }
+        b.act(Act::AskRejects);
+        assert_eq!((b.forms.dialog, b.forms.rejects.len()), (Dialog::Rejects, 3), "refresh: {refresh}");
+        if !refresh { rate_outside(&path(&home, "c.png"), 4) }
+        // Rejected after the question: not one of those asked about.
+        pick(&mut b, "d.png");
+        b.act(Act::Tag(Edit::Rating(-1)));
+        let start = Instant::now();
+        while b.tagger.pending > 0 { b.collect_tags(); assert!(start.elapsed() < WAIT); std::thread::sleep(Duration::from_millis(1)) }
+        yes(&mut b);
+        assert_eq!(left(&home), ["c.png", "d.png"], "refresh: {refresh}");
+        assert_eq!((saved(&home, "c.png"), saved(&home, "d.png")), (4, -1));
+        assert_eq!(b.message, gone, "refresh: {refresh}");
+    }
+    // Two RAW files that are rejected through one sidecar.
+    let (home, _s, mut b) = desk_with(&["1.cr3", "1.dng"], |d| rate_outside(&d.join("1.cr3"), -1));
+    b.act(Act::AskRejects);
+    assert_eq!(b.forms.rejects.len(), 2);
+    rate_outside(&path(&home, "1.dng"), 3);
+    yes(&mut b);
+    assert_eq!(left(&home), ["1.cr3", "1.dng", "1.xmp"]);
+    assert_eq!(b.message, format!("Moved 0 items to the {}. 2 stayed: no longer rejected, or can't be read", crate::text::trash_name()));
+}
+
+#[test]
+fn a_locked_file_stops_the_clearing() {
+    let all = ["a.png", "b.png", "c.png", "d.png"];
+    let (home, _s, mut b) = desk_with(&all, |d| for n in all { rate_outside(&d.join(n), -1) });
+    b.to_bin = |files| if files[0].ends_with("c.png") { Err("c.png: it is locked".into()) } else { bin(files) };
+    b.act(Act::AskRejects);
+    yes(&mut b);
+    assert_eq!(left(&home), ["c.png", "d.png"]);
+    assert_eq!(b.message, format!("Moved 2 items to the {}. Couldn't move c.png: it is locked", crate::text::trash_name()));
+}

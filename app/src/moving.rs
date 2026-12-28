@@ -6,6 +6,7 @@ use crate::dialogs::cancel;
 use crate::lang::{fill, t, tn};
 use crate::tr;
 use crate::opening::away;
+use crate::trash::Cleared;
 use crate::text::file_name;
 use crate::theme::color;
 use crate::widgets::{first_few, wide_row};
@@ -19,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// What the thread came back with.
-enum Answer { /** Names are taken: what now? */ Asks(Plan), Did(Done) }
+pub(crate) enum Answer { /** Names are taken: what now? */ Asks(Plan), Did(Done), /** The rejects of a folder are in the trash. */ Cleared(Cleared) }
 struct Going { to: PathBuf, total: usize, back: bool, copy: bool, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** Someone tried to close the window since it began. */ was_closing: bool }
 
 #[derive(Default)]
@@ -68,7 +69,7 @@ impl Bridge {
         self.set_off(to, steps.len(), true, false, move |count, stop| Answer::Did(moving::carry_out(moving::plan_back(&steps), false, false, count, stop)));
     }
 
-    fn set_off(&mut self, to: PathBuf, total: usize, back: bool, copy: bool, work: impl FnOnce(&AtomicUsize, &AtomicBool) -> Answer + Send + 'static) {
+    pub(crate) fn set_off(&mut self, to: PathBuf, total: usize, back: bool, copy: bool, work: impl FnOnce(&AtomicUsize, &AtomicBool) -> Answer + Send + 'static) {
         let (count, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
         let (n, halt) = (count.clone(), stop.clone());
         self.message.clear();
@@ -100,6 +101,7 @@ impl Bridge {
         match answer {
             Answer::Asks(plan) => { self.moving.asked = Some((plan, g.to, g.copy)); self.forms.dialog = Dialog::Taken }
             Answer::Did(done) => self.after_moving(&g, done),
+            Answer::Cleared(done) => self.after_clearing_rejects(done),
         }
     }
 

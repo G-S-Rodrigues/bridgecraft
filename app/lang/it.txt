@@ -2664,3 +2664,6 @@ Sono compresi i file scartati che i filtri nascondono.
 
 {n} files are still to be read. Try again in a moment, or refresh if it stays so
 Resta da leggere {n} file. Riprova tra un attimo, o aggiorna se non cambia | Restano da leggere {n} file. Riprova tra un attimo, o aggiorna se non cambia
+
+{n} stayed: no longer rejected, or can't be read
+{n} è rimasto: non è più scartato o non si può leggere | {n} sono rimasti: non sono più scartati o non si possono leggere

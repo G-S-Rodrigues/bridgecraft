@@ -2664,3 +2664,6 @@ Abgelehnte Dateien, die Filter ausblenden, gehören dazu.
 
 {n} files are still to be read. Try again in a moment, or refresh if it stays so
 {n} Datei ist noch zu lesen. Versuchen Sie es gleich noch einmal, oder aktualisieren Sie, wenn es so bleibt | {n} Dateien sind noch zu lesen. Versuchen Sie es gleich noch einmal, oder aktualisieren Sie, wenn es so bleibt
+
+{n} stayed: no longer rejected, or can't be read
+{n} ist geblieben: nicht mehr abgelehnt oder nicht lesbar | {n} sind geblieben: nicht mehr abgelehnt oder nicht lesbar
