@@ -1,6 +1,7 @@
 //! Finished thumbnails, kept on this computer so that a folder seen before is quick to show.
 //! They are small JPEGs that only this user can read. Their names don't say what they show,
-//! and a photo that changes gets a new one. The oldest go when there are too many.
+//! and a photo that changes gets a new one, unless BridgeCraft made the change and the picture is
+//! the same: then its thumbnails are carried along. The oldest go when there are too many.
 use crate::disk as fs;
 use crate::entry::{ext_of, is_raw, stamp, Stamp};
 use crate::rename::Step;
