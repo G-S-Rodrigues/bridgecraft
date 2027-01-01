@@ -28,7 +28,7 @@ pub struct Closeup {
     /// The spot in the middle of the window, from 0 to 1 across the photo.
     middle: Vec2,
     pub asked: Option<Zoom>,
-    /// What it comes to now, for the bar below.
+    /// What it comes to now, said at the photo's lower left.
     pub says: String,
     /// How far the photo is from its place while it is swiped to the side, and on its way there after.
     swipe: f32,
