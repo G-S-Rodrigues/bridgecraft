@@ -2724,3 +2724,9 @@ Trước tiên mọi ảnh được ghi lại, việc này có thể mất vài 
 
 Original name
 Tên gốc
+
+The folder itself stays where it is
+Bản thân thư mục vẫn ở nguyên chỗ cũ
+
+To bring {name} back, right-click it under Folders
+Để đưa {name} trở lại, nhấp chuột phải vào nó trong Thư mục

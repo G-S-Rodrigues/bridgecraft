@@ -18,7 +18,7 @@ pub enum Act {
     Go(Place), /** Dragged in from another app. */ Dropped(Vec<PathBuf>), Back, Forward, Up, Refresh,
     Click(usize, Modifiers), Pick(usize), PickAll(Vec<usize>, usize), Step(isize), SelectAll, SelectNone,
     Open, OpenAnyway, OpenIn(usize), Tag(Edit), /** The selected files, or takes that back once all are rejected. */ Reject, Review(bool),
-    Sort(SortBy, bool), /** Right, or else left. */ Turn(bool), ClearKept, Droplet, /** The selected files, in front of the one at this place. */ MoveTo(usize), /** One place later, or else earlier. */ Shift(bool), /** The photo in review. */ Zoom(crate::closeup::Zoom), /** The row of small photos in review: shown, or not. */ PhotoBar(bool), /** On the timeline. */ OldestFirst(bool), Favorite(PathBuf),
+    Sort(SortBy, bool), /** Right, or else left. */ Turn(bool), ClearKept, Droplet, /** The selected files, in front of the one at this place. */ MoveTo(usize), /** One place later, or else earlier. */ Shift(bool), /** The photo in review. */ Zoom(crate::closeup::Zoom), /** The row of small photos in review: shown, or not. */ PhotoBar(bool), /** On the timeline. */ OldestFirst(bool), Favorite(PathBuf), FavoriteComputer,
     NewCollection(String), AddTo(String), TakeOut, DeleteCollection(String),
     /// Look for them, and move those that aren't kept to the trash.
     FindDuplicates, ClearDuplicates,
@@ -134,7 +134,8 @@ impl Bridge {
             Act::Review(on) => self.set_review(on),
             Act::PhotoBar(on) => self.look.photo_bar = on,
             Act::Sort(by, down) => self.sort(by, down),
-            Act::Favorite(p) => self.toggle_favorite(p),
+            Act::Favorite(p) => self.switch_favorite(Place::Folder(p)),
+            Act::FavoriteComputer => self.switch_favorite(Place::Computer),
             Act::NewCollection(n) => self.new_collection(&n),
             Act::AddTo(n) => self.add_to(&n),
             Act::TakeOut => self.take_out(),

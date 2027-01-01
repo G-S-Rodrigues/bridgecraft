@@ -1,5 +1,7 @@
 //! Favorites and collections. They only name files, and never touch them.
 use crate::app::Bridge;
+use crate::text::{computer_name, file_name};
+use crate::tr;
 use bridgecraft_core::library::Place;
 use std::path::{Path, PathBuf};
 
@@ -10,9 +12,35 @@ pub fn set_listed(list: &mut Vec<PathBuf>, p: &Path, listed: bool) {
 }
 
 impl Bridge {
-    pub fn toggle_favorite(&mut self, p: PathBuf) {
-        let had = self.library.favorites.contains(&p);
-        self.change_library(move |l| set_listed(&mut l.favorites, &p, !had));
+    /// One that is there from the start: the computer, or one of the person's usual folders.
+    fn is_built_in(&self, p: &Place) -> bool {
+        match p {
+            Place::Computer => true,
+            Place::Folder(p) => self.sidebar.standard.iter().any(|s| s.1 == *p),
+            Place::Collection(_) => false,
+        }
+    }
+
+    pub fn is_favorite(&self, p: &Place) -> bool {
+        let listed = matches!(p, Place::Folder(f) if self.library.favorites.contains(f));
+        listed || self.is_built_in(p) && !self.library.taken_out.contains(p)
+    }
+
+    /// Takes it off the list, or back on. A built-in one is only no longer shown: `sidebar.standard`
+    /// keeps it, which is what keeps its folder out of the trash.
+    pub fn switch_favorite(&mut self, p: Place) {
+        let (on, built_in) = (!self.is_favorite(&p), self.is_built_in(&p));
+        // Before the library is saved, which may have something worse to say.
+        if !on && built_in {
+            let name = match &p { Place::Folder(f) => file_name(f), _ => computer_name().into() };
+            self.message = tr!("To bring {name} back, right-click it under Folders", name);
+        }
+        self.change_library(move |l| {
+            l.taken_out.retain(|x| *x != p);
+            // An assistant can have added a built-in one to the person's own.
+            if let Place::Folder(f) = &p { set_listed(&mut l.favorites, f, on && !built_in) }
+            if !on && built_in { l.taken_out.push(p.clone()) }
+        });
     }
 
     /// One without a name isn't made.

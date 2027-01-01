@@ -2724,3 +2724,9 @@ Primero se vuelve a escribir cada foto, lo que puede tardar minutos. Un nombre g
 
 Original name
 Nombre original
+
+The folder itself stays where it is
+La carpeta en sí se queda donde está
+
+To bring {name} back, right-click it under Folders
+Para recuperar {name}, haz clic derecho sobre su nombre en Carpetas

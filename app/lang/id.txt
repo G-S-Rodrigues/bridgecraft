@@ -2724,3 +2724,9 @@ Setiap foto ditulis ulang terlebih dahulu, yang bisa memakan waktu beberapa meni
 
 Original name
 Nama asli
+
+The folder itself stays where it is
+Foldernya sendiri tetap di tempatnya
+
+To bring {name} back, right-click it under Folders
+Untuk mengembalikan {name}, klik kanan di bawah Folder

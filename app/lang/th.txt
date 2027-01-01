@@ -2724,3 +2724,9 @@ Every photo is written again first, which can take minutes. A name kept earlier 
 
 Original name
 ชื่อเดิม
+
+The folder itself stays where it is
+ตัวโฟลเดอร์ยังอยู่ที่เดิม
+
+To bring {name} back, right-click it under Folders
+หากต้องการนำ {name} กลับมา ให้คลิกขวาที่รายการนั้นใต้โฟลเดอร์

@@ -2724,3 +2724,9 @@ Eerst wordt elke foto opnieuw geschreven, dat kan minuten duren. Een eerder bewa
 
 Original name
 Oorspronkelijke naam
+
+The folder itself stays where it is
+De map zelf blijft waar ze is
+
+To bring {name} back, right-click it under Folders
+Om {name} terug te halen, klik er met rechts op onder Mappen

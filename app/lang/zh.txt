@@ -2725,3 +2725,9 @@ Every photo is written again first, which can take minutes. A name kept earlier 
 
 Original name
 原始名称
+
+The folder itself stays where it is
+文件夹本身仍在原处
+
+To bring {name} back, right-click it under Folders
+要找回{name}，请在“文件夹”下右键点击它

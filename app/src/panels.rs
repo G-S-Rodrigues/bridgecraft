@@ -27,6 +27,8 @@ fn side_limits(wide: f32, left_open: bool) -> [std::ops::RangeInclusive<f32>; 2]
     [LEFT..=(wide - CENTER - RIGHT).clamp(LEFT, 420.0), RIGHT..=(wide - CENTER - left).clamp(RIGHT, 900.0)]
 }
 
+fn favorite_words(kept: bool) -> &'static str { if kept { t("Remove from Favorites") } else { t("Add to Favorites") } }
+
 /// Scrolls up and down, and fills the space it has.
 fn rolling(id: impl egui::AsIdSalt) -> egui::ScrollArea { egui::ScrollArea::vertical().id_salt(id).min_scrolled_height(0.0).auto_shrink(false) }
 
@@ -113,12 +115,17 @@ impl Bridge {
     }
 
     fn favorites(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        self.computer_row(ui, acts);
-        for (icon, p) in self.sidebar.standard.clone() { self.place_row(ui, icon, &p, false, acts) }
-        if !self.library.favorites.is_empty() { ui.separator(); }
+        // Left out only here: `sidebar.standard` stays whole.
+        let mut built_in = self.sidebar.standard.clone();
+        built_in.retain(|(_, p)| !self.library.taken_out.contains(&Place::Folder(p.clone())));
+        let computer = self.is_favorite(&Place::Computer);
+        if computer { self.computer_row(ui, acts) }
+        let above = computer || !built_in.is_empty();
+        for (icon, p) in built_in { self.place_row(ui, icon, &p, false, acts) }
+        if above && !self.library.favorites.is_empty() { ui.separator(); }
         for p in self.library.favorites.clone() { self.place_row(ui, Icon::Folder, &p, false, acts) }
         if let Place::Folder(p) = &self.history.place {
-            if !self.sidebar.standard.iter().any(|s| s.1 == *p) && !self.library.favorites.contains(p) {
+            if !self.is_favorite(&self.history.place) {
                 ui.add_space(6.0);
                 if ui.button(t("Add this folder")).clicked() { acts.push(Act::Favorite(p.clone())) }
             }
@@ -126,7 +133,10 @@ impl Bridge {
     }
 
     fn computer_row(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        if wide_row(ui, (Icon::Computer, None), computer_name(), "", self.at_computer()).clicked() { acts.push(Act::Go(Place::Computer)) }
+        let r = wide_row(ui, (Icon::Computer, None), computer_name(), "", self.at_computer());
+        if r.clicked() { acts.push(Act::Go(Place::Computer)) }
+        let kept = self.is_favorite(&Place::Computer);
+        r.context_menu(|ui| if ui.button(favorite_words(kept)).clicked() { acts.push(Act::FavoriteComputer); ui.close() });
     }
 
     /// The tree: the computer with its drives, and then the person's own folder.
@@ -154,14 +164,14 @@ impl Bridge {
         if self.sidebar.drives.get(p).is_none_or(|d| !d.is_away()) { self.drop_here(ui, &r, p) }
         let r = r.on_hover_text(p.display().to_string());
         if r.clicked() { acts.push(Act::Go(Place::Folder(p.to_path_buf()))) }
-        let kept = self.library.favorites.iter().any(|f| f == p);
+        let kept = self.is_favorite(&Place::Folder(p.to_path_buf()));
         let can_go = in_tree && self.can_bin_folder(p);
         // The row has the keyboard after Tab, and then the usual key is about this folder.
         if can_go && r.has_focus() && Command::Bin.shortcut().is_some_and(|k| ui.input_mut(|i| i.consume_shortcut(&k))) { acts.push(Act::AskBinFolder(p.to_path_buf())) }
-        let can_keep = kept || !self.sidebar.standard.iter().any(|s| s.1 == p);
-        if !can_keep && !can_go { return }
         r.context_menu(|ui| {
-            if can_keep && ui.button(if kept { t("Remove from Favorites") } else { t("Add to Favorites") }).clicked() { acts.push(Act::Favorite(p.to_path_buf())); ui.close() }
+            if ui.button(favorite_words(kept)).clicked() { acts.push(Act::Favorite(p.to_path_buf())); ui.close() }
+            // Among the favorites it could be read as doing something to the folder.
+            if !in_tree { ui.weak(t("The folder itself stays where it is")); }
             if can_go {
                 ui.separator();
                 if ui.button(tr!("Move folder to {trash}…", trash = trash_name())).clicked() { acts.push(Act::AskBinFolder(p.to_path_buf())); ui.close() }

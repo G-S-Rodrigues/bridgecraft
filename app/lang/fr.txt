@@ -2724,3 +2724,9 @@ Chaque photo est d’abord réécrite, ce qui peut prendre des minutes. Un nom c
 
 Original name
 Nom d’origine
+
+The folder itself stays where it is
+Le dossier lui-même reste à sa place
+
+To bring {name} back, right-click it under Folders
+Pour récupérer {name}, cliquez dessus avec le bouton droit sous Dossiers

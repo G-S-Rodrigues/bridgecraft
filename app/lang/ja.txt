@@ -2725,3 +2725,9 @@ Every photo is written again first, which can take minutes. A name kept earlier 
 
 Original name
 元の名前
+
+The folder itself stays where it is
+フォルダ自体はそのまま残ります
+
+To bring {name} back, right-click it under Folders
+{name}を戻すには、フォルダの下で右クリックします
