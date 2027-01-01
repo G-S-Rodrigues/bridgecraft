@@ -2697,3 +2697,24 @@ Date order is waiting for {n} files. Refresh reads them now
 
 {n} photos can't be read, so their dates aren't known
 {n} fotoğraf okunamıyor, bu yüzden tarihi bilinmiyor | {n} fotoğraf okunamıyor, bu yüzden tarihleri bilinmiyor
+
+Writing original names, {done} of {all}…
+Özgün adlar yazılıyor, {all} dosyadan {done} tanesi…
+
+Original names are still being written. Try again in a moment.
+Özgün adlar hâlâ yazılıyor. Birazdan yeniden deneyin.
+
+Stop writing original names
+Özgün adları yazmayı durdur
+
+Stopped. Nothing was renamed
+Durduruldu. Hiçbir şey yeniden adlandırılmadı
+
+Nothing was renamed
+Hiçbir şey yeniden adlandırılmadı
+
+{n} photos can't be written to. The first is {name}: {why}
+{n} fotoğrafa yazılamıyor. İlki {name}: {why} | {n} fotoğrafa yazılamıyor. İlki {name}: {why}
+
+{name} was changed or given another name meanwhile
+{name} bu sırada değiştirildi veya yeniden adlandırıldı

@@ -2697,3 +2697,24 @@ Sortowanie według daty wykonania czeka na {n} plik. Odśwież czyta go teraz | 
 
 {n} photos can't be read, so their dates aren't known
 Nie można odczytać {n} zdjęcia, więc jego data nie jest znana | Nie można odczytać {n} zdjęć, więc ich daty nie są znane | Nie można odczytać {n} zdjęć, więc ich daty nie są znane
+
+Writing original names, {done} of {all}…
+Zapisywanie pierwotnych nazw, {done} z {all}…
+
+Original names are still being written. Try again in a moment.
+Pierwotne nazwy są jeszcze zapisywane. Spróbuj ponownie za chwilę.
+
+Stop writing original names
+Zatrzymaj zapisywanie pierwotnych nazw
+
+Stopped. Nothing was renamed
+Zatrzymano. Nic nie zostało zmienione
+
+Nothing was renamed
+Nic nie zostało zmienione
+
+{n} photos can't be written to. The first is {name}: {why}
+Nie można zapisać w {n} zdjęciu. Pierwsze to {name}: {why} | Nie można zapisać w {n} zdjęciach. Pierwsze to {name}: {why} | Nie można zapisać w {n} zdjęciach. Pierwsze to {name}: {why}
+
+{name} was changed or given another name meanwhile
+W międzyczasie plik {name} został zmieniony lub dostał inną nazwę

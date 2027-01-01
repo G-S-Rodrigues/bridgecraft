@@ -2697,3 +2697,24 @@ Date order is waiting for {n} files. Refresh reads them now
 
 {n} photos can't be read, so their dates aren't known
 อ่าน {n} ภาพไม่ได้ จึงไม่รู้วันที่
+
+Writing original names, {done} of {all}…
+กำลังเขียนชื่อเดิม {done} จาก {all}…
+
+Original names are still being written. Try again in a moment.
+กำลังเขียนชื่อเดิมอยู่ ลองอีกครั้งในอีกสักครู่
+
+Stop writing original names
+หยุดเขียนชื่อเดิม
+
+Stopped. Nothing was renamed
+หยุดแล้ว ยังไม่ได้เปลี่ยนชื่อ
+
+Nothing was renamed
+ยังไม่ได้เปลี่ยนชื่อ
+
+{n} photos can't be written to. The first is {name}: {why}
+เขียนลงใน {n} ภาพไม่ได้ ภาพแรกคือ {name}: {why}
+
+{name} was changed or given another name meanwhile
+ระหว่างนั้น {name} ถูกแก้ไขหรือเปลี่ยนชื่อ

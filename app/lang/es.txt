@@ -2697,3 +2697,24 @@ El orden por fecha de captura espera {n} archivo. Actualizar lo lee ahora | El o
 
 {n} photos can't be read, so their dates aren't known
 No se puede leer {n} foto, así que no se conoce su fecha | No se pueden leer {n} fotos, así que no se conocen sus fechas
+
+Writing original names, {done} of {all}…
+Escribiendo los nombres originales, {done} de {all}…
+
+Original names are still being written. Try again in a moment.
+Aún se están escribiendo los nombres originales. Inténtalo de nuevo en un momento.
+
+Stop writing original names
+Detener la escritura de nombres originales
+
+Stopped. Nothing was renamed
+Detenido. No se cambió el nombre de nada
+
+Nothing was renamed
+No se cambió el nombre de nada
+
+{n} photos can't be written to. The first is {name}: {why}
+No se puede escribir en {n} foto. La primera es {name}: {why} | No se puede escribir en {n} fotos. La primera es {name}: {why}
+
+{name} was changed or given another name meanwhile
+Mientras tanto, {name} se modificó o cambió de nombre

@@ -3,7 +3,12 @@
 use super::*;
 use super::timeline::photo_of;
 use bridgecraft_core::entry::SortBy;
+use crate::moving::{Answer, Doing};
+use crate::renaming::{look_at, still_as_noted, write_into, Named};
+use crate::app::Setup;
+use crate::thumbs::{SHARP, PREVIEW};
 use bridgecraft_core::facts::Facts;
+use bridgecraft_core::kept::{Kept, MOST, TIERS};
 use bridgecraft_core::rename::Step;
 
 fn steps(d: &Path, names: &[(&str, &str)]) -> Vec<Step> { names.iter().map(|&(from, to)| Step { from: d.join(from), to: d.join(to) }).collect() }
@@ -86,4 +91,260 @@ fn a_rename_waits_for_the_date_order() {
     assert_eq!(b.message, "Renamed 4 files");
     let taken = |n: &str| bridgecraft_core::facts::read(&d.join(n)).taken;
     assert!(taken("n1.jpg") < taken("n2.jpg") && taken("n2.jpg") < taken("n3.jpg") && taken("n4.jpg").is_none(), "numbered by date");
+}
+
+/// The names kept in these files of the folder.
+fn kept_names(d: &Path, files: &[&str]) -> Vec<Option<String>> { files.iter().map(|f| meta::original_name(&d.join(f)).unwrap()).collect() }
+fn some(names: &[&str]) -> Vec<Option<String>> { names.iter().map(|n| Some((*n).to_owned())).collect() }
+/// Renames all with the box ticked, and waits for the end.
+fn rename_keeping(b: &mut Bridge, pattern: &str) {
+    all_read(b);
+    b.act(Act::SelectAll);
+    b.forms.rename.pattern = pattern.into();
+    b.forms.rename.keep = true;
+    b.act(Act::Rename);
+    until(b, "renamed or refused", |b| !b.moving.is_busy());
+}
+
+#[test]
+fn a_rename_keeps_the_first_name() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.jpg"));
+    fs::write(d.join("b.arw"), "a RAW photo").unwrap();
+    let mut b = open(&egui::Context::default(), &d, &home);
+    rename_keeping(&mut b, "one {n}");
+    assert_eq!(b.message, "Renamed 2 files");
+    assert_eq!(kept_names(&d, &["one 1.jpg", "one 2.arw"]), some(&["a.jpg", "b.arw"]));
+    rename_keeping(&mut b, "two {n}");
+    assert_eq!(kept_names(&d, &["two 1.jpg", "two 2.arw"]), some(&["a.jpg", "b.arw"]), "{}", b.message);
+    b.act(Act::UndoRename);
+    assert_eq!(on_disk(&d), ["one 1.jpg", "one 2.arw", "one 2.xmp"], "{}", b.message);
+    assert_eq!(kept_names(&d, &["one 1.jpg", "one 2.arw"]), some(&["a.jpg", "b.arw"]));
+}
+
+/// Three photos, the last of which can't be written to in the way that `spoil` sees to.
+fn with_a_last_one_that(spoil: impl Fn(&Path)) -> (Scratch, Scratch, Bridge) {
+    let (d, home) = (scratch(), scratch());
+    for n in ["a.jpg", "b.jpg", "z.jpg"] { picture(&d.join(n)) }
+    spoil(&d.join("z.jpg"));
+    let b = open(&egui::Context::default(), &d, &home);
+    (d, home, b)
+}
+fn lock(p: &Path, locked: bool) {
+    let mut may = fs::metadata(p).unwrap().permissions();
+    may.set_readonly(locked);
+    fs::set_permissions(p, may).unwrap();
+}
+/// Leaves room in the photo's metadata block for less than a name takes.
+fn fill_up(p: &Path) {
+    let fits = |n: usize| meta::edit(p, &[Edit::Label("x".repeat(n))]).is_ok();
+    let n = (64_000..).step_by(32).take_while(|n| fits(*n)).last().unwrap();
+    assert!(fits(n) && !fits(n + 32));
+}
+
+#[test]
+fn one_photo_that_cannot_be_written_stops_the_rename() {
+    let contents = |d: &Path| on_disk(d).into_iter().map(|n| (fs::read(d.join(&n)).unwrap(), n)).collect::<Vec<_>>();
+    let locked = |p: &Path| lock(p, true);
+    let damaged = |p: &Path| fs::write(p, [0xFF, 0xD8, 0, 0]).unwrap();
+    for (what, spoil) in [("locked", &locked as &dyn Fn(&Path)), ("damaged", &damaged)] {
+        let (d, _home, mut b) = with_a_last_one_that(spoil);
+        let before = contents(&d);
+        rename_keeping(&mut b, "n{n}");
+        assert!(b.message.starts_with("Nothing was renamed: 1 photo can't be written to. The first is z.jpg: "), "{what}: {}", b.message);
+        assert_eq!(contents(&d), before, "{what}");
+        if what == "locked" { lock(&d.join("z.jpg"), false) }
+    }
+    // It shows only when it is written, so those before it hold their names by then.
+    let (d, _home, mut b) = with_a_last_one_that(fill_up);
+    let last = fs::read(d.join("z.jpg")).unwrap();
+    rename_keeping(&mut b, "n{n}");
+    assert_eq!(b.message, "Nothing was renamed: z.jpg: this photo's metadata block is full");
+    assert_eq!(on_disk(&d), ["a.jpg", "b.jpg", "z.jpg"]);
+    assert_eq!(kept_names(&d, &["a.jpg", "b.jpg"]), some(&["a.jpg", "b.jpg"]));
+    assert_eq!(fs::read(d.join("z.jpg")).unwrap(), last);
+}
+
+/// Two photos that can be told apart by their sizes.
+fn two() -> (Scratch, Vec<PathBuf>) {
+    let d = scratch();
+    let photos = vec![d.join("a.jpg"), d.join("b.jpg")];
+    picture(&photos[0]);
+    image::RgbImage::new(24, 16).save(&photos[1]).unwrap();
+    (d, photos)
+}
+
+#[test]
+fn a_photo_changed_meanwhile_stops_the_job() {
+    let (count, stop) = (Default::default(), Default::default());
+    // Two photos swap their names between the look and the write.
+    let (d, photos) = two();
+    let mut all = look_at(&photos, &stop).unwrap();
+    for (from, to) in [("a.jpg", "c.jpg"), ("b.jpg", "a.jpg"), ("c.jpg", "b.jpg")] { fs::rename(d.join(from), d.join(to)).unwrap() }
+    let done = write_into(&mut all, None, &mut vec![], &count, &stop);
+    assert_eq!(kept_names(&d, &["a.jpg", "b.jpg"]), [None, None], "{done:?}");
+    assert_eq!(done, Err("a.jpg was changed or given another name meanwhile".into()));
+    // One changes after its name is written.
+    let (d, photos) = two();
+    let mut all = look_at(&photos, &stop).unwrap();
+    write_into(&mut all, None, &mut vec![], &count, &stop).unwrap();
+    let steps = [("a.jpg", "n1.jpg"), ("b.jpg", "n2.jpg")].map(|(from, to)| Step { from: d.join(from), to: d.join(to) });
+    assert_eq!(still_as_noted(&all, &steps, "n{n}", 1), Ok(()));
+    image::RgbImage::new(32, 32).save(d.join("a.jpg")).unwrap();
+    assert_eq!(still_as_noted(&all, &steps, "n{n}", 1), Err("a.jpg was changed or given another name meanwhile".into()));
+}
+
+/// Presses Rename with all selected and the box ticked, and leaves the answer where it is.
+fn set_off_keeping(b: &mut Bridge, pattern: &str) {
+    all_read(b);
+    b.act(Act::SelectAll);
+    b.forms.rename.pattern = pattern.into();
+    b.forms.rename.keep = true;
+    b.patience.files = Duration::ZERO;
+    b.act(Act::Rename);
+    b.patience.files = WAIT;
+}
+/// Waits for the thread to have written these, without taking in its answer.
+fn written(d: &Path, files: &[&str]) {
+    let start = Instant::now();
+    while kept_names(d, files) != some(files) { assert!(start.elapsed() < WAIT, "never written"); std::thread::sleep(Duration::from_millis(5)) }
+}
+
+#[test]
+fn what_is_selected_meanwhile_stays_selected() {
+    for elsewhere in [false, true] {
+        let (d, home) = (scratch(), scratch());
+        for n in ["a.jpg", "b.jpg", "c.jpg"] { picture(&d.join(n)) }
+        let other = scratch();
+        for n in ["x.jpg", "y.jpg"] { picture(&other.join(n)) }
+        let mut b = open(&egui::Context::default(), &d, &home);
+        set_off_keeping(&mut b, "n{n}");
+        written(&d, &["a.jpg", "b.jpg", "c.jpg"]);
+        if elsewhere { b.act(Act::Go(Place::Folder(other.to_path_buf()))) }
+        b.act(Act::Pick(1));
+        b.act(Act::Ask(Dialog::About));
+        until(&mut b, "renamed", |b| !b.moving.is_busy());
+        assert_eq!(b.message, "Renamed 3 files");
+        assert_eq!(on_disk(&d), ["n1.jpg", "n2.jpg", "n3.jpg"]);
+        assert_eq!((picked(&b), b.forms.dialog), (vec![if elsewhere { "y.jpg" } else { "n2.jpg" }], Dialog::About), "elsewhere: {elsewhere}");
+    }
+}
+
+#[test]
+fn a_stopped_job_renames_nothing() {
+    let (d, photos) = two();
+    let stop = std::sync::atomic::AtomicBool::new(true);
+    let mut all: Vec<_> = photos.iter().map(|p| (p.clone(), bridgecraft_core::entry::stamp(p))).collect();
+    write_into(&mut all, None, &mut vec![], &Default::default(), &stop).unwrap();
+    assert_eq!(kept_names(&d, &["a.jpg", "b.jpg"]), [None, None]);
+    // An answer that says all is written, and arrives after Stop or the window's closing.
+    let home = scratch();
+    let mut b = open(&egui::Context::default(), &d, &home);
+    all_read(&mut b);
+    let steps = vec![Step { from: d.join("a.jpg"), to: d.join("c.jpg") }];
+    b.patience.files = Duration::ZERO;
+    b.set_off(PathBuf::new(), 1, Doing::Names, move |_, stop| {
+        while !stop.load(std::sync::atomic::Ordering::SeqCst) { std::thread::sleep(Duration::from_millis(1)) }
+        Answer::Named(Named { steps, ..Default::default() })
+    });
+    b.moving.stop();
+    until(&mut b, "over", |b| !b.moving.is_busy());
+    assert_eq!((b.message.as_str(), on_disk(&d)), ("Stopped. Nothing was renamed", vec!["a.jpg".to_owned(), "b.jpg".into()]));
+}
+
+#[test]
+fn a_name_that_would_share_tags_is_refused_before_writing() {
+    let (d, home) = (scratch(), scratch());
+    for n in ["a.cr3", "b.dng"] { fs::write(d.join(n), n).unwrap() }
+    let mut b = open(&egui::Context::default(), &d, &home);
+    all_read(&mut b);
+    b.act(Act::Pick(0));
+    b.forms.rename.pattern = "b".into();
+    b.forms.rename.keep = true;
+    b.act(Act::Rename);
+    until(&mut b, "refused", |b| !b.moving.is_busy());
+    assert!(b.message.starts_with("b would share its tags with b.dng"), "{}", b.message);
+    assert_eq!(on_disk(&d), ["a.cr3", "b.dng"]);
+    // An earlier rename here was cut off.
+    let (d, home) = (scratch(), scratch());
+    for n in ["x.jpg", "y.jpg", "z.jpg"] { picture(&d.join(n)) }
+    let steps = [("x.jpg", "x2.jpg"), ("y.jpg", "y2.jpg")].map(|(from, to)| Step { from: d.join(from), to: d.join(to) });
+    bridgecraft_core::rename::stop_after(1, &steps, &home.join("config")).unwrap();
+    let mut b = open(&egui::Context::default(), &d, &home);
+    all_read(&mut b);
+    let at = names(&b).iter().position(|n| *n == "z.jpg").unwrap();
+    b.act(Act::Pick(at));
+    b.forms.rename.pattern = "new".into();
+    b.forms.rename.keep = true;
+    let before = fs::read(d.join("z.jpg")).unwrap();
+    b.act(Act::Rename);
+    until(&mut b, "refused", |b| !b.moving.is_busy());
+    assert!(b.message.starts_with("Nothing was renamed: ") && b.message.contains("cut off"), "{}", b.message);
+    assert_eq!(fs::read(d.join("z.jpg")).unwrap(), before, "no name was written");
+}
+
+#[test]
+fn closing_waits_for_the_names() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.jpg"));
+    let mut b = open(&egui::Context::default(), &d, &home);
+    all_read(&mut b);
+    b.patience.files = Duration::ZERO;
+    b.set_off(PathBuf::new(), 2, Doing::Names, |_, stop| {
+        while !stop.load(std::sync::atomic::Ordering::SeqCst) { std::thread::sleep(Duration::from_millis(1)) }
+        Answer::Named(Named::default())
+    });
+    let said = "Writing original names, 1 of 2…";
+    assert!(b.status_text().starts_with(said), "{}", b.status_text());
+    b.act(Act::Rename);
+    assert_eq!(b.message, "Original names are still being written. Try again in a moment.");
+    assert!(b.moving.holds_closing(), "the first try");
+    assert!(b.status_text().starts_with(said), "going on");
+    // Whoever closes again means it: from then on no rename starts.
+    assert!(!b.moving.holds_closing());
+    assert_eq!(b.moving.text().as_deref(), Some("Stopping after this file…"));
+    until(&mut b, "over", |b| !b.moving.is_busy());
+}
+
+/// How wide the thumbnail is that is saved for the photo as it is now.
+fn saved_width(saved: &Path, p: &Path) -> Option<u32> { Kept::new(saved.into(), MOST).get(p, SHARP).map(|i| i.width()) }
+/// Waits for these photos' pictures.
+fn pictured(b: &mut Bridge, d: &Path, files: &[&str]) {
+    for n in files {
+        for side in [SHARP, PREVIEW] {
+            until(b, "a picture", |b| matches!(b.thumbs.get(&d.join(n), side), Pic::Ready(_)));
+        }
+    }
+}
+
+#[test]
+fn thumbnails_and_pictures_follow_names_and_rename() {
+    let (d, home) = (scratch(), scratch());
+    // PNG keeps its name inside, so every one of them is written anew. A thumbnail put there by hand
+    // tells them apart: one made from a photo is 360 wide.
+    let saved = home.join("saved");
+    let kept = Kept::new(saved.clone(), MOST);
+    for (n, size, width) in [("a.png", 40, 90), ("b.png", 50, 91), ("c.png", 60, 92)] {
+        let p = d.join(n);
+        image::RgbImage::from_fn(size, size, |x, y| image::Rgb([x as u8, y as u8, 90])).save(&p).unwrap();
+        for side in TIERS { kept.put(&p, side, &image::RgbaImage::from_pixel(width, 60, image::Rgba([9, 9, 9, 255]))) }
+    }
+    let setup = Setup { start: Some(d.to_path_buf()), home: home.to_path_buf(), config: home.join("config"), thumbnails: Some(saved.clone()), web: no_web(), drives: std::sync::Arc::new(NoDrives), updates: updates::none() };
+    let mut b = Bridge::new(&egui::Context::default(), setup);
+    all_read(&mut b);
+    pictured(&mut b, &d, &["a.png", "b.png", "c.png"]);
+    let before = b.thumbs.decoded().len();
+    // a and b swap their names, and c gets a free one.
+    let paths = ["a.png", "b.png", "c.png"].map(|n| d.join(n));
+    let mut all = look_at(&paths, &Default::default()).unwrap();
+    let mut written = vec![];
+    write_into(&mut all, b.thumbs.kept.as_deref(), &mut written, &Default::default(), &Default::default()).unwrap();
+    assert_eq!(written.len(), 3);
+    let steps = [("a.png", "b.png"), ("b.png", "a.png"), ("c.png", "d.png")].map(|(from, to)| Step { from: d.join(from), to: d.join(to) }).to_vec();
+    b.after_names(Named { steps, written, ..Default::default() }, false);
+    assert_eq!(b.message, "Renamed 3 files");
+    assert_eq!(["b.png", "a.png", "d.png"].map(|n| saved_width(&saved, &d.join(n))), [Some(90), Some(91), Some(92)], "the store finds each under its new name");
+    all_read(&mut b);
+    pictured(&mut b, &d, &["b.png", "a.png", "d.png"]);
+    assert_eq!(b.thumbs.decoded().len(), before, "nothing is decoded again");
 }

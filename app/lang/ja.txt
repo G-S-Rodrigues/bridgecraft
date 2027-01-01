@@ -2698,3 +2698,24 @@ Date order is waiting for {n} files. Refresh reads them now
 
 {n} photos can't be read, so their dates aren't known
 {n} 枚の写真を読み込めないため、撮影日がわかりません
+
+Writing original names, {done} of {all}…
+元の名前を書き込み中 {done} / {all}…
+
+Original names are still being written. Try again in a moment.
+元の名前をまだ書き込んでいます。少ししてからもう一度お試しください。
+
+Stop writing original names
+元の名前の書き込みを停止
+
+Stopped. Nothing was renamed
+停止しました。何も名前変更されませんでした
+
+Nothing was renamed
+何も名前変更されませんでした
+
+{n} photos can't be written to. The first is {name}: {why}
+{n} 枚の写真に書き込めません。最初は {name}: {why}
+
+{name} was changed or given another name meanwhile
+{name} はその間に変更されたか、名前が変わりました

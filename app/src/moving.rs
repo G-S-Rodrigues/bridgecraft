@@ -4,6 +4,7 @@ use crate::act::Act;
 use crate::app::{Bridge, Dialog};
 use crate::dialogs::cancel;
 use crate::lang::{fill, t, tn};
+use crate::renaming::{Named, Problem};
 use crate::tr;
 use crate::opening::away;
 use crate::trash::Cleared;
@@ -20,8 +21,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// What the thread came back with.
-pub(crate) enum Answer { /** Names are taken: what now? */ Asks(Plan), Did(Done), /** The rejects of a folder are in the trash. */ Cleared(Cleared) }
-struct Going { to: PathBuf, total: usize, back: bool, copy: bool, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** Someone tried to close the window since it began. */ was_closing: bool }
+pub(crate) enum Answer { /** Names are taken: what now? */ Asks(Plan), Did(Done), /** The rejects of a folder are in the trash. */ Cleared(Cleared), /** Original names are written, or not all of them. */ Named(Named) }
+/// What the thread is at, for the words about it.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Doing { Move, Back, Copy, /** Writing the original names, before a rename. */ Names }
+struct Going { to: PathBuf, total: usize, doing: Doing, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** Someone tried to close the window since it began. */ was_closing: bool }
 
 #[derive(Default)]
 pub struct Moving {
@@ -32,14 +36,30 @@ pub struct Moving {
 
 impl Moving {
     pub fn is_busy(&self) -> bool { self.going.is_some() }
-    /// Whether closing the window has to wait. Only once for each move: who closes it again means it.
-    pub fn holds_closing(&mut self) -> bool { self.going.as_mut().is_some_and(|g| !std::mem::replace(&mut g.was_closing, true)) }
+    /// Whether the original names are being written.
+    pub fn writes_names(&self) -> bool { self.going.as_ref().is_some_and(|g| g.doing == Doing::Names) }
+    /// Why something else can't be done now.
+    pub fn busy_words(&self) -> &'static str { if self.writes_names() { t("Original names are still being written. Try again in a moment.") } else { t("Files are still being moved. Try again in a moment.") } }
+    /// What the button that stops it says.
+    pub fn stop_words(&self) -> &'static str { if self.writes_names() { t("Stop writing original names") } else { t("Stop moving files") } }
+    /// Whether closing the window has to wait. Only once for each move: who closes it again means it,
+    /// and from then on it stops.
+    pub fn holds_closing(&mut self) -> bool {
+        let Some(g) = &mut self.going else { return false };
+        let held = !std::mem::replace(&mut g.was_closing, true);
+        if !held { g.stop.store(true, SeqCst) }
+        held
+    }
     pub fn stop(&self) { if let Some(g) = &self.going { g.stop.store(true, SeqCst) } }
     pub fn text(&self) -> Option<String> {
         let g = self.going.as_ref()?;
         if g.stop.load(SeqCst) { return Some(t("Stopping after this file…").into()) }
         let (done, all) = ((g.count.load(SeqCst) + 1).min(g.total), g.total);
-        Some(if g.copy { tr!("Copying {done} of {all}…", done, all) } else { tr!("Moving {done} of {all}…", done, all) })
+        Some(match g.doing {
+            Doing::Copy => tr!("Copying {done} of {all}…", done, all),
+            Doing::Names => tr!("Writing original names, {done} of {all}…", done, all),
+            Doing::Move | Doing::Back => tr!("Moving {done} of {all}…", done, all),
+        })
     }
 }
 
@@ -48,7 +68,8 @@ impl Bridge {
         let files = self.files.selected_files();
         if files.is_empty() || self.at_computer() || self.still_saving() { return }
         self.forms.dialog = Dialog::None;
-        self.set_off(to.clone(), files.len(), false, copy, move |count, stop| {
+        let doing = if copy { Doing::Copy } else { Doing::Move };
+        self.set_off(to.clone(), files.len(), doing, move |count, stop| {
             if !disk::is_dir(&to) { return Answer::Did(Done { problems: vec![tr!("{name}: that folder isn't there", name = name_of(&to))], ..Default::default() }) }
             let plan = moving::plan(&files, &to);
             if plan.taken().is_empty() { Answer::Did(moving::carry_out(plan, copy, false, count, stop)) } else { Answer::Asks(plan) }
@@ -59,29 +80,30 @@ impl Bridge {
         let Some((plan, to, copy)) = self.moving.asked.take() else { return };
         self.forms.dialog = Dialog::None;
         if self.still_saving() { return }
-        self.set_off(to, plan.files(), false, copy, move |count, stop| Answer::Did(moving::carry_out(plan, copy, skip, count, stop)));
+        let doing = if copy { Doing::Copy } else { Doing::Move };
+        self.set_off(to, plan.files(), doing, move |count, stop| Answer::Did(moving::carry_out(plan, copy, skip, count, stop)));
     }
 
     pub fn move_back(&mut self) {
         if self.still_saving() { return }
         let steps = self.taking_back.undo.clone();
         let to = steps.first().and_then(|s| s.to.parent()).map(Path::to_path_buf).unwrap_or_default();
-        self.set_off(to, steps.len(), true, false, move |count, stop| Answer::Did(moving::carry_out(moving::plan_back(&steps), false, false, count, stop)));
+        self.set_off(to, steps.len(), Doing::Back, move |count, stop| Answer::Did(moving::carry_out(moving::plan_back(&steps), false, false, count, stop)));
     }
 
-    pub(crate) fn set_off(&mut self, to: PathBuf, total: usize, back: bool, copy: bool, work: impl FnOnce(&AtomicUsize, &AtomicBool) -> Answer + Send + 'static) {
+    pub(crate) fn set_off(&mut self, to: PathBuf, total: usize, doing: Doing, work: impl FnOnce(&AtomicUsize, &AtomicBool) -> Answer + Send + 'static) {
         let (count, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
         let (n, halt) = (count.clone(), stop.clone());
         self.message.clear();
         let answer = away(&self.ctx, move || work(&n, &halt));
-        self.moving.going = Some(Going { to, total, back, copy, count, stop, answer, was_closing: false });
+        self.moving.going = Some(Going { to, total, doing, count, stop, answer, was_closing: false });
         self.take_moved(self.patience.files);
     }
 
     /// A copy that goes on until it is stopped. A real one of small files could be done before.
     #[cfg(test)]
     pub fn copy_until_stopped(&mut self, to: PathBuf) {
-        self.set_off(to, 2, false, true, |_, stop| {
+        self.set_off(to, 2, Doing::Copy, |_, stop| {
             while !stop.load(SeqCst) { std::thread::sleep(Duration::from_millis(1)) }
             Answer::Did(Done::default())
         });
@@ -94,14 +116,16 @@ impl Bridge {
         let Some(g) = &self.moving.going else { return };
         let answer = match background::wait(&g.answer, wait) {
             Err(RecvTimeoutError::Timeout) => return self.ctx.request_repaint_after(AGAIN),
+            Err(RecvTimeoutError::Disconnected) if g.doing == Doing::Names => Answer::Named(Named { problem: Some(Problem::Lost), ..Default::default() }),
             Err(RecvTimeoutError::Disconnected) => Answer::Did(Done { problems: vec![t("BridgeCraft stopped halfway. Look in both folders to see what is where").into()], ..Default::default() }),
             Ok(a) => a,
         };
         let Some(g) = self.moving.going.take() else { return };
         match answer {
-            Answer::Asks(plan) => { self.moving.asked = Some((plan, g.to, g.copy)); self.forms.dialog = Dialog::Taken }
+            Answer::Asks(plan) => { self.moving.asked = Some((plan, g.to, g.doing == Doing::Copy)); self.forms.dialog = Dialog::Taken }
             Answer::Did(done) => self.after_moving(&g, done),
             Answer::Cleared(done) => self.after_clearing_rejects(done),
+            Answer::Named(named) => self.after_names(named, g.stop.load(SeqCst)),
         }
     }
 
@@ -117,14 +141,14 @@ impl Bridge {
         if !done.moved.is_empty() {
             let steps = done.moved.clone();
             let left = self.forget(&steps.iter().map(|s| s.from.clone()).collect::<Vec<_>>()).unwrap_or_else(|e| { order = Some(e); vec![] });
-            if g.back { order = self.taking_back.came_back(&steps).err().or(order) } else { self.taking_back.remember(rename::undo(&steps), left) }
+            if g.doing == Doing::Back { order = self.taking_back.came_back(&steps).err().or(order) } else { self.taking_back.remember(rename::undo(&steps), left) }
             self.change_library(move |l| l.follow(&steps));
         }
         // Those that came back are what one wants to see.
-        if g.back { self.files.selected = done.moved.iter().map(|s| s.to.clone()).collect() }
+        if g.doing == Doing::Back { self.files.selected = done.moved.iter().map(|s| s.to.clone()).collect() }
         self.load_again();
         self.sidebar.wilt();
-        self.message = said(&name_of(&g.to), g.back, &done);
+        self.message = said(&name_of(&g.to), g.doing == Doing::Back, &done);
         self.say_order(order);
         // While reviewing, carry on with the next picture, as after a Delete.
         self.keep_reviewing();

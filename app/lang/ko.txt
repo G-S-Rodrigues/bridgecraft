@@ -2698,3 +2698,24 @@ Date order is waiting for {n} files. Refresh reads them now
 
 {n} photos can't be read, so their dates aren't known
 사진 {n}장을 읽을 수 없어서 날짜를 알 수 없어요
+
+Writing original names, {done} of {all}…
+원래 이름을 쓰는 중, {all}개 중 {done}개…
+
+Original names are still being written. Try again in a moment.
+원래 이름을 아직 쓰는 중이에요. 잠시 후 다시 해 보세요.
+
+Stop writing original names
+원래 이름 쓰기 중지
+
+Stopped. Nothing was renamed
+중지했어요. 이름을 바꾼 것이 없어요
+
+Nothing was renamed
+이름을 바꾼 것이 없어요
+
+{n} photos can't be written to. The first is {name}: {why}
+사진 {n}장에 쓸 수 없어요. 첫 번째는 {name}: {why}
+
+{name} was changed or given another name meanwhile
+그사이에 {name}의 내용이나 이름이 바뀌었어요

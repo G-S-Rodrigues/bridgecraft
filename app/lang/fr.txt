@@ -2697,3 +2697,24 @@ Le tri par date de prise de vue attend {n} fichier. Actualiser le lit maintenant
 
 {n} photos can't be read, so their dates aren't known
 {n} photo illisible, sa date est donc inconnue | {n} photos illisibles, leurs dates sont donc inconnues
+
+Writing original names, {done} of {all}…
+Écriture des noms d’origine, {done} sur {all}…
+
+Original names are still being written. Try again in a moment.
+Les noms d’origine sont encore en cours d’écriture. Réessayez dans un instant.
+
+Stop writing original names
+Arrêter l’écriture des noms d’origine
+
+Stopped. Nothing was renamed
+Arrêté. Rien n’a été renommé
+
+Nothing was renamed
+Rien n’a été renommé
+
+{n} photos can't be written to. The first is {name}: {why}
+Impossible d’écrire dans {n} photo. La première est {name} : {why} | Impossible d’écrire dans {n} photos. La première est {name} : {why}
+
+{name} was changed or given another name meanwhile
+{name} a été modifié ou renommé entre-temps

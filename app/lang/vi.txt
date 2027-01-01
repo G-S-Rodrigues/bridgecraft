@@ -2697,3 +2697,24 @@ Sắp xếp theo ngày chụp đang chờ {n} tệp. Làm mới sẽ đọc ngay
 
 {n} photos can't be read, so their dates aren't known
 Không đọc được {n} ảnh nên không biết ngày chụp
+
+Writing original names, {done} of {all}…
+Đang ghi tên gốc, {done} trên {all}…
+
+Original names are still being written. Try again in a moment.
+Tên gốc vẫn đang được ghi. Hãy thử lại sau giây lát.
+
+Stop writing original names
+Dừng ghi tên gốc
+
+Stopped. Nothing was renamed
+Đã dừng. Chưa đổi tên
+
+Nothing was renamed
+Chưa đổi tên
+
+{n} photos can't be written to. The first is {name}: {why}
+Không ghi được vào {n} ảnh. Ảnh đầu tiên là {name}: {why}
+
+{name} was changed or given another name meanwhile
+Trong lúc đó {name} đã bị sửa hoặc đổi tên

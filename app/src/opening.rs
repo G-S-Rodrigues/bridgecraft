@@ -224,6 +224,8 @@ impl Bridge {
         self.thumbs.retain_known(&self.files.entries);
         // Watching would bring the rest after all.
         if stopped { self.watcher.rest(); self.message = t("Stopped. Refresh reads all folders").into() }
+        // It would take each photo that gets its name for a change from outside. It starts again at the end.
+        else if self.moving.writes_names() { self.watcher.rest() }
         else { self.watcher.watch(source, with_hidden, self.files.entries.clone()) }
         let paths: Vec<PathBuf> = self.files.entries.iter().filter(|e| to_read(e)).map(|e| e.path.clone()).collect();
         let from = self.tagger.read(paths.clone());

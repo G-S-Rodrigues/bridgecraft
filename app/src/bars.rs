@@ -367,7 +367,7 @@ impl Bridge {
             ui.add_space(6.0);
             if self.fetching.is_some() && icon_button(ui, Icon::Clear, false, t("Stop downloading")).clicked() { acts.push(Act::StopDownload) }
             if self.open.walked().is_some() && icon_button(ui, Icon::Clear, false, t("Stop reading folders")).clicked() { acts.push(Act::StopReading) }
-            if self.moving.is_busy() && icon_button(ui, Icon::Clear, false, t("Stop moving files")).clicked() { acts.push(Act::StopMoving) }
+            if self.moving.is_busy() && icon_button(ui, Icon::Clear, false, self.moving.stop_words()).clicked() { acts.push(Act::StopMoving) }
             self.update_button(ui, acts);
             let text = RichText::new(self.status_text()).font(FontId::proportional(13.0));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(egui::Label::new(text).truncate()));

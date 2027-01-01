@@ -2,6 +2,7 @@
 use crate::app::{Bridge, Dialog};
 use crate::lang::{fill, t, tn, tn_spaced};
 use crate::moving::Answer;
+use crate::moving::Doing;
 use crate::tagger::guarded;
 use crate::tr;
 use crate::opening::away;
@@ -60,7 +61,7 @@ impl Bridge {
         going.retain(|p| still.contains(p));
         let changed = asked_for - going.len();
         let to_bin = self.to_bin;
-        self.set_off(PathBuf::new(), going.len(), false, false, move |count, stop| {
+        self.set_off(PathBuf::new(), going.len(), Doing::Move, move |count, stop| {
             let mut done = take_out(to_bin, &going, count, stop);
             done.stayed += changed;
             Answer::Cleared(done)

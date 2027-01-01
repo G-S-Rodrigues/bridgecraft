@@ -2697,3 +2697,24 @@ Die Sortierung nach Aufnahmedatum wartet auf {n} Datei. Aktualisieren liest sie 
 
 {n} photos can't be read, so their dates aren't known
 {n} Foto lässt sich nicht lesen, sein Datum ist also unbekannt | {n} Fotos lassen sich nicht lesen, ihre Daten sind also unbekannt
+
+Writing original names, {done} of {all}…
+Originalnamen werden geschrieben, {done} von {all}…
+
+Original names are still being written. Try again in a moment.
+Originalnamen werden noch geschrieben. Versuchen Sie es gleich noch einmal.
+
+Stop writing original names
+Schreiben der Originalnamen stoppen
+
+Stopped. Nothing was renamed
+Gestoppt. Nichts wurde umbenannt
+
+Nothing was renamed
+Nichts wurde umbenannt
+
+{n} photos can't be written to. The first is {name}: {why}
+In {n} Foto kann nicht geschrieben werden. Das erste ist {name}: {why} | In {n} Fotos kann nicht geschrieben werden. Das erste ist {name}: {why}
+
+{name} was changed or given another name meanwhile
+{name} wurde inzwischen geändert oder umbenannt

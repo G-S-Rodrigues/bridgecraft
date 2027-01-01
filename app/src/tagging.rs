@@ -58,7 +58,7 @@ impl Bridge {
     /// Files mustn't move while their tags are being saved, nor while they move already.
     pub fn still_saving(&mut self) -> bool {
         if self.taking_back.putting_back.is_some() { self.message = t("The old names are still being put back. Try again in a moment.").into(); return true }
-        if self.moving.is_busy() { self.message = t("Files are still being moved. Try again in a moment.").into(); return true }
+        if self.moving.is_busy() { self.message = self.moving.busy_words().into(); return true }
         let saving = self.tagger.pending > 0;
         if saving { self.message = t("Still saving tags. Try again in a moment.").into() }
         saving
