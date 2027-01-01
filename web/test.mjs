@@ -120,7 +120,7 @@ try {
     await press('F2');
     await page.waitForTimeout(400);
     await shot('rename-box');
-    await click(513, 569);
+    await click(513, 595);
     await until('the new names', /Renamed 9 files.*_001/);
     await press('ControlOrMeta+z');
     await until('the old names', /Restored 9 files/);
