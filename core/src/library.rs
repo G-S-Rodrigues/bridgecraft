@@ -28,6 +28,9 @@ pub struct Library {
     /// Where the color settings are that several computers share.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color_folder: Option<PathBuf>,
+    /// Favorites that are there from the start and that the person took off the list.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub taken_out: Vec<Place>,
 }
 
 impl Library {
@@ -167,5 +170,37 @@ mod tests {
         assert_eq!(l.add("Twice", &["a".into(), "a".into()]), 1);
         l.follow(&files.iter().map(|f| Step { from: f.clone(), to: f.with_extension("jpg") }).collect::<Vec<_>>());
         assert_eq!(l.collections["All"][99_999], Path::new("/photos/99999.jpg"));
+    }
+    #[test]
+    fn what_was_taken_off_is_kept() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("library.json");
+        let taken_out = vec![Place::Computer, Place::Folder("/home/ada/Pictures".into())];
+        Library { taken_out: taken_out.clone(), ..Default::default() }.save(&file).unwrap();
+        assert_eq!(Library::load(&file).unwrap().taken_out, taken_out);
+        // As it was written before there was such a list.
+        let before = r#"{
+  "favorites": [
+    "/a"
+  ],
+  "recent": [
+    "/b"
+  ],
+  "collections": {
+    "Best": [
+      "/c"
+    ]
+  },
+  "droplets": [
+    "/d"
+  ],
+  "color_folder": "/e"
+}"#;
+        std::fs::write(&file, before).unwrap();
+        let old = Library::load(&file).unwrap();
+        assert_eq!((&old.favorites, &old.recent, &old.collections["Best"]), (&vec![PathBuf::from("/a")], &vec![PathBuf::from("/b")], &vec![PathBuf::from("/c")]));
+        assert_eq!((&old.droplets, &old.color_folder, &old.taken_out), (&vec![PathBuf::from("/d")], &Some(PathBuf::from("/e")), &vec![]));
+        old.save(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
     }
 }
