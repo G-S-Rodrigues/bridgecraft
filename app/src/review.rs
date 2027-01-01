@@ -26,11 +26,12 @@ impl Bridge {
     pub fn fill_screen(&mut self, ctx: &egui::Context) {
         // Leaving the full screen could show a window that rests in the tray.
         if crate::WEB || self.tray.hidden { return }
-        let (closing, full) = ctx.input(|i| (i.viewport().close_requested(), i.viewport().fullscreen == Some(true)));
+        let (closing, full, minimised) = ctx.input(|i| { let v = i.viewport(); (v.close_requested(), v.fullscreen == Some(true), v.minimized == Some(true)) });
         // `mind_closing` has seen to it. If the window stays after all, the next frame goes on from here.
         if closing { return ctx.request_repaint() }
-        // One that the person made full stays so.
-        if self.review == self.fills || self.review && full { return }
+        // One that the person made full stays so. A minimised one, painted for an assistant's picture, would be
+        // opened over their work by such an order: the first frame after they open it catches up.
+        if minimised || self.review == self.fills || self.review && full { return }
         self.fills = self.review;
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.review));
     }

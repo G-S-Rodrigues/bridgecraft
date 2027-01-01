@@ -20,22 +20,23 @@ fn desk(files: &[&str]) -> (Scratch, Screen, Bridge) {
 
 /// What the window says of itself in a pass.
 #[derive(Clone, Copy)]
-struct Window { close: bool, full: bool, minimised: bool }
-const SHOWN: Window = Window { close: false, full: false, minimised: false };
+struct Window { close: bool, full: bool, minimised: bool, painted: bool }
+const SHOWN: Window = Window { close: false, full: false, minimised: false, painted: true };
 const FULL: Window = Window { full: true, ..SHOWN };
 
-/// One pass of the program, and what it tells the window. Also while the window is hidden; a
-/// minimised one isn't painted.
+/// One pass of the program, and what it tells the window. Also while the window is hidden. A
+/// minimised one is painted only when a picture of it is asked for.
 fn pass(s: &Screen, b: &mut Bridge, events: Vec<egui::Event>, w: Window) -> Vec<Order> {
     let mut input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), s.size)), events, ..Default::default() };
     let told = input.viewports.entry(egui::ViewportId::ROOT).or_default();
     told.fullscreen = Some(w.full);
+    told.minimized = Some(w.minimised);
     if w.close { told.events.push(egui::ViewportEvent::Close) }
     let mut out = s.ctx.run_ui(input, |ui| {
         let ctx = ui.ctx().clone();
         b.heed_tray(&ctx);
         b.mind_closing(&ctx);
-        if !w.minimised { b.frame(ui) }
+        if w.painted { b.frame(ui) }
     });
     out.textures_delta.clear();
     out.viewport_output.into_values().flat_map(|v| v.commands).collect()
@@ -137,7 +138,7 @@ fn closing_leaves_the_full_screen_first() {
 
     // Minimised, nothing is painted.
     let (_home, s, mut b) = large(&["a.png", "b.png"]);
-    assert_eq!(screens(&pass(&s, &mut b, vec![], Window { minimised: true, ..closing })), [false]);
+    assert_eq!(screens(&pass(&s, &mut b, vec![], Window { minimised: true, painted: false, ..closing })), [false]);
 
     // Held back, the large view stays as it is.
     let (home, s, mut b) = large(&["a.png", "b.png"]);
@@ -150,6 +151,24 @@ fn closing_leaves_the_full_screen_first() {
     let o = pass(&s, &mut b, vec![], closing);
     assert!(!o.contains(&Order::CancelClose) && screens(&o) == [false], "{o:?}");
     b.leave_moving();
+}
+
+/// An assistant's picture of a minimised window has it painted. An order about the screen would
+/// open it over the person's work, or have it go back down later.
+#[test]
+fn a_minimised_window_is_told_nothing_about_the_screen() {
+    let (home, s, mut b) = large(&["a.png", "b.png"]);
+    let minimised = Window { minimised: true, ..FULL };
+    b.act(Act::Go(Place::Folder(home.join("in").join("sub"))));
+    assert_eq!(quiet(&s, &mut b, minimised), Vec::<bool>::new(), "the view ends while minimised");
+    assert_eq!(screens(&pass(&s, &mut b, vec![], FULL)), [false], "opened again");
+
+    let (_home, s, mut b) = desk(&["a.png", "b.png"]);
+    pass(&s, &mut b, vec![], SHOWN);
+    pick(&mut b, "a.png");
+    b.act(Act::Review(true));
+    assert_eq!(quiet(&s, &mut b, Window { minimised: true, ..SHOWN }), Vec::<bool>::new(), "the view begins while minimised");
+    assert_eq!(screens(&pass(&s, &mut b, vec![], SHOWN)), [true], "opened again");
 }
 
 #[test]
