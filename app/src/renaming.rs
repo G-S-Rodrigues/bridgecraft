@@ -186,8 +186,9 @@ impl Bridge {
     }
 
     /// The next rename there goes on from this one. Elsewhere it starts at 1, as `enter` sees to.
+    /// A number that was typed meanwhile stays.
     fn count_on(&mut self, (place, start): (Place, usize), files: usize) {
-        if self.history.place == place { self.forms.rename.start = start + files }
+        if self.history.place == place && self.forms.rename.start == start { self.forms.rename.start = start + files }
         self.forms.rename.began = Some((place, start));
     }
 

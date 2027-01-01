@@ -433,6 +433,14 @@ fn the_next_rename_goes_on_counting() {
         b.act(Act::UndoRename);
         assert_eq!((b.forms.rename.start, on_disk(&d).first().map(String::as_str)), (1, Some("a.jpg")), "keep: {keep}");
     }
+    // A number typed while the names are written stays.
+    let (d, home) = (two().0, scratch());
+    let mut b = open(&egui::Context::default(), &d, &home);
+    all_read(&mut b);
+    let named = answer(&b, &d, &[("a.jpg", "n1.jpg"), ("b.jpg", "n2.jpg")]);
+    b.forms.rename.start = 500;
+    b.after_names(named, false);
+    assert_eq!((b.message.as_str(), b.forms.rename.start), ("Renamed 2 files", 500));
 }
 
 #[test]
