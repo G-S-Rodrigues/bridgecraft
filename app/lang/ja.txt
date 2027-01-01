@@ -2730,7 +2730,7 @@ The folder itself stays where it is
 フォルダ自体はそのまま残ります
 
 To bring {name} back, right-click it under Folders
-{name}を戻すには、フォルダの下で右クリックします
+{name}を戻すには、フォルダの下でその名前を右クリックします
 
 Hide left panels
 左のパネルを隠す

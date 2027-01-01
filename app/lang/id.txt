@@ -2729,7 +2729,7 @@ The folder itself stays where it is
 Foldernya sendiri tetap di tempatnya
 
 To bring {name} back, right-click it under Folders
-Untuk mengembalikan {name}, klik kanan di bawah Folder
+Untuk mengembalikan {name}, klik kanan namanya di bawah Folder
 
 Hide left panels
 Sembunyikan panel kiri

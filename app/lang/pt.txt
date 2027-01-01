@@ -2729,7 +2729,7 @@ The folder itself stays where it is
 A pasta em si continua onde está
 
 To bring {name} back, right-click it under Folders
-Para trazer {name} de volta, clique com o botão direito em Pastas
+Para trazer {name} de volta, clique com o botão direito no nome em Pastas
 
 Hide left panels
 Ocultar painéis da esquerda

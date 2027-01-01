@@ -2729,7 +2729,7 @@ The folder itself stays where it is
 Sam folder zostaje tam, gdzie jest
 
 To bring {name} back, right-click it under Folders
-Aby przywrócić {name}, kliknij prawym przyciskiem w sekcji Foldery
+Aby przywrócić {name}, kliknij prawym przyciskiem jego nazwę w sekcji Foldery
 
 Hide left panels
 Ukryj panele po lewej

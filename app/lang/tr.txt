@@ -2729,7 +2729,7 @@ The folder itself stays where it is
 Klasörün kendisi olduğu yerde kalır
 
 To bring {name} back, right-click it under Folders
-{name} öğesini geri getirmek için Klasörler altında sağ tıklayın
+{name} öğesini geri getirmek için Klasörler altında adına sağ tıklayın
 
 Hide left panels
 Sol panelleri gizle
