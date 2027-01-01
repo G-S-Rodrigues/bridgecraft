@@ -121,7 +121,6 @@ fn x_rejects_and_takes_it_back() {
         tap(&s, &mut b, KeyboardShortcut::new(Modifiers::NONE, Key::F));
         assert_eq!((shown(&home, &b, "a.png"), b.message.as_str(), b.review), (4, "", view == "review"), "F does nothing");
     }
-    assert!(s.rest(&mut b).iter().any(|t| t.text.contains("X reject")), "the hint of the large view");
     // With the keyboard in the search box.
     b.act(Act::Review(false));
     b.act(Act::Find);

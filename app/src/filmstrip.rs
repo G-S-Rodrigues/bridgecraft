@@ -6,6 +6,7 @@ use crate::lang::t;
 use crate::theme::color;
 use crate::thumbs::PREVIEW;
 use crate::views::{GAP, NAME_ROWS, RATING_ROW, SCROLL_BAR};
+use crate::widgets::patch_fill;
 use bridgecraft_core::pictures::can_show;
 use bridgecraft_core::entry::Kind;
 use eframe::egui::{self, pos2, vec2, Align2, FontId, Pos2, Rect, ScrollArea, Ui, UiBuilder};
@@ -84,7 +85,7 @@ impl Bridge {
         if all.is_empty() { return }
         let words = ui.painter().layout_no_wrap(all.join("   "), FontId::proportional(13.0), color::TEXT);
         let r = Align2::RIGHT_BOTTOM.anchor_size(area.max - vec2(8.0, 8.0), words.size() + vec2(12.0, 6.0));
-        ui.painter().rect_filled(r, 4.0, color::BG.gamma_multiply(0.8));
+        ui.painter().rect_filled(r, 4.0, patch_fill());
         ui.painter().galley(r.min + vec2(6.0, 3.0), words, color::TEXT);
     }
 

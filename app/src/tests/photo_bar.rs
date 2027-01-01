@@ -82,53 +82,169 @@ fn the_number_is_always_there() {
     assert!(shows(&s, &mut b, "1\u{a0}234 of 1\u{a0}234"));
 }
 
-/// The pieces of text in the line under the large photo.
-fn line_of(s: &Screen, b: &mut Bridge) -> Vec<Text> {
-    let low = s.size.y - 40.0;
-    s.rest(b).into_iter().filter(|t| t.at.center().y > low).collect()
+/// The dark patches that the text and the button stand on, over the photo.
+fn patches(s: &Screen, b: &mut Bridge) -> Vec<Rect> {
+    s.blocks(b).into_iter().filter(|r| r.fill == color::BG.gamma_multiply(0.8)).map(|r| r.at).collect()
+}
+/// The one at the right edge, which holds the photo bar's button.
+fn button(s: &Screen, b: &mut Bridge) -> Rect {
+    let right: Vec<Rect> = patches(s, b).into_iter().filter(|r| (r.max.x - (s.size.x - 8.0)).abs() <= 0.5).collect();
+    assert_eq!(right.len(), 1, "one patch at the right edge");
+    right[0]
+}
+/// Every piece of text on screen, with the colours of its letters.
+fn coloured(s: &Screen, b: &mut Bridge) -> Vec<(Text, Vec<egui::Color32>)> {
+    s.rest(b);
+    s.shapes(b, vec![]).into_iter().filter_map(|c| {
+        let egui::Shape::Text(t) = c.shape else { return None };
+        let colours = t.galley.job.sections.iter().map(|section| t.override_text_color.unwrap_or(
+            if section.format.color == egui::Color32::PLACEHOLDER { t.fallback_color } else { section.format.color })).collect();
+        Some((Text { text: t.galley.text().into(), at: t.galley.rect.translate(t.pos.to_vec2()), clip: c.clip_rect }, colours))
+    }).collect()
+}
+/// What of a text can be seen.
+fn seen(t: &Text) -> Rect { t.at.intersect(t.clip) }
+const MESSAGE: &str = "something went wrong with a file, and this says at some length what it was and why";
+/// A photo with a long name, five stars and a label, large.
+fn marked(size: egui::Vec2) -> (Scratch, Screen, Bridge) {
+    let name = format!("{}.png", "a-long-name-".repeat(5));
+    let (home, s, mut b) = desk(&[name.as_str()], size);
+    pick(&mut b, &name);
+    b.act(Act::Tag(Edit::Rating(5)));
+    b.act(Act::Tag(Edit::Label("Red".into())));
+    settle_files(&mut b);
+    b.act(Act::Review(true));
+    (home, s, b)
 }
 
 #[test]
-fn nothing_overlaps_in_the_line_below() {
-    let name = format!("{}.png", "a-long-name-".repeat(5));
+fn the_photo_has_the_whole_window() {
+    let (_home, s, mut b) = desk(&["big1.png"], vec2(1360.0, 860.0));
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    b.look.photo_bar = false;
+    assert_eq!(photo(&s, &mut b).height(), 860.0);
+    assert!(!shows(&s, &mut b, "Close"));
+    b.look.photo_bar = true;
+    let with = photo(&s, &mut b);
+    let cell = outline(&s, &mut b);
+    assert!(with.max.y <= cell.min.y && cell.min.y - with.max.y <= 4.0, "it ends where the bar begins: {with:?}, {cell:?}");
+    assert!(!shows(&s, &mut b, "Close"));
+}
+
+#[test]
+fn a_message_has_a_line_of_its_own() {
     for size in [vec2(820.0, 520.0), vec2(1360.0, 860.0)] {
-        let (_home, s, mut b) = desk(&[name.as_str()], size);
-        pick(&mut b, &name);
-        b.act(Act::Tag(Edit::Rating(5)));
-        b.act(Act::Tag(Edit::Label("Red".into())));
-        settle_files(&mut b);
-        b.act(Act::Review(true));
-        for message in ["", "something went wrong with a file, and this says at some length what it was and why"] {
+        let (_home, s, mut b) = marked(size);
+        for bar in [true, false] {
             for l in lang::ALL {
-                lang::set(l);
-                b.message = message.into();
-                let line = line_of(&s, &mut b);
-                let which = format!("{} at {} wide, message {}", l.code, size.x, !message.is_empty());
-                let whole = |what: &str| {
-                    let t = line.iter().find(|t| t.text == what).unwrap_or_else(|| panic!("{which}: no {what}"));
-                    assert!(t.clip.expand(0.5).contains_rect(t.at) && t.at.min.x >= 0.0 && t.at.max.x <= size.x, "{which}: {what} is cut");
-                };
-                whole(&crate::tr!("{at} of {all}", at = 1, all = 1));
-                whole(lang::t("Close"));
-                for (i, one) in line.iter().enumerate() {
-                    for other in &line[i + 1..] {
-                        let both = one.at.intersect(one.clip).intersect(other.at.intersect(other.clip));
-                        assert!(both.width() <= 0.5 || both.height() <= 0.5, "{which}: {} overlaps {}", one.text, other.text);
+                for zoomed in [false, true] {
+                    lang::set(l);
+                    b.look.photo_bar = bar;
+                    if zoomed == b.closeup.says.is_empty() { b.act(Act::Zoom(crate::closeup::Zoom::Swap)) }
+                    b.message = MESSAGE.into();
+                    loaded(&s, &mut b);
+                    let which = format!("{} at {} wide, bar {bar}, zoomed {zoomed}", l.code, size.x);
+                    let texts = s.rest(&mut b);
+                    let text = |what: &str| texts.iter().find(|t| t.text == what).unwrap_or_else(|| panic!("{which}: no {what}"));
+                    let number = text(&crate::tr!("{at} of {all}", at = 1, all = 1));
+                    let said = text(MESSAGE);
+                    assert!(said.at.max.y <= number.at.min.y, "{which}: above the number: {:?} and {:?}", said.at, number.at);
+                    assert!(Rect::from_min_size(pos2(0.0, 0.0), size).contains_rect(seen(said)), "{which}: in the window");
+                    assert!(zoomed == !b.closeup.says.is_empty(), "{which}: {}", b.closeup.says);
+                    if zoomed {
+                        let zoom = text(&b.closeup.says);
+                        assert!(said.at.max.y <= zoom.at.min.y && zoom.at.max.y <= number.at.min.y, "{which}: a line each");
                     }
-                }
-                let hint = crate::review::hint();
-                let first = hint.split("   ").next().unwrap();
-                let shown = line.iter().find(|t| t.text.starts_with(first));
-                if let Some(t) = shown {
-                    assert!(hint.strip_prefix(&t.text).is_some_and(|rest| rest.is_empty() || rest.starts_with("   ")), "{which}: half a part in {}", t.text);
-                }
-                if l.code == "en" && size.x > 1000.0 && message.is_empty() {
-                    assert_eq!(shown.map(|t| t.text.as_str()), Some(hint), "all of it fits");
+                    let button = button(&s, &mut b);
+                    assert!(!button.intersects(seen(said)), "{which}: touches the button");
                 }
             }
         }
         lang::set(&lang::ALL[0]);
     }
+}
+
+#[test]
+fn text_and_button_can_be_read_over_any_photo() {
+    let red = crate::theme::label_color("Red").unwrap();
+    for size in [vec2(820.0, 520.0), vec2(1360.0, 860.0)] {
+        let (_home, s, mut b) = marked(size);
+        for (bar, message) in [(true, ""), (true, MESSAGE), (false, ""), (false, MESSAGE)] {
+            for l in lang::ALL {
+                lang::set(l);
+                b.look.photo_bar = bar;
+                b.message = message.into();
+                let which = format!("{} at {} wide, bar {bar}, message {}", l.code, size.x, !message.is_empty());
+                let texts = coloured(&s, &mut b);
+                let dark = patches(&s, &mut b);
+                for (i, (one, _)) in texts.iter().enumerate() {
+                    for (other, _) in &texts[i + 1..] {
+                        let both = seen(one).intersect(seen(other));
+                        assert!(both.width() <= 0.5 || both.height() <= 0.5, "{which}: {} overlaps {}", one.text, other.text);
+                    }
+                }
+                let read = |what: &str, starts: bool| {
+                    let found = texts.iter().find(|t| if starts { t.0.text.starts_with(what) } else { t.0.text == what });
+                    let (t, colours) = found.unwrap_or_else(|| panic!("{which}: no {what}"));
+                    assert!(t.clip.expand(0.5).contains_rect(t.at) && Rect::from_min_size(pos2(0.0, 0.0), size).contains_rect(t.at), "{which}: {what} is cut");
+                    let patch = dark.iter().find(|p| p.expand(0.5).contains_rect(t.at)).unwrap_or_else(|| panic!("{which}: {what} is on no patch"));
+                    assert!(colours.iter().all(|&c| c == color::TEXT || c == color::GOLD), "{which}: {what} is in {colours:?}");
+                    *patch
+                };
+                read(&crate::tr!("{at} of {all}", at = 1, all = 1), false);
+                read("a-long", true);
+                read(&crate::text::facet_text(Facet::Rating, "5"), false);
+                let line = read(crate::text::label_name("Red"), false);
+                let dot = s.shapes(&mut b, vec![]).into_iter().any(|c| matches!(c.shape, egui::Shape::Circle(c) if c.fill == red && line.contains(c.center)));
+                assert!(dot, "{which}: a dot in the label's colour");
+                if !message.is_empty() {
+                    // Shortened where it is longer than the window.
+                    let (t, colours) = texts.iter().find(|t| t.0.text == message).unwrap_or_else(|| panic!("{which}: no message"));
+                    assert!(dark.iter().any(|p| p.expand(0.5).contains_rect(seen(t))), "{which}: the message is on no patch");
+                    assert!(colours.iter().all(|&c| c == color::TEXT), "{which}: the message is in {colours:?}");
+                }
+                // The button, on a patch of its own, also while the bar is off.
+                let button = button(&s, &mut b);
+                assert_eq!(button.size(), vec2(38.0, 30.0), "{which}");
+                let low = if bar { outline(&s, &mut b).min.y } else { size.y };
+                assert!(button.max.y <= low - 8.0 + 0.5 && button.max.y >= low - 16.0, "{which}: {button:?} above {low}");
+            }
+        }
+        lang::set(&lang::ALL[0]);
+    }
+}
+
+#[test]
+fn clicks_go_through_the_text_and_not_through_the_button() {
+    let (_home, s, mut b) = desk(&["big1.png", "big2.png"], vec2(1360.0, 860.0));
+    pick(&mut b, "big2.png");
+    b.act(Act::Review(true));
+    b.look.photo_bar = false;
+    loaded(&s, &mut b);
+    let at = button(&s, &mut b).center();
+    s.click(&mut b, at);
+    assert!(b.look.photo_bar && b.closeup.says.is_empty(), "the button switches the bar and zooms nothing");
+    loaded(&s, &mut b);
+    let at = button(&s, &mut b).center();
+    s.click(&mut b, at);
+    assert!(!b.look.photo_bar && b.closeup.says.is_empty());
+    loaded(&s, &mut b);
+
+    let name = s.rest(&mut b).into_iter().find(|t| t.text == "big2.png").expect("the name").at.center();
+    let button = |at: egui::Pos2, pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    s.frame(&mut b, vec![egui::Event::PointerMoved(name)]);
+    s.frame(&mut b, vec![button(name, true)]);
+    for n in 1..=6 { s.frame(&mut b, vec![egui::Event::PointerMoved(name + vec2(n as f32 * 100.0, 0.0))]); }
+    s.frame(&mut b, vec![button(name + vec2(600.0, 0.0), false)]);
+    glide(&s, &mut b);
+    assert_eq!(current(&b), "big1.png", "a drag that starts on the name swipes the photo");
+
+    loaded(&s, &mut b);
+    let number = s.rest(&mut b).into_iter().find(|t| t.text == "1 of 2").expect("the number").at.center();
+    s.click(&mut b, number);
+    loaded(&s, &mut b);
+    assert!(!b.closeup.says.is_empty(), "a click on the number zooms the photo in");
 }
 
 /// Names of so many photos.
@@ -448,9 +564,12 @@ fn f_and_the_button_switch_the_bar() {
     assert_eq!(photo(&s, &mut b).height(), with);
 
     for shown in [false, true] {
-        // The button is the one before "Close".
-        let close = s.rest(&mut b).into_iter().find(|t| t.text == "Close").expect("the button").at;
-        s.click(&mut b, pos2(close.min.x - 22.0, close.center().y));
+        // At the lower right of the photo's area.
+        loaded(&s, &mut b);
+        let at = button(&s, &mut b);
+        let low = if b.look.photo_bar { outline(&s, &mut b).min.y } else { 860.0 };
+        assert!(at.max.y <= low - 8.0 && at.max.y >= low - 16.0, "{at:?} above {low}");
+        s.click(&mut b, at.center());
         assert_eq!(b.look.photo_bar, shown);
     }
 

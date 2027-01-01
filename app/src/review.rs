@@ -3,16 +3,16 @@ use crate::act::Act;
 use crate::app::Bridge;
 use crate::commands::Command;
 use crate::draw::{icon_button, Icon};
-use crate::lang::{spaced, t};
+use crate::lang::spaced;
 use crate::text::{facet_text, label_name};
 use crate::theme::{color, label_color};
 use crate::tr;
 use crate::views::{fit, rating_row, stand_in, told, GAP};
-use crate::widgets::{middle, WHOLE};
+use crate::widgets::{middle, patch, WHOLE};
 use bridgecraft_core::entry::Kind;
 use bridgecraft_core::filter::Facet;
 use eframe::egui::scroll_area::ScrollBarVisibility;
-use eframe::egui::{self, pos2, vec2, Color32, Rect, Sense, Ui, UiBuilder, Vec2};
+use eframe::egui::{self, pos2, vec2, Color32, Frame, Rect, Sense, Ui, UiBuilder, Vec2};
 use std::path::PathBuf;
 
 /// The bar's height, a photo's place in it, and how much of that is the picture.
@@ -20,21 +20,8 @@ const BAR: f32 = 100.0;
 const CELL: Vec2 = vec2(108.0, 90.0);
 const PICTURE: f32 = 72.0;
 
-/// The keys of the large view, three spaces apart.
-pub fn hint() -> &'static str { t("Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels") }
-
 impl Bridge {
     pub fn review_screen(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        egui::Panel::bottom("review").show(ui, |ui| ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(t("Close")).clicked() { acts.push(Act::Review(false)) }
-                let c = Command::PhotoBar;
-                let name = c.shortcut().map_or_else(|| c.name(), |s| format!("{} ({})", c.name(), ui.ctx().format_shortcut(&s)));
-                if icon_button(ui, Icon::Filmstrip, self.look.photo_bar, &name).clicked() { acts.push(c.act(self)) }
-                // What is left, from the left. The number comes first and is never cut.
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| self.review_line(ui));
-            });
-        }));
         // The photos in the bar without a picture, the nearest first, and how many places wide the bar is.
         let (mut wanted, mut wide) = (vec![], 0);
         if self.look.photo_bar {
@@ -43,9 +30,10 @@ impl Bridge {
                 wanted = self.photo_bar(ui, acts);
             });
         }
-        egui::CentralPanel::default().show(ui, |ui| {
+        egui::CentralPanel::default().frame(Frame::NONE.fill(color::BG)).show(ui, |ui| {
             let area = ui.available_rect_before_wrap();
             if let Some(e) = self.files.current().cloned() { self.reviewed(ui, &e, area, acts) }
+            self.corners(ui, area, acts);
             self.ready_neighbours();
             // What is ahead in the bar is decoded once for both sizes, since an arrow key gets there.
             let ahead = self.shown_ahead(wide, &wanted);
@@ -121,50 +109,63 @@ impl Bridge {
         self.files.photo_number().map(|(at, all)| tr!("{at} of {all}", at = spaced(at), all = spaced(all)))
     }
 
-    /// What is said about the photo, the most important first, and the keys where there is room left.
+    /// What is said about the photo at its lower left and the photo bar's button at its lower right, each on
+    /// a dark patch, to be read over any photo. Drawn after the photo, so that they get the mouse first.
+    fn corners(&mut self, ui: &mut Ui, area: Rect, acts: &mut Vec<Act>) {
+        /// How far from the photo's edges, and the button's patch.
+        const IN: f32 = 8.0;
+        const BUTTON: Vec2 = vec2(38.0, 30.0);
+        let inner = area.shrink(IN);
+        let corner = Rect::from_min_max(inner.max - BUTTON, inner.max);
+        patch().show(&mut ui.new_child(UiBuilder::new().max_rect(corner)), |ui| {
+            let c = Command::PhotoBar;
+            let name = c.shortcut().map_or_else(|| c.name(), |s| format!("{} ({})", c.name(), ui.ctx().format_shortcut(&s)));
+            if icon_button(ui, Icon::Filmstrip, self.look.photo_bar, &name).clicked() { acts.push(c.act(self)) }
+        });
+        let room = Rect::from_min_max(inner.min, pos2(corner.min.x - IN, inner.max.y));
+        let mut lines = ui.new_child(UiBuilder::new().max_rect(room).layout(egui::Layout::bottom_up(egui::Align::Min)));
+        // A label that can be selected would take the click and the drag from the photo.
+        lines.style_mut().interaction.selectable_labels = false;
+        self.review_line(&mut lines);
+        for said in [self.closeup.says.clone(), self.said().to_owned()] {
+            if said.is_empty() { continue }
+            patch().show(&mut lines, |ui| ui.add(egui::Label::new(egui::RichText::new(said).color(color::TEXT)).truncate()));
+        }
+    }
+
+    /// The photo's number, name and marks. The number comes first and is never cut.
     fn review_line(&mut self, ui: &mut Ui) {
-        /// How wide the name is where there is room, and how narrow it may get.
+        /// How wide the name is where there is room, and how narrow it may get, and a label's dot.
         const NAME: (f32, f32) = (340.0, 80.0);
+        const DOT: f32 = 10.0;
+        let (number, e) = (self.number_text(), self.files.current().cloned());
+        if number.is_none() && e.is_none() { return }
         let body = egui::TextStyle::Body.resolve(ui.style());
         let width = |ui: &Ui, text: &str| ui.painter().layout_no_wrap(text.to_owned(), body.clone(), color::TEXT).size().x;
-        if let Some(number) = self.number_text() { ui.label(number); }
-        if let Some(e) = self.files.current().cloned() {
+        let said = |ui: &mut Ui, text: String, tint: Color32| ui.label(egui::RichText::new(text).color(tint));
+        patch().show(ui, |ui| ui.horizontal(|ui| {
+            if let Some(number) = number { said(ui, number, color::TEXT); }
+            let Some(e) = e else { return };
             let tags = self.files.tags_of(&e.path);
             let rating = facet_text(Facet::Rating, &tags.rating.to_string());
             let label = label_color(&tags.label).map(|c| (c, label_name(&tags.label)));
             let gap = ui.spacing().item_spacing.x;
-            let after = width(ui, &rating) + gap + label.as_ref().map_or(0.0, |l| width(ui, l.1) + gap);
+            let after = width(ui, &rating) + gap + label.as_ref().map_or(0.0, |l| DOT + gap + width(ui, l.1) + gap);
             let room = (ui.available_width() - after - gap).clamp(NAME.1, NAME.0);
-            ui.label(middle(ui, &e.name, 14.0, room)).on_hover_text(&e.name);
-            ui.colored_label(color::GOLD, rating);
-            if let Some((c, name)) = label { ui.colored_label(c, name); }
-        }
-        // No room for even a few letters, and they would be drawn over the button.
-        const LEAST: f32 = 24.0;
-        for said in [self.closeup.says.clone(), self.said().to_owned()] {
-            if !said.is_empty() && ui.available_width() > LEAST { ui.add(egui::Label::new(egui::RichText::new(said).weak()).truncate()); }
-        }
-        let hint = hint();
-        let shown = whole_parts(hint, |s| width(ui, s) <= ui.available_width() - ui.spacing().item_spacing.x);
-        if !shown.is_empty() {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.weak(shown).on_hover_text(hint));
-        }
+            let short = middle(ui, &e.name, 14.0, room);
+            said(ui, short, color::TEXT).on_hover_text(&e.name);
+            said(ui, rating, color::GOLD);
+            if let Some((c, name)) = label {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(DOT), Sense::hover());
+                ui.painter().circle_filled(r.center(), DOT / 2.0, c);
+                said(ui, name.to_owned(), color::TEXT);
+            }
+        }));
     }
 }
 
 /// A browser decodes only a few at a time, so there the bar shows what is there already.
 fn asked_for(wanted: Vec<PathBuf>, web: bool) -> Vec<PathBuf> { if web { vec![] } else { wanted } }
-
-/// The hint without the parts that there is no room for, from its end. Its parts are three spaces apart.
-fn whole_parts(hint: &str, fits: impl Fn(&str) -> bool) -> String {
-    let mut parts: Vec<&str> = hint.split("   ").collect();
-    while !parts.is_empty() {
-        let shown = parts.join("   ");
-        if fits(&shown) { return shown }
-        parts.pop();
-    }
-    String::new()
-}
 
 #[cfg(test)]
 mod tests {
@@ -177,13 +178,4 @@ mod tests {
         assert_eq!(asked_for(wanted.clone(), false), wanted);
     }
 
-    #[test]
-    fn a_hint_loses_whole_parts() {
-        let hint = "Click zooms   Arrow keys move   1–5 stars";
-        let room = |most: usize| move |s: &str| s.chars().count() <= most;
-        assert_eq!(whole_parts(hint, room(100)), hint);
-        assert_eq!(whole_parts(hint, room(35)), "Click zooms   Arrow keys move");
-        assert_eq!(whole_parts(hint, room(12)), "Click zooms");
-        assert_eq!(whole_parts(hint, room(5)), "");
-    }
 }

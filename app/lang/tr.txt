@@ -1233,9 +1233,6 @@ Select some files first.
 Rename {n} files
 {n} dosyayı yeniden adlandır | {n} dosyayı yeniden adlandır
 
-Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
-Tık yakınlaştırır   Ok tuşları hareket ettirir   1–5 yıldız   X reddeder   F şerit   0 temizler   6–9 etiket
-
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 BridgeCraft son kapandığında sık kullanılanlardaki veya koleksiyonlardaki bazı değişiklikler kaydedilemedi
 
