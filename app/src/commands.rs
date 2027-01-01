@@ -63,7 +63,7 @@ impl Command {
             // Bridge uses these with Command, which here goes back and forward.
             TurnLeft => plain(Key::OpenBracket), TurnRight => plain(Key::CloseBracket),
             Reject => plain(Key::R),
-            PhotoBar => plain(Key::F),
+            PhotoBar => plain(Key::B),
             ZoomFull => plain(Key::Z), ZoomIn => digit(Key::Plus), ZoomOut => digit(Key::Minus),
             MapIn => plain(Key::Plus), MapOut => plain(Key::Minus), MapFit => plain(Key::Num0),
             SelectNone | TakeOut | Keys | Update | About | Download | Duplicates | Sharing | Colors | ClearKept | Droplet | Together => return None,
@@ -163,8 +163,8 @@ impl Bridge {
             let (mut left, mut had) = (vec![], vec![]);
             for e in std::mem::take(&mut i.events) {
                 let egui::Event::Key { key, pressed: true, repeat, .. } = e else { left.push(e); continue };
-                // A held key counts once a frame. A held R, F or Space doesn't count, or what it switches would go on and off.
-                if repeat && (key == Key::R || key == Key::F || key == Key::Space || had.contains(&key)) { left.push(e); continue }
+                // A held key counts once a frame. A held R, B or Space doesn't count, or what it switches would go on and off.
+                if repeat && (key == Key::R || key == Key::B || key == Key::Space || had.contains(&key)) { left.push(e); continue }
                 had.push(key);
                 i.events = vec![e];
                 self.key_press(i, on_map, acts);
