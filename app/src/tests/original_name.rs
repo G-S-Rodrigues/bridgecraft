@@ -226,7 +226,8 @@ fn set_off_keeping(b: &mut Bridge, pattern: &str) {
 /// Waits for the thread to have written these, without taking in its answer.
 fn written(d: &Path, files: &[&str]) {
     let start = Instant::now();
-    while kept_names(d, files) != some(files) { assert!(start.elapsed() < WAIT, "never written"); std::thread::sleep(Duration::from_millis(5)) }
+    // On Windows a file has no name for a moment in the swap: a look that fails is "not yet".
+    while files.iter().map(|f| meta::original_name(&d.join(f)).ok().flatten()).collect::<Vec<_>>() != some(files) { assert!(start.elapsed() < WAIT, "never written"); std::thread::sleep(Duration::from_millis(5)) }
 }
 
 #[test]
