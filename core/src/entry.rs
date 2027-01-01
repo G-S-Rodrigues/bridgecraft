@@ -151,7 +151,8 @@ fn size_in(bytes: u64, k: f64) -> String {
     else if b < k * k * k { format!("{:.2} MB", b / k / k) } else { format!("{:.2} GB", b / k / k / k) }
 }
 
-fn shown_name(name: &str, windows: bool) -> &str {
+/// A file's name as the list shows it: Windows shows a shortcut without its ending.
+pub fn shown_name(name: &str, windows: bool) -> &str {
     const LINK: &str = ".lnk";
     let cut = name.len().saturating_sub(LINK.len());
     if windows && cut > 0 && name.get(cut..).is_some_and(|e| e.eq_ignore_ascii_case(LINK)) { &name[..cut] } else { name }

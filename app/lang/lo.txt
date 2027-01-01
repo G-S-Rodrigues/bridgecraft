@@ -2697,3 +2697,33 @@ Date order is waiting for {n} files. Refresh reads them now
 
 {n} photos can't be read, so their dates aren't known
 ອ່ານ {n} ຮູບບໍ່ໄດ້ ຈຶ່ງບໍ່ຮູ້ວັນທີ
+
+Writing original names, {done} of {all}…
+ກຳລັງຂຽນຊື່ເດີມ {done} ຈາກ {all}…
+
+Original names are still being written. Try again in a moment.
+ກຳລັງຂຽນຊື່ເດີມຢູ່ ລອງອີກຄັ້ງໃນອີກບໍ່ດົນ
+
+Stop writing original names
+ຢຸດຂຽນຊື່ເດີມ
+
+Stopped. Nothing was renamed
+ຢຸດແລ້ວ ຍັງບໍ່ໄດ້ປ່ຽນຊື່
+
+Nothing was renamed
+ຍັງບໍ່ໄດ້ປ່ຽນຊື່
+
+{n} photos can't be written to. The first is {name}: {why}
+ຂຽນໃສ່ {n} ຮູບບໍ່ໄດ້ ຮູບທຳອິດແມ່ນ {name}: {why}
+
+{name} was changed or given another name meanwhile
+ໃນລະຫວ່າງນັ້ນ {name} ຖືກແກ້ໄຂ ຫຼື ປ່ຽນຊື່
+
+Keep the original name in the photo
+ເກັບຊື່ເດີມໄວ້ໃນຮູບ
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+ທຳອິດຈະຂຽນທຸກຮູບໃໝ່ ເຊິ່ງອາດໃຊ້ເວລາຫຼາຍນາທີ. ຊື່ທີ່ເກັບໄວ້ກ່ອນໜ້ານີ້ຍັງຄືເກົ່າ. ໄຟລ໌ທີ່ບໍ່ແມ່ນຮູບຈະບໍ່ໄດ້ເກັບຊື່ໄວ້.
+
+Original name
+ຊື່ເດີມ

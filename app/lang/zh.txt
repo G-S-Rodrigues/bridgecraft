@@ -2698,3 +2698,33 @@ Date order is waiting for {n} files. Refresh reads them now
 
 {n} photos can't be read, so their dates aren't known
 无法读取 {n} 张照片，因此不知道拍摄日期
+
+Writing original names, {done} of {all}…
+正在写入原始名称 {done} / {all}…
+
+Original names are still being written. Try again in a moment.
+原始名称仍在写入中。请稍后再试。
+
+Stop writing original names
+停止写入原始名称
+
+Stopped. Nothing was renamed
+已停止。没有重命名任何文件
+
+Nothing was renamed
+没有重命名任何文件
+
+{n} photos can't be written to. The first is {name}: {why}
+无法写入 {n} 张照片。第一张是 {name}：{why}
+
+{name} was changed or given another name meanwhile
+{name} 在此期间已被修改或改名
+
+Keep the original name in the photo
+在照片中保留原始名称
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+会先重新写入每张照片，可能需要数分钟。之前保留的名称保持不变。非照片文件不会保留原名。
+
+Original name
+原始名称

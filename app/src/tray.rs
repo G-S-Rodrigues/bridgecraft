@@ -108,7 +108,7 @@ impl Bridge {
             self.tray.hide(ctx, true);
         } else if self.moving.holds_closing() {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.message = t("Files are still being moved. Try again in a moment.").into();
+            self.message = self.moving.busy_words().into();
             self.tray.leaving = false;
             if self.tray.hidden { self.tray.hide(ctx, false) }
         }

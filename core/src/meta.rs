@@ -66,7 +66,12 @@ fn read_png(o: &mut Opened) -> Result<Tags, String> {
     }
 }
 
-fn write_png(path: &Path, change: &Change, was: Stamps) -> Result<Option<(Stamp, Stamp)>, Refused> {
+/// The packet with the original name, if one is to be added. `None` if it has one.
+fn named(text: String, name: Option<&str>) -> Result<Option<String>, String> {
+    match name { Some(n) => xmp::with_original_name(&text, n), None => Ok(Some(text)) }
+}
+
+fn write_png(path: &Path, change: &Change, name: Option<&str>, was: Stamps) -> Result<Option<(Stamp, Stamp)>, Refused> {
     let b = files::read(path, files::LARGEST).map_err(|e| e.to_string())?;
     let old = png::find(Cursor::new(&b), true)?;
     let side = sidecar_text(path)?;
@@ -74,6 +79,7 @@ fn write_png(path: &Path, change: &Change, was: Stamps) -> Result<Option<(Stamp,
     let left = side.as_deref().map(xmp::strip).transpose()?;
     let base = old.as_ref().map(|p| p.text.as_str()).or(side.as_deref()).unwrap_or(xmp::EMPTY);
     let new = xmp::edit(base, &change.clone().or(older))?;
+    let Some(new) = named(new, name)? else { return Ok(None) };
     let out = png::with_xmp(&b, old, &new)?;
     let rewritten = was[0].zip(fsutil::replace_unchanged(path, &out, was[0])?);
 
@@ -173,6 +179,15 @@ impl<'a> Opened<'a> {
         self.header.insert(header).as_deref().map_err(|e| e.clone())
     }
 
+    /// The name the photo had before it was renamed, from the file or else its sidecar.
+    fn original(&mut self) -> Result<Option<String>, String> {
+        let inside = if is_png(self.path) { png::find(BufReader::new(self.file()?), false)?.map(|p| p.text) }
+            else if is_jpeg(self.path) { jpeg::xmp(self.header()?)? }
+            else { None };
+        if let Some(name) = inside.as_deref().map(xmp::original).transpose()?.flatten() { return Ok(Some(name)) }
+        Ok(self.sidecar()?.map(xmp::original).transpose()?.flatten())
+    }
+
     pub(crate) fn sidecar(&mut self) -> Result<Option<&str>, String> {
         self.sidecar.get_or_insert_with(|| sidecar_text(self.path)).as_ref().map(Option::as_deref).map_err(|e| e.clone())
     }
@@ -180,7 +195,52 @@ impl<'a> Opened<'a> {
 
 pub fn read(path: &Path) -> Result<Tags, String> { Opened::at(path).tags() }
 
-pub fn write(path: &Path, change: &Change) -> Result<(), String> { save(path, change, stamps(path)).map(drop).map_err(|e| e.to_string()) }
+/// Whether tags go into the file itself.
+pub fn keeps_inside(path: &Path) -> bool { is_jpeg(path) || is_png(path) }
+
+/// The name a photo had before it was renamed, if it or its `.xmp` says one.
+pub fn original_name(path: &Path) -> Result<Option<String>, String> {
+    here(path)?;
+    Opened::at(path).original()
+}
+
+/// Why nothing could be written for this file, as far as that shows without trying.
+pub fn refusal(path: &Path) -> Option<String> {
+    if let Err(why) = here(path) { return Some(why) }
+    let written = if keeps_inside(path) { path.to_path_buf() } else { sidecar(path) };
+    fs::metadata(&written).is_ok_and(|m| m.permissions().readonly()).then(|| t("the file is locked").into())
+}
+
+/// Writes the file's name into it or its `.xmp`, unless one is there. Says how the photo's own
+/// file was and is, if that was rewritten.
+///
+/// `looked` is how the photo was when it was looked at. Nothing is written once it is no longer so,
+/// also on another try: a first name stays for good, so none goes into another photo. For a RAW
+/// that is checked before each try only, and another photo can still take the name while the small
+/// `.xmp` is written.
+pub fn keep_name(path: &Path, looked: Option<Stamp>) -> Result<Option<(Stamp, Stamp)>, String> {
+    here(path)?;
+    // What is kept: the name as it is now, with its ending.
+    let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| t("a file name is not readable text").to_string())?;
+    let mut look = None;
+    let done = bring_back(path).and_then(|_| {
+        look = Look::at(path);
+        let mut had = false;
+        fsutil::twice(|| match retried(path, &mut had, |was| {
+            if was[0] != looked { return Err(Refused::Other(tr!("{name} was changed or given another name meanwhile", name = fsutil::name_of(path)))) }
+            if Opened::at(path).original()?.is_some() { return Ok(None) }
+            save(path, &Change::default(), Some(name), was)
+        }) {
+            // As in `edit_seen`, nothing after a file was left hidden. Nor once the photo is another one,
+            // or is written: what went wrong is then what there is to say.
+            Err(e) if matches!(e, Refused::Hidden(_) | Refused::Inside(_)) || stamp(path) != looked => Ok(Err(e)),
+            done => done.map(Ok),
+        }).and_then(|done| done)
+    });
+    noted(path, look, done)
+}
+
+pub fn write(path: &Path, change: &Change) -> Result<(), String> { save(path, change, None, stamps(path)).map(drop).map_err(|e| e.to_string()) }
 
 /// How the picture and its sidecar are now. Take these before reading either.
 type Stamps = [Option<Stamp>; 2];
@@ -244,7 +304,7 @@ fn edit_now(path: &Path, edits: &[Edit], had: &mut bool) -> Result<Edited, Refus
         let mut tags = old.clone();
         let change = combine(&mut tags, edits);
         if change == Change::default() { return Ok(Edited { old, new: tags, rewritten: None }) }
-        let rewritten = save(path, &change, was)?;
+        let rewritten = save(path, &change, None, was)?;
         Ok(Edited { old, new: tags, rewritten })
     })
 }
@@ -331,13 +391,15 @@ fn here(path: &Path) -> Result<(), String> {
 
 /// Refuses if the file or its sidecar is no longer as it `was`. Says how the photo's own file
 /// was and is, if that is what was written.
-fn save(path: &Path, change: &Change, was: Stamps) -> Result<Option<(Stamp, Stamp)>, Refused> {
+/// `name` is added as the original one, and if there is one already, nothing is written.
+fn save(path: &Path, change: &Change, name: Option<&str>, was: Stamps) -> Result<Option<(Stamp, Stamp)>, Refused> {
     here(path)?;
     if !fs::is_file(path) { return Err(t("only files can be tagged").into()) }
-    if is_png(path) { return write_png(path, change, was) }
+    if is_png(path) { return write_png(path, change, name, was) }
     let bytes = if is_jpeg(path) { Some(files::read(path, files::LARGEST).map_err(|e| e.to_string())?) } else { None };
     let old = packet(path, bytes.as_deref())?;
     let new = xmp::edit(old.as_deref().unwrap_or(xmp::EMPTY), change)?;
+    let Some(new) = named(new, name)? else { return Ok(None) };
     let Some(b) = bytes else {
         fsutil::replace_unchanged(&sidecar(path), new.as_bytes(), was[1])?;
         return Ok(None);
@@ -356,6 +418,158 @@ mod tests {
         fs::File::options().write(true).open(&p).unwrap().set_len(64 * 1024 * 1024).unwrap();
         assert!(jpeg_header(&p).unwrap().len() <= 32 * 1024 * 1024);
         assert!(read(&p).unwrap_err().contains("damaged"));
+    }
+
+    /// Every file of a folder with what is in it.
+    fn contents(d: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut all: Vec<_> = all_in(d).into_iter().map(|p| (p.clone(), fs::read(p).unwrap())).collect();
+        all.sort();
+        all
+    }
+    /// The names in the photo and in what is beside it.
+    fn names_in(p: &Path) -> (Option<String>, Option<String>) {
+        let inside = if is_jpeg(p) { jpeg::xmp(&fs::read(p).unwrap()).unwrap() }
+            else if is_png(p) { png::find(Cursor::new(fs::read(p).unwrap()), false).unwrap().map(|x| x.text) }
+            else { None };
+        let name = |text: Option<String>| text.and_then(|t| xmp::original(&t).unwrap());
+        (name(inside), name(sidecar_text(p).unwrap()))
+    }
+
+    #[test]
+    fn a_photo_keeps_its_first_name() {
+        let d = tempfile::tempdir().unwrap();
+        for name in ["a.jpg", "b.png", "c.arw", "d.tif", "e.heic"] {
+            let p = d.path().join(name);
+            let inside = keeps_inside(&p);
+            assert_eq!(inside, name == "a.jpg" || name == "b.png", "{name}");
+            if inside { image::RgbImage::from_fn(8, 8, |x, y| image::Rgb([x as u8 * 30, y as u8 * 30, 90])).save(&p).unwrap() }
+            else { fs::write(&p, format!("the photo {name}")).unwrap() }
+            edit(&p, &[Edit::Rating(3), Edit::AddKeyword("sea".into())]).unwrap();
+            let pixels = |p: &Path| image::open(p).unwrap().into_bytes();
+            let (bytes, seen) = (fs::read(&p).unwrap(), inside.then(|| pixels(&p)));
+            let was = stamp(&p).unwrap();
+            let done = keep_name(&p, stamp(&p)).unwrap();
+            let own = Some(name.to_owned());
+            assert_eq!(names_in(&p), if inside { (own, None) } else { (None, own) }, "{name}");
+            let tags = read(&p).unwrap();
+            assert_eq!((tags.rating, tags.keywords), (3, vec!["sea".to_string()]), "{name}");
+            match seen {
+                Some(seen) => assert_eq!((done, pixels(&p)), (Some((was, stamp(&p).unwrap())), seen), "{name}"),
+                None => assert_eq!((done, fs::read(&p).unwrap()), (None, bytes), "{name}"),
+            }
+            // Under another name, the first one stays and nothing is written.
+            let other = p.with_file_name(format!("new {name}"));
+            fs::rename(&p, &other).unwrap();
+            if !inside { fs::rename(sidecar(&p), sidecar(&other)).unwrap() }
+            let before = contents(d.path());
+            assert_eq!(keep_name(&other, stamp(&other)).unwrap(), None, "{name}");
+            assert_eq!(contents(d.path()), before, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_name_beside_a_png_counts() {
+        // With XMP inside, which would take another name, and without.
+        for tagged in [true, false] {
+            let d = tempfile::tempdir().unwrap();
+            let p = d.path().join("b.png");
+            image::RgbImage::new(8, 8).save(&p).unwrap();
+            if tagged { edit(&p, &[Edit::Rating(3)]).unwrap(); }
+            fs::write(sidecar(&p), xmp::with_original_name(xmp::EMPTY, "IMG_1.png").unwrap().unwrap()).unwrap();
+            let before = contents(d.path());
+            assert_eq!(keep_name(&p, stamp(&p)), Ok(None), "{tagged}");
+            assert_eq!(contents(d.path()), before, "{tagged}");
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_written_is_refused_and_unchanged() {
+        let d = tempfile::tempdir().unwrap();
+        let at = |n: &str| d.path().join(n);
+        image::RgbImage::new(8, 8).save(at("locked.jpg")).unwrap();
+        fs::write(at("locked.arw"), "a photo").unwrap();
+        fs::write(sidecar(&at("locked.arw")), xmp::EMPTY).unwrap();
+        fs::write(at("damaged.jpg"), [0xFF, 0xD8, 0, 0]).unwrap();
+        fs::write(at("broken.arw"), "a photo").unwrap();
+        fs::write(sidecar(&at("broken.arw")), "<x:xmpmeta").unwrap();
+        let lock = |p: PathBuf, locked: bool| {
+            let mut may = fs::metadata(&p).unwrap().permissions();
+            may.set_readonly(locked);
+            fs::set_permissions(p, may).unwrap();
+        };
+        let locked = [at("locked.jpg"), sidecar(&at("locked.arw"))];
+        for p in &locked { lock(p.clone(), true) }
+        let before = contents(d.path());
+        for name in ["locked.jpg", "locked.arw", "damaged.jpg", "broken.arw"] {
+            assert!(keep_name(&at(name), stamp(&at(name))).is_err(), "{name}");
+            assert_eq!(refusal(&at(name)).is_some(), name.starts_with("locked"), "{name}");
+        }
+        // Nothing changed, and nothing was left beside them.
+        assert_eq!(contents(d.path()), before);
+        for p in locked { lock(p, false) }
+    }
+
+    #[test]
+    fn a_photo_that_takes_the_name_during_the_save_gets_none() {
+        let d = tempfile::tempdir().unwrap();
+        let at = |n: &str| d.path().join(n);
+        let p = at("a.jpg");
+        image::RgbImage::new(8, 8).save(&p).unwrap();
+        image::RgbImage::new(24, 16).save(at("c.jpg")).unwrap();
+        let looked = stamp(&p);
+        // Another program gives the name to another photo, just as the new copy is to take its place.
+        let (name, first, second) = (p.clone(), at("b.jpg"), at("c.jpg"));
+        instead(move |_, _| { fs::rename(&name, first)?; fs::rename(second, &name)?; Err(io::ErrorKind::ResourceBusy.into()) });
+        let done = keep_name(&p, looked);
+        assert_eq!([names_in(&p), names_in(&at("b.jpg"))], [(None, None), (None, None)], "{done:?}");
+        assert_eq!(done, Err("a.jpg was changed or given another name meanwhile".into()));
+        // For a RAW only the `.xmp` is compared at the swap.
+        let raw = at("a.arw");
+        fs::write(&raw, "a photo").unwrap();
+        let looked = stamp(&raw);
+        fs::write(&raw, "another photo").unwrap();
+        let done = keep_name(&raw, looked);
+        assert!(done.is_err() && !sidecar(&raw).exists(), "{done:?}");
+    }
+
+    #[test]
+    fn keeping_a_name_is_tried_again_after_a_short_lock() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.jpg");
+        image::RgbImage::new(8, 8).save(&p).unwrap();
+        // As a virus scanner or a backup program holds a file for a moment.
+        instead(|_, _| Err(io::ErrorKind::PermissionDenied.into()));
+        let done = keep_name(&p, stamp(&p));
+        assert!(done.is_ok(), "{done:?}");
+        assert_eq!(names_in(&p), (Some("a.jpg".into()), None));
+    }
+
+    #[test]
+    fn keeping_a_name_that_leaves_a_file_hidden_is_not_tried_again() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.cr3");
+        fs::write(&p, "a photo").unwrap();
+        fs::write(sidecar(&p), DEVELOPED).unwrap();
+        instead(stops_halfway);
+        let e = keep_name(&p, stamp(&p)).unwrap_err();
+        assert!(e.contains(".bridgecraft-") && !sidecar(&p).exists(), "{e}");
+        assert_eq!(hidden(d.path(), "a.xmp").len(), 1);
+        // The next try puts it back first, and writes the name into it.
+        keep_name(&p, stamp(&p)).unwrap();
+        let s = fs::read_to_string(sidecar(&p)).unwrap();
+        assert_eq!((names_in(&p).1, s.contains("+0.65"), hidden(d.path(), "a.xmp").len()), (Some("a.cr3".into()), true, 0));
+    }
+
+    #[test]
+    fn a_png_that_is_saved_says_what_went_wrong_after_it() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("b.png");
+        image::RgbImage::new(8, 8).save(&p).unwrap();
+        fs::write(sidecar(&p), xmp::edit(DEVELOPED, &Change { rating: Some(1), ..Change::default() }).unwrap()).unwrap();
+        // The picture is swapped in, and then its old `.xmp` can't be.
+        instead(|new, old| { instead(|_, _| Err(io::ErrorKind::PermissionDenied.into())); fs::rename(new, old) });
+        let e = keep_name(&p, stamp(&p)).unwrap_err();
+        assert!(e.contains("saved in the picture"), "{e}");
     }
 
     #[test]

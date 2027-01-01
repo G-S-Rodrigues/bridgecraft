@@ -9,10 +9,10 @@ mod seen;
 use crate::words::{t, tn};
 use crate::tr;
 use crate::drives::is_drive;
-use crate::entry::ext_of;
+use crate::entry::{ext_of, Kind};
 use crate::{disk as fs, files};
 use crate::fsutil::{is_taken, is_temporary, name_of};
-use crate::meta::{all_in, by_sidecar_of, sidecar};
+use crate::meta::{all_in, by_sidecar_of, keeps_inside, sidecar};
 pub use back::{cut_off, in_the_way, keep, put_back, CutOff};
 pub use hidden::QUIET;
 pub(crate) use notes::Look;
@@ -51,7 +51,25 @@ pub fn new_folder(parent: &Path, name: &str) -> Result<PathBuf, String> {
 /// The extension is always kept.
 pub fn plan(files: &[PathBuf], pattern: &str, start: usize) -> Result<Vec<Step>, String> { plan_with(files, pattern, start, all_in) }
 
+/// The plan for a rename that writes the old names first: it thinks of the `.xmp` files that
+/// this makes, which count like those that are there.
+pub fn plan_keeping_names(files: &[PathBuf], pattern: &str, start: usize) -> Result<Vec<Step>, String> {
+    let steps = named(files, pattern, start)?;
+    let written = steps.iter().filter(|s| s.from != s.to && Kind::of(&s.from).is_photo() && !keeps_inside(&s.from) && !fs::is_symlink(&s.from));
+    let to_come: Vec<PathBuf> = written.map(|s| sidecar(&s.from)).filter(|side| !is_taken(side)).collect();
+    checked(steps, |dir| {
+        let mut all = all_in(dir);
+        all.extend(to_come.iter().filter(|side| side.parent() == Some(dir)).cloned());
+        all
+    })
+}
+
 fn plan_with(files: &[PathBuf], pattern: &str, start: usize, read: impl FnMut(&Path) -> Vec<PathBuf>) -> Result<Vec<Step>, String> {
+    checked(named(files, pattern, start)?, read)
+}
+
+/// What the pattern makes of each name.
+fn named(files: &[PathBuf], pattern: &str, start: usize) -> Result<Vec<Step>, String> {
     let mut steps = Vec::new();
     for (i, from) in files.iter().enumerate() {
         let stem = from.file_stem().and_then(|s| s.to_str()).ok_or(t("a file name is not readable text"))?;
@@ -60,6 +78,11 @@ fn plan_with(files: &[PathBuf], pattern: &str, start: usize, read: impl FnMut(&P
         if let Some(e) = from.extension() { name = format!("{name}.{}", e.to_string_lossy()) }
         steps.push(Step { from: from.clone(), to: from.with_file_name(name) });
     }
+    Ok(steps)
+}
+
+/// The steps, if nothing is in their way.
+fn checked(steps: Vec<Step>, read: impl FnMut(&Path) -> Vec<PathBuf>) -> Result<Vec<Step>, String> {
     no_drives(&steps)?;
     check(&steps, &folders(&steps, read))?;
     Ok(steps)
@@ -262,6 +285,19 @@ mod plans {
         let mut read = vec![];
         let steps = plan_with(&files, "new {n}", 1, |d| { read.push(d.to_path_buf()); all_in(d) }).unwrap();
         assert_eq!((steps.len(), read), (40, vec![p.dir()]));
+    }
+
+    #[test]
+    fn a_tag_file_to_come_is_thought_of() {
+        let p = Place::new(&["a.cr3", "b.dng", "c.cr3", "d.jpg"]);
+        let at = |n: &str| p.dir().join(n);
+        let refused = plan_keeping_names(&[at("a.cr3")], "b", 1).unwrap_err();
+        assert_eq!(refused, "b would share its tags with b.dng: RAW photos with the same name use one tag file");
+        // Where nothing clashes, it is the same plan, and so it is for a photo that keeps its name.
+        let files = [at("a.cr3"), at("c.cr3"), at("d.jpg")];
+        assert_eq!(plan_keeping_names(&files, "new {n}", 1), plan(&files, "new {n}", 1));
+        assert!(plan_keeping_names(&files, "new {n}", 1).is_ok());
+        assert_eq!(plan_keeping_names(&[at("b.dng")], "{name}", 1), plan(&[at("b.dng")], "{name}", 1));
     }
 
     #[test]

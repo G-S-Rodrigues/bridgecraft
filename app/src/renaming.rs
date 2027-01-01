@@ -2,27 +2,126 @@
 use crate::act::Act;
 use crate::app::{Bridge, Dialog};
 use crate::cut_off::PuttingBack;
-use crate::lang::{t, tn};
+use bridgecraft_core::library::Place;
+use crate::lang::{fill, t, tn};
+use crate::moving::{Answer, Doing};
+use crate::tagger::guarded;
 use crate::tr;
 use crate::text::file_name;
 use crate::theme::color;
 use crate::widgets::first_few;
 use bridgecraft_core::arranged::{self, Left};
+use bridgecraft_core::entry::{stamp, Kind, Stamp};
+use bridgecraft_core::kept::Kept;
 use bridgecraft_core::rename::{self, CutOff, Step};
+use bridgecraft_core::{disk, fsutil::name_of, meta};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use eframe::egui::{self, Ui};
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 type Plan = Result<Vec<Step>, String>;
 
-pub struct RenameBox { pub pattern: String, pub start: usize, preview: Option<Preview> }
-impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, preview: None } } }
+pub struct RenameBox { pub pattern: String, pub start: usize, /** Each photo's name is written into it first. */ pub keep: bool, /** Where the last rename was, and the number it began with. */ began: Option<(Place, usize)>, preview: Option<Preview> }
+impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, keep: false, began: None, preview: None } } }
 
 /// What the buttons put at the end of the new name.
 pub fn pieces() -> [(&'static str, &'static str); 2] { [(t("Add number"), "{n:3}"), (t("Add current name"), "{name}")] }
 
+/// The photos a rename writes into: those that get another name. Not links: the name in the file
+/// they lead to isn't theirs.
+fn written_into(steps: &[Step]) -> Vec<PathBuf> {
+    steps.iter().filter(|s| s.from != s.to && Kind::of(&s.from).is_photo() && !disk::is_symlink(&s.from)).map(|s| s.from.clone()).collect()
+}
+
+/// What the thread that writes the original names came back with.
+#[derive(Default)]
+pub(crate) struct Named {
+    pub steps: Vec<Step>,
+    /// How each photo that was rewritten was and is.
+    pub written: Vec<(PathBuf, (Stamp, Stamp))>,
+    pub problem: Option<Problem>,
+    pub stopped: bool,
+    /// Where the rename was asked for, and the number it began with.
+    pub from: Option<(Place, usize)>,
+    /// What to look at once more before the rename. Only an answer that a test makes by hand has none.
+    pub noted: Option<Noted>,
+}
+/// The photos as they were after the writing, and what the rename was planned from.
+pub(crate) struct Noted { all: Vec<Looked>, pattern: String, start: usize }
+pub(crate) enum Problem { Said(String), /** The thread ended without saying. */ Lost }
+
+/// A photo, and how its file was when it was last looked at.
+pub(crate) type Looked = (PathBuf, Option<Stamp>);
+
+/// Looks at every photo before anything is written. The error says how many can't be written to.
+pub(crate) fn look_at(photos: &[PathBuf], stop: &AtomicBool) -> Result<Vec<Looked>, String> {
+    let (mut all, mut refused, mut first) = (vec![], 0, None);
+    for p in photos {
+        if stop.load(SeqCst) { break }
+        let as_it_is = stamp(p);
+        // One that has a name needs no writing.
+        let why = match guarded(|| meta::original_name(p)) { Ok(Some(_)) => None, Ok(None) => meta::refusal(p), Err(why) => Some(why) };
+        if let Some(why) = why {
+            refused += 1;
+            first.get_or_insert_with(|| (name_of(p), why));
+        }
+        all.push((p.clone(), as_it_is));
+    }
+    match first {
+        None => Ok(all),
+        Some((name, why)) => Err(fill(&tn("{n} photo can't be written to. The first is {name}: {why}", "{n} photos can't be written to. The first is {name}: {why}", refused), &[("name", &name), ("why", &why)])),
+    }
+}
+
+/// Writes the name into one photo after the other, until one fails or `stop` is set. Those that
+/// were rewritten are added to `written`.
+pub(crate) fn write_into(all: &mut [Looked], kept: Option<&Kept>, written: &mut Vec<(PathBuf, (Stamp, Stamp))>, count: &AtomicUsize, stop: &AtomicBool) -> Result<(), String> {
+    for (p, as_it_was) in all {
+        if stop.load(SeqCst) { break }
+        // It writes only into the photo that was looked at, and says so itself, with its name.
+        if let Some(done) = guarded(|| meta::keep_name(p, *as_it_was)).map_err(|why| if why == changed(p) { why } else { format!("{}: {why}", name_of(p)) })? {
+            // Its saved thumbnails go by the stamp of the file, which the write changed.
+            if let Some(k) = kept { k.carry((p, done.0), (p, done.1)) }
+            written.push((p.clone(), done));
+            // As it is on the disk now, which a downloaded photo's new date can differ from.
+            *as_it_was = stamp(p);
+        }
+        count.fetch_add(1, SeqCst);
+    }
+    Ok(())
+}
+
+/// Whether every photo is still the one that was written to, and the rename still the one that
+/// was planned.
+pub(crate) fn still_as_noted(all: &[Looked], steps: &[Step], pattern: &str, start: usize) -> Result<(), String> {
+    if let Some((p, _)) = all.iter().find(|(p, as_it_was)| stamp(p) != *as_it_was) { return Err(changed(p)) }
+    let files: Vec<PathBuf> = steps.iter().map(|s| s.from.clone()).collect();
+    if rename::plan_keeping_names(&files, pattern, start)? == steps { return Ok(()) }
+    Err(steps.first().map_or_else(String::new, |s| changed(&s.from)))
+}
+
+/// What the thread does: looks at the photos, writes their names, and looks again.
+pub(crate) fn name_all(photos: &[PathBuf], steps: Vec<Step>, from: (Place, usize), pattern: &str, kept: Option<&Kept>, count: &AtomicUsize, stop: &AtomicBool) -> Named {
+    let start = from.1;
+    let mut named = Named { steps, from: Some(from), ..Default::default() };
+    match look_at(photos, stop) {
+        Err(why) => named.problem = Some(Problem::Said(why)),
+        Ok(mut all) => {
+            let why = write_into(&mut all, kept, &mut named.written, count, stop)
+                .err().or_else(|| if stop.load(SeqCst) { None } else { still_as_noted(&all, &named.steps, pattern, start).err() });
+            named.problem = why.map(Problem::Said);
+            named.noted = Some(Noted { all, pattern: pattern.into(), start });
+        }
+    }
+    named.stopped = stop.load(SeqCst);
+    named
+}
+
+fn changed(p: &Path) -> String { tr!("{name} was changed or given another name meanwhile", name = name_of(p)) }
+
 /// The plan on screen, and what it was made from.
-struct Preview { files: Vec<PathBuf>, pattern: String, start: usize, version: u64, plan: Plan }
+struct Preview { files: Vec<PathBuf>, pattern: String, start: usize, keep: bool, version: u64, plan: Plan }
 
 /// What can still be taken back: the last rename or move, or one that was cut off.
 #[derive(Default)]
@@ -52,17 +151,21 @@ impl TakingBack {
 
 impl Bridge {
     /// Always a new one, since the folder may just have changed.
-    pub fn rename_plan(&self) -> Plan { rename::plan(&self.files.selected_files(), &self.forms.rename.pattern, self.forms.rename.start) }
+    pub fn rename_plan(&self) -> Plan {
+        let RenameBox { pattern, start, keep, .. } = &self.forms.rename;
+        let plan = if *keep { rename::plan_keeping_names } else { rename::plan };
+        plan(&self.files.selected_files(), pattern, *start)
+    }
 
     /// The plan to show. Making one reads the folder, so it stays until something it depends on changes.
     fn shown_plan(&mut self) -> &Plan {
         let files = self.files.selected_files();
-        let RenameBox { pattern, start, preview } = &self.forms.rename;
-        let still_right = preview.as_ref().is_some_and(|p| p.version == self.files.version && p.start == *start && p.pattern == *pattern && p.files == files);
+        let RenameBox { pattern, start, keep, preview, .. } = &self.forms.rename;
+        let still_right = preview.as_ref().is_some_and(|p| p.version == self.files.version && p.start == *start && p.keep == *keep && p.pattern == *pattern && p.files == files);
         if !still_right {
             #[cfg(test)]
             tests::PLANS.set(tests::PLANS.get() + 1);
-            let made = Preview { plan: self.rename_plan(), files, pattern: pattern.clone(), start: *start, version: self.files.version };
+            let made = Preview { plan: self.rename_plan(), files, pattern: pattern.clone(), start: *start, keep: *keep, version: self.files.version };
             self.forms.rename.preview = Some(made);
         }
         &self.forms.rename.preview.as_ref().expect("made above").plan
@@ -71,28 +174,98 @@ impl Bridge {
     /// Renames the selected files, if nothing in the folder is in the way by now.
     pub fn rename_selected(&mut self) {
         self.forms.rename.preview = None;
-        match self.rename_plan() { Ok(s) => self.run_rename(s, false), Err(e) => self.message = e }
+        if self.still_saving() || self.still_reading() { return }
+        let steps = match self.rename_plan() { Ok(s) => s, Err(e) => { self.message = e; return } };
+        let (from, n) = ((self.history.place.clone(), self.forms.rename.start), steps.len());
+        if !self.forms.rename.keep {
+            if self.rename_with(steps, false, None) { self.count_on(from, n) }
+            return
+        }
+        if let Err(why) = rename::in_the_way(&steps, &self.config) { self.message = tr!("Nothing was renamed: {why}", why); return }
+        self.write_names(steps, from)
     }
 
-    pub fn run_rename(&mut self, steps: Vec<rename::Step>, undoing: bool) {
-        if self.still_saving() { return }
+    /// The next rename there goes on from this one. Elsewhere it starts at 1, as `enter` sees to.
+    /// A number that was typed meanwhile stays.
+    fn count_on(&mut self, (place, start): (Place, usize), files: usize) {
+        if self.history.place == place && self.forms.rename.start == start { self.forms.rename.start = start + files }
+        self.forms.rename.began = Some((place, start));
+    }
+
+    /// Writes each photo's name into it in the background, and renames when all of them have it.
+    fn write_names(&mut self, steps: Vec<Step>, from: (Place, usize)) {
+        let photos = written_into(&steps);
+        let pattern = self.forms.rename.pattern.clone();
+        let kept = self.thumbs.kept.clone();
+        self.forms.dialog = Dialog::None;
+        // Or each photo that gets its name would be taken for a change from outside.
+        self.watcher.rest();
+        self.set_off(PathBuf::new(), photos.len(), Doing::Names, move |count, stop| Answer::Named(name_all(&photos, steps, from, &pattern, kept.as_deref(), count, stop)));
+    }
+
+    /// The names are written: now the files can be renamed. Not if they aren't all written, or if
+    /// Stop was pressed or the window is closing, also after the last one.
+    pub(crate) fn after_names(&mut self, named: Named, stopping: bool) {
+        let Named { steps, written, problem, stopped, from, noted } = named;
+        let why = match problem {
+            // Also after Stop: the write that failed can have left a photo under a hidden name.
+            Some(Problem::Said(why)) => Some(tr!("Nothing was renamed: {why}", why)),
+            _ if stopped || stopping => Some(t("Stopped. Nothing was renamed").into()),
+            Some(Problem::Lost) => Some(t("Nothing was renamed").into()),
+            // The answer can have waited for hours, with the window closed to the tray.
+            None => noted.and_then(|n| still_as_noted(&n.all, &steps, &n.pattern, n.start).err()).map(|why| tr!("Nothing was renamed: {why}", why)),
+        };
+        match why {
+            Some(why) => {
+                for (p, (before, after)) in &written { self.thumbs.tagged(p, *before, *after) }
+                self.message = why;
+                self.load_again()
+            }
+            None => {
+                let n = steps.len();
+                if let (true, Some(from)) = (self.rename_with(steps, false, Some(&written)), from) { self.count_on(from, n) }
+            }
+        }
+    }
+
+    pub fn run_rename(&mut self, steps: Vec<rename::Step>, undoing: bool) { self.rename_with(steps, undoing, None); }
+
+    /// `written` says that the original names were written first, and into which photos. That took a
+    /// while, so what is selected and open by now stays as it is. Says whether the files were renamed.
+    fn rename_with(&mut self, steps: Vec<Step>, undoing: bool, written: Option<&[(PathBuf, (Stamp, Stamp))]>) -> bool {
+        if self.still_saving() {
+            if let Some(written) = written {
+                for (p, (before, after)) in written { self.thumbs.tagged(p, *before, *after) }
+                self.load_again()
+            }
+            return false
+        }
         // Until the end, also if it fails: what is decoded while names change isn't saved.
         let kept = self.thumbs.kept.clone();
         let _renaming = kept.as_ref().map(|k| k.renaming());
         // Names may have changed halfway, and which ones isn't known, so no picture stays.
-        if let Err(e) = rename::apply(&steps, &self.config) { self.load(); self.message = e; return }
+        if let Err(e) = rename::apply(&steps, &self.config) { self.load(); self.message = e; return false }
         self.files.follow(&steps);
         self.thumbs.follow(&steps);
+        // Those that got their names are the same pictures as before.
+        if let Some(written) = written {
+            let to: HashMap<&Path, &Path> = steps.iter().map(|s| (s.from.as_path(), s.to.as_path())).collect();
+            for (p, (before, after)) in written { self.thumbs.tagged(to.get(p.as_path()).copied().unwrap_or(p), *before, *after) }
+        }
         if let Some(k) = &kept { k.follow(&steps) }
         let lost = arranged::follow(&steps).err();
-        self.files.selected = steps.iter().map(|s| s.to.clone()).collect();
+        // Right after the press all of them are selected, under their new names already.
+        if written.is_none() { self.files.selected = steps.iter().map(|s| s.to.clone()).collect() }
         self.message = if undoing { tn("Restored {n} file", "Restored {n} files", steps.len()) } else { tn("Renamed {n} file", "Renamed {n} files", steps.len()) };
         // A rename has no places to give back: it stays in its folder, and the order follows it.
         self.taking_back.remember(if undoing { vec![] } else { rename::undo(&steps) }, vec![]);
         self.change_library(move |l| l.follow(&steps));
-        self.forms.dialog = Dialog::None;
+        // The number that rename began with is offered again.
+        if undoing { if let Some((_, start)) = self.forms.rename.began.take().filter(|b| b.0 == self.history.place) { self.forms.rename.start = start } }
+        if written.is_none() { self.forms.dialog = Dialog::None }
         self.load_again();
         self.say_order(lost);
+        true
     }
 
     /// Takes back the last rename or move.
@@ -105,14 +278,23 @@ impl Bridge {
         ui.horizontal(|ui| { ui.label(t("Start at")); ui.add(egui::DragValue::new(&mut self.forms.rename.start).range(0..=999_999)); });
         ui.horizontal(|ui| for (what, code) in pieces() { if ui.button(what).clicked() { self.forms.rename.pattern.push_str(code) } });
         ui.weak(t("{name} is the current name, {n} counts up, {n:3} counts 001, 002…"));
+        ui.checkbox(&mut self.forms.rename.keep, t("Keep the original name in the photo"));
+        ui.weak(t("Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs."));
         ui.separator();
+        let waits = self.reading_words();
+        // Photos that the date order couldn't place are numbered all the same, so they are said here.
+        let dates = if self.waits_for_dates() { String::new() } else { self.date_order_words() };
         match self.shown_plan() {
             Err(e) => { ui.colored_label(color::REJECTED, e); }
             Ok(s) if s.is_empty() => { ui.weak(t("Select some files first.")); }
             Ok(s) => {
                 first_few(ui, s.iter().map(|x| tr!("{from}  to  {to}", from = file_name(&x.from), to = file_name(&x.to)).into()));
                 ui.add_space(6.0);
-                if ui.button(tn("Rename {n} file", "Rename {n} files", s.len())).clicked() { acts.push(Act::Rename) }
+                if let Some(dates) = dates.strip_prefix(". ") { ui.weak(dates); }
+                match waits {
+                    Some(why) => { ui.weak(why); }
+                    None => if ui.button(tn("Rename {n} file", "Rename {n} files", s.len())).clicked() { acts.push(Act::Rename) },
+                }
             }
         }
     }

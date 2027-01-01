@@ -2697,3 +2697,33 @@ Urutan tanggal pengambilan menunggu {n} berkas. Segarkan membacanya sekarang
 
 {n} photos can't be read, so their dates aren't known
 {n} foto tidak bisa dibaca, jadi tanggalnya tidak diketahui
+
+Writing original names, {done} of {all}…
+Menulis nama asli, {done} dari {all}…
+
+Original names are still being written. Try again in a moment.
+Nama asli masih ditulis. Coba lagi sebentar lagi.
+
+Stop writing original names
+Hentikan penulisan nama asli
+
+Stopped. Nothing was renamed
+Dihentikan. Tidak ada yang diganti namanya
+
+Nothing was renamed
+Tidak ada yang diganti namanya
+
+{n} photos can't be written to. The first is {name}: {why}
+{n} foto tidak bisa ditulisi. Yang pertama {name}: {why}
+
+{name} was changed or given another name meanwhile
+{name} sementara itu diubah atau diganti namanya
+
+Keep the original name in the photo
+Simpan nama asli di dalam foto
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+Setiap foto ditulis ulang terlebih dahulu, yang bisa memakan waktu beberapa menit. Nama yang disimpan sebelumnya tetap. File yang bukan foto tidak menyimpan namanya.
+
+Original name
+Nama asli

@@ -2,6 +2,7 @@
 use crate::app::{Bridge, Dialog};
 use crate::lang::{fill, t, tn, tn_spaced};
 use crate::moving::Answer;
+use crate::moving::Doing;
 use crate::tagger::guarded;
 use crate::tr;
 use crate::opening::away;
@@ -43,12 +44,7 @@ impl Bridge {
     /// Only when everything is read and saved: the question counts what the files say.
     pub fn ask_rejects(&mut self) {
         if self.still_saving() { return }
-        if let Some(why) = self.opening_text() { self.message = why; return }
-        let left = self.files.progress.total - self.files.progress.read;
-        if left > 0 {
-            self.message = tn_spaced("{n} file is still to be read. Try again in a moment, or refresh if it stays so", "{n} files are still to be read. Try again in a moment, or refresh if it stays so", left);
-            return
-        }
+        if let Some(why) = self.unread_words() { self.message = why; return }
         self.forms.rejects = self.files.rejected_files();
         self.forms.dialog = Dialog::Rejects;
     }
@@ -65,7 +61,7 @@ impl Bridge {
         going.retain(|p| still.contains(p));
         let changed = asked_for - going.len();
         let to_bin = self.to_bin;
-        self.set_off(PathBuf::new(), going.len(), false, false, move |count, stop| {
+        self.set_off(PathBuf::new(), going.len(), Doing::Move, move |count, stop| {
             let mut done = take_out(to_bin, &going, count, stop);
             done.stayed += changed;
             Answer::Cleared(done)

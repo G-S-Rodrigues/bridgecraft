@@ -367,7 +367,7 @@ impl Bridge {
             ui.add_space(6.0);
             if self.fetching.is_some() && icon_button(ui, Icon::Clear, false, t("Stop downloading")).clicked() { acts.push(Act::StopDownload) }
             if self.open.walked().is_some() && icon_button(ui, Icon::Clear, false, t("Stop reading folders")).clicked() { acts.push(Act::StopReading) }
-            if self.moving.is_busy() && icon_button(ui, Icon::Clear, false, t("Stop moving files")).clicked() { acts.push(Act::StopMoving) }
+            if self.moving.is_busy() && icon_button(ui, Icon::Clear, false, self.moving.stop_words()).clicked() { acts.push(Act::StopMoving) }
             self.update_button(ui, acts);
             let text = RichText::new(self.status_text()).font(FontId::proportional(13.0));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(egui::Label::new(text).truncate()));
@@ -389,7 +389,7 @@ impl Bridge {
     /// trash, so an assistant's picture is taken without it.
     pub fn said(&self) -> &str { if self.remote.is_posing() { "" } else { &self.message } }
     /// What the order by date taken waits for, or which photos it couldn't place.
-    fn date_order_words(&self) -> String {
+    pub(crate) fn date_order_words(&self) -> String {
         let f = &self.files;
         if f.sort.0 != SortBy::Taken || self.look.view == View::Timeline { return String::new() }
         if self.waits_for_dates() {

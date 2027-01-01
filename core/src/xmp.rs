@@ -193,13 +193,13 @@ pub fn present(text: &str) -> Result<Change, String> {
 /// Dublin Core names and what to call them, in the order to show them.
 pub const CREDITS: [(&str, &str); 4] = [("title", "Title"), ("description", "Description"), ("creator", "Creator"), ("rights", "Copyright")];
 
-/// Title, description, creator and copyright, when the packet has them.
+/// Title, description, creator, copyright and the original name, when the packet has them.
 /// Several creators are joined; of several languages, the default one is used.
 pub fn credits(text: &str) -> Result<Vec<(&'static str, String)>, String> {
     const LANG: (&str, &str) = ("http://www.w3.org/XML/1998/namespace", "lang");
     let doc = parse(text)?;
     let all = descriptions(&doc);
-    Ok(CREDITS.iter().filter_map(|(name, shown)| {
+    let mut found: Vec<(&'static str, String)> = CREDITS.iter().filter_map(|(name, shown)| {
         let simple = all.iter().find_map(|d| d.attribute((DC, *name))).map(str::to_owned);
         let nested = || {
             let node = all.iter().flat_map(|d| d.children()).find(|c| c.has_tag_name((DC, *name)))?;
@@ -210,7 +210,10 @@ pub fn credits(text: &str) -> Result<Vec<(&'static str, String)>, String> {
         };
         let value = simple.or_else(nested)?.trim().to_owned();
         (!value.is_empty()).then_some((*shown, value))
-    }).collect())
+    }).collect();
+    // Last: it is no credit, and stands after them.
+    found.extend(original_in(&all).map(|n| ("Original name", n)));
+    Ok(found)
 }
 
 fn escape(s: &str) -> String {
@@ -252,6 +255,27 @@ pub fn orientation(text: &str) -> Option<u16> {
 }
 pub fn with_orientation(text: &str, o: u16) -> Result<String, String> {
     splice(text, &[(TIFF, "Orientation")], format!("<tiff:Orientation xmlns:tiff=\"{TIFF}\">{o}</tiff:Orientation>"))
+}
+
+const XMP_MM: &str = "http://ns.adobe.com/xap/1.0/mm/";
+const ORIGINAL: &str = "PreservedFileName";
+
+/// The name a photo had before it was first renamed.
+pub fn original(text: &str) -> Result<Option<String>, String> {
+    Ok(original_in(&descriptions(&parse(text)?)))
+}
+/// Whatever form it was written in, so that none is ever taken for none and replaced.
+fn original_in(all: &[Node]) -> Option<String> {
+    let words = |n: Node| n.descendants().filter_map(|t| t.attribute((RDF, "resource")).or_else(|| t.text().filter(|_| t.is_text()))).map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
+    all.iter().flat_map(|d| {
+        let attribute = d.attribute((XMP_MM, ORIGINAL)).map(|a| a.trim().to_owned());
+        attribute.into_iter().chain(d.children().filter(|c| c.has_tag_name((XMP_MM, ORIGINAL))).map(words))
+    }).find(|n| !n.is_empty())
+}
+/// Nothing if there is one already.
+pub fn with_original_name(text: &str, name: &str) -> Result<Option<String>, String> {
+    if original(text)?.is_some() { return Ok(None) }
+    splice(text, &[(XMP_MM, ORIGINAL)], format!("<xmpMM:{ORIGINAL} xmlns:xmpMM=\"{XMP_MM}\">{}</xmpMM:{ORIGINAL}>", escape(name))).map(Some)
 }
 
 /// Takes ratings, labels and keywords out, and leaves everything else.
@@ -301,6 +325,29 @@ mod tests {
     fn change() -> Change {
         Change { rating: Some(4), label: Some("Red & <hot>".into()), keywords: Some(vec!["sea".into(), "a&b".into()]) }
     }
+    #[test]
+    fn an_original_name_is_added_once() {
+        let first = "IMG_0001 & <2>.JPG";
+        let once = with_original_name(EMPTY, first).unwrap().expect("there was none");
+        assert_eq!(original(&once).unwrap().as_deref(), Some(first));
+        assert_eq!(with_original_name(&once, "other.JPG").unwrap(), None);
+        // As other apps write it: as an attribute, beside what is their own, and empty.
+        let theirs = |name: &str, inside: &str| format!(r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="{RDF}"><rdf:Description rdf:about="" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/" xmlns:z="urn:theirs" z:Exposure="+1" {name}>{inside}</rdf:Description></rdf:RDF></x:xmpmeta>"#);
+        let attribute = theirs(r#"xmpMM:PreservedFileName="a.cr3""#, "");
+        assert_eq!((original(&attribute).unwrap().as_deref(), with_original_name(&attribute, "b.cr3").unwrap()), (Some("a.cr3"), None));
+        // Not a plain text, and there all the same.
+        let grouped = theirs("", "<xmpMM:PreservedFileName><rdf:Description><rdf:value>a.cr3</rdf:value></rdf:Description></xmpMM:PreservedFileName>");
+        assert_eq!(with_original_name(&grouped, "b.cr3").unwrap(), None);
+        for empty in [theirs(r#"xmpMM:PreservedFileName="""#, ""), theirs("", "<xmpMM:PreservedFileName/>"), theirs("", "<xmpMM:PreservedFileName>  </xmpMM:PreservedFileName>")] {
+            assert_eq!(original(&empty).unwrap(), None, "{empty}");
+            let now = with_original_name(&empty, "b.cr3").unwrap().expect("an empty one is none");
+            assert_eq!((original(&now).unwrap().as_deref(), now.matches("PreservedFileName").count()), (Some("b.cr3"), 2), "{now}");
+            assert!(now.contains(r#"z:Exposure="+1""#), "{now}");
+        }
+        let damaged = "<x:xmpmeta";
+        assert!(original(damaged).is_err() && with_original_name(damaged, "a.jpg").is_err());
+    }
+
     #[test]
     fn round_trip_twice() {
         let once = edit(EMPTY, &change()).unwrap();

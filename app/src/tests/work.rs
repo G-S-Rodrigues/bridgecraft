@@ -240,6 +240,7 @@ fn the_window_lists_every_change_before_the_old_names_come_back() {
         let mut b = open(&s.ctx, &d, &home);
         b.act(Act::Pick(2));
         b.forms.rename.pattern = "new {n}".into();
+        until(&mut b, "all read", |b| b.is_all_read());
         b.act(Act::Rename);
         assert!(b.message.contains("cut off"), "{}", b.message);
         s.click_text(&mut b, "Put the old names back…");
@@ -249,6 +250,7 @@ fn the_window_lists_every_change_before_the_old_names_come_back() {
         assert_eq!(b.message, if keeps { "The names stay as they are" } else { "The old names are back" });
         assert!(b.taking_back.cut_off.is_none());
         b.act(Act::Pick(2));
+        until(&mut b, "all read", |b| b.is_all_read());
         b.act(Act::Rename);
         assert_eq!(b.message, "Renamed 1 file");
         b.act(Act::UndoRename);
@@ -373,6 +375,7 @@ fn a_change_that_cant_be_saved_is_saved_with_the_next_one() {
     b.act(Act::NewCollection("Second".into()));
     assert!(b.message.contains("Couldn't save"), "{}", b.message);
     b.forms.rename.pattern = "z".into();
+    settle(&mut b);
     b.act(Act::Rename);
     fs::write(&file, good).unwrap();
     b.act(Act::NewCollection("Third".into()));

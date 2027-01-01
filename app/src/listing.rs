@@ -315,6 +315,14 @@ impl Listing {
         moved(&mut self.problems, steps);
         let to: HashMap<&PathBuf, &PathBuf> = steps.iter().map(|s| (&s.from, &s.to)).collect();
         for p in self.order.iter_mut().chain(&mut self.places) { if let Some(new) = to.get(p) { *p = new.to_path_buf() } }
+        // Also here, so that the current and the selected files are still the same ones when the list comes.
+        for e in &mut self.entries {
+            let Some(new) = to.get(&e.path) else { continue };
+            e.path = new.to_path_buf();
+            e.name = new.file_name().map_or_else(String::new, |n| entry::shown_name(&n.to_string_lossy(), cfg!(windows)).to_owned());
+        }
+        self.selected = std::mem::take(&mut self.selected).into_iter().map(|p| to.get(&p).map_or(p, |new| new.to_path_buf())).collect();
+        self.version += 1;
         // Names decide among photos of one second, and among those without a date.
         self.due = true;
     }
@@ -875,6 +883,62 @@ mod tests {
         for e in &renamed { let facts = l.facts[&e.path].clone(); l.take_facts(e.path.clone(), 10, facts); }
         assert!(l.settle_dates());
         assert_eq!(order(&l), ["x.jpg", "y.jpg", "c.jpg", "b.jpg"]);
+    }
+
+    /// The same files under the names that a rename gives them, listed again.
+    fn listed_as(entries: &[Entry], names: &[(&str, &str)]) -> Vec<Entry> {
+        entries.iter().map(|e| {
+            let name = names.iter().find(|n| n.0 == e.name).map_or(e.name.as_str(), |n| n.1);
+            Entry { path: e.path.with_file_name(name), name: name.into(), ..e.clone() }
+        }).collect()
+    }
+    fn renames(entries: &[Entry], names: &[(&str, &str)]) -> Vec<Step> {
+        names.iter().map(|&(from, to)| { let p = entries.iter().find(|e| e.name == from).unwrap().path.clone(); Step { to: p.with_file_name(to), from: p } }).collect()
+    }
+
+    #[test]
+    fn the_current_file_follows_a_rename_that_shifts_names() {
+        let current = |l: &Listing| l.current().map(|e| e.name.clone()).unwrap_or_default();
+        let picked = |l: &Listing| l.selection().map(|e| e.name.clone()).collect::<Vec<_>>();
+        let shift = [("a.jpg", "b.jpg"), ("b.jpg", "c.jpg"), ("c.jpg", "d.jpg"), ("d.jpg", "e.jpg")];
+        // Every name moves on by one, two photos swap, and the way back, which ends at the name it began at.
+        for (names, then) in [(&shift[..], "c.jpg"), (&[("a.jpg", "b.jpg"), ("b.jpg", "a.jpg")], "a.jpg")] {
+            let entries = files(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+            let mut l = Listing::default();
+            l.replace(entries.clone());
+            l.pick_all(&[0, 1, 2, 3], 1);
+            let version = l.version;
+            l.follow(&renames(&entries, names));
+            let followed = l.version;
+            let renamed = listed_as(&entries, names);
+            l.replace(renamed.clone());
+            assert_eq!((current(&l), picked(&l).len()), (then.to_owned(), 4), "{:?}", picked(&l));
+            assert!(followed > version, "what is drawn from the names is made again");
+            let back: Vec<_> = names.iter().map(|n| (n.1, n.0)).collect();
+            l.follow(&renames(&renamed, &back));
+            l.replace(listed_as(&renamed, &back));
+            assert_eq!((current(&l), picked(&l).len()), ("b.jpg".to_owned(), 4));
+        }
+        // One that keeps its name stays the current one.
+        let entries = files(&["a.jpg", "b.jpg", "z.jpg"]);
+        let mut l = Listing::default();
+        l.replace(entries.clone());
+        l.pick(2);
+        let names = [("a.jpg", "b.jpg"), ("b.jpg", "c.jpg")];
+        l.follow(&renames(&entries, &names));
+        l.replace(listed_as(&entries, &names));
+        assert_eq!((current(&l), picked(&l)), ("z.jpg".to_owned(), vec!["z.jpg".to_owned()]));
+        // By date, with dates still owed: nothing moves until they are there, then once.
+        let (mut l, entries) = dated(&[("a.jpg", 3), ("b.jpg", 2), ("c.jpg", 1)], false);
+        assert_eq!(order(&l), ["c.jpg", "b.jpg", "a.jpg"]);
+        l.await_dates(paths_of(&entries), 10);
+        l.pick(1);
+        let names = [("a.jpg", "b.jpg"), ("b.jpg", "c.jpg"), ("c.jpg", "d.jpg")];
+        let (sort, places) = (l.sort_now(), l.places.clone());
+        l.follow(&renames(&entries, &names));
+        let renamed = listed_as(&entries, &names);
+        assert_eq!((l.sort_now(), l.places.clone()), (sort, places.iter().map(|p| renamed.iter().zip(&entries).find(|x| x.1.path == *p).unwrap().0.path.clone()).collect::<Vec<_>>()));
+        assert_eq!((order(&l), current(&l)), (vec!["d.jpg", "c.jpg", "b.jpg"], "c.jpg".to_owned()));
     }
 
     #[test]

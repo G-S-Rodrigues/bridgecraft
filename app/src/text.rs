@@ -68,7 +68,7 @@ pub fn fact_name(name: &str) -> &str {
     match name {
         "Creator" => t("Creator"), "Copyright" => t("Copyright"), "Camera" => t("Camera"), "Lens" => t("Lens"), "Aperture" => t("Aperture"), "Shutter" => t("Shutter"),
         "Exposure bias" => t("Exposure bias"), "Focal length" => t("Focal length"), "On 35 mm film" => t("On 35 mm film"), "Program" => t("Program"),
-        "Metering" => t("Metering"), "White balance" => t("White balance"), "Flash" => t("Flash"),
+        "Metering" => t("Metering"), "White balance" => t("White balance"), "Flash" => t("Flash"), "Original name" => t("Original name"),
         _ => name,
     }
 }

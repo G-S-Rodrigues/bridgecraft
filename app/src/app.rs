@@ -382,6 +382,8 @@ impl Bridge {
         // The question about the rejects was about the place that is left.
         if self.forms.dialog == Dialog::Rejects { self.forms.dialog = Dialog::None }
         self.forms.rejects.clear();
+        // Numbers go on only where they were counted.
+        self.forms.rename.start = 1;
         // There is nothing to put on a map or a timeline there.
         if self.at_computer() && matches!(self.look.view, View::Map | View::Timeline) { self.set_view(View::Thumbnails) }
         self.remember();
@@ -433,6 +435,8 @@ const SORT: &str = "sort";
 const DOWN: &str = ", descending";
 const BAR: &str = "photo bar";
 const MEMORY: &str = "memory for photos";
+const PATTERN: &str = "rename pattern";
+const KEEP_NAME: &str = "keep original name";
 impl Bridge {
     /// Also without a frame, and with little held for a window that nobody sees.
     pub fn heed_memory(&mut self) { self.thumbs.heed_memory(self.tray.hidden) }
@@ -446,6 +450,9 @@ impl Bridge {
         // One of those that can be chosen, or the usual one: never more than was asked for.
         let memory = from.get_string(MEMORY).and_then(|m| m.parse().ok()).filter(|m| crate::ahead::CHOICES.contains(m));
         if let Some(gb) = memory { self.look.memory = gb }
+        if let Some(p) = from.get_string(PATTERN).filter(|p| !p.is_empty()) { self.forms.rename.pattern = p }
+        // Not unless it was ticked.
+        if from.get_string(KEEP_NAME).as_deref() == Some("on") { self.forms.rename.keep = true }
         let sort = from.get_string(SORT).unwrap_or_default();
         let (name, down) = sort.strip_suffix(DOWN).map_or((sort.as_str(), false), |s| (s, true));
         if let Some(by) = crate::bars::SORTS.iter().find(|s| s.1 == name) { self.sort(by.0, down) }
@@ -472,6 +479,8 @@ impl eframe::App for Bridge {
         to.set_string(CELL, self.look.cell.round().to_string());
         to.set_string(BAR, if self.look.photo_bar { "on" } else { "off" }.into());
         to.set_string(MEMORY, self.look.memory.to_string());
+        to.set_string(PATTERN, self.forms.rename.pattern.clone());
+        to.set_string(KEEP_NAME, if self.forms.rename.keep { "on" } else { "off" }.into());
         to.set_string(SORT, format!("{}{}", crate::bars::sort_name(self.files.sort.0), if self.files.sort.1 { DOWN } else { "" }));
     }
     /// Only the window and what `save` says. What egui itself keeps isn't worth a file.

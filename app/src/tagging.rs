@@ -1,6 +1,6 @@
 //! Rating, labelling and rotating the selected files, and whether they can be written to now.
 use crate::app::Bridge;
-use crate::lang::{t, tn};
+use crate::lang::{t, tn, tn_spaced};
 use bridgecraft_core::entry::Kind;
 use bridgecraft_core::meta::{turn::can_turn, Edit};
 use std::path::PathBuf;
@@ -37,10 +37,28 @@ impl Bridge {
         files.into_iter().filter(|f| !f.1).map(|f| f.0).collect()
     }
 
+    /// Why something that goes by every file can't be done yet.
+    pub fn unread_words(&self) -> Option<String> {
+        if let Some(why) = self.opening_text() { return Some(why) }
+        let left = self.files.progress.total - self.files.progress.read;
+        (left > 0).then(|| tn_spaced("{n} file is still to be read. Try again in a moment, or refresh if it stays so", "{n} files are still to be read. Try again in a moment, or refresh if it stays so", left))
+    }
+
+    /// Why something that goes by the order shown can't be done yet.
+    pub fn reading_words(&self) -> Option<String> { self.unread_words().or_else(|| self.waits_for_dates().then(|| t("Date order is waiting").into())) }
+
+    /// Says so, if it can't.
+    pub fn still_reading(&mut self) -> bool {
+        let why = self.reading_words();
+        let reading = why.is_some();
+        if let Some(why) = why { self.message = why }
+        reading
+    }
+
     /// Files mustn't move while their tags are being saved, nor while they move already.
     pub fn still_saving(&mut self) -> bool {
         if self.taking_back.putting_back.is_some() { self.message = t("The old names are still being put back. Try again in a moment.").into(); return true }
-        if self.moving.is_busy() { self.message = t("Files are still being moved. Try again in a moment.").into(); return true }
+        if self.moving.is_busy() { self.message = self.moving.busy_words().into(); return true }
         let saving = self.tagger.pending > 0;
         if saving { self.message = t("Still saving tags. Try again in a moment.").into() }
         saving
