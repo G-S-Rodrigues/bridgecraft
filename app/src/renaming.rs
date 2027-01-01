@@ -75,9 +75,8 @@ pub(crate) fn look_at(photos: &[PathBuf], stop: &AtomicBool) -> Result<Vec<Looke
 pub(crate) fn write_into(all: &mut [Looked], kept: Option<&Kept>, written: &mut Vec<(PathBuf, (Stamp, Stamp))>, count: &AtomicUsize, stop: &AtomicBool) -> Result<(), String> {
     for (p, as_it_was) in all {
         if stop.load(SeqCst) { break }
-        // A first name stays for good, so none goes into a photo that isn't the one looked at.
-        if stamp(p) != *as_it_was { return Err(changed(p)) }
-        if let Some(done) = guarded(|| meta::keep_name(p)).map_err(|why| format!("{}: {why}", name_of(p)))? {
+        // It writes only into the photo that was looked at, and says so itself, with its name.
+        if let Some(done) = guarded(|| meta::keep_name(p, *as_it_was)).map_err(|why| if why == changed(p) { why } else { format!("{}: {why}", name_of(p)) })? {
             // Its saved thumbnails go by the stamp of the file, which the write changed.
             if let Some(k) = kept { k.carry((p, done.0), (p, done.1)) }
             written.push((p.clone(), done));

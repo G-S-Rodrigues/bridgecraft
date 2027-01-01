@@ -388,7 +388,7 @@ mod tests {
         std::fs::write(&beside, "a RAW photo").unwrap();
         let titled = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:title="Sea"/></rdf:RDF></x:xmpmeta>"#;
         std::fs::write(meta::sidecar(&beside), titled).unwrap();
-        for p in [&inside, &beside] { meta::keep_name(p).unwrap(); }
+        for p in [&inside, &beside] { meta::keep_name(p, crate::entry::stamp(p)).unwrap(); }
         assert_eq!(read(&inside).credits, [("Original name", "a.jpg".to_string())]);
         assert_eq!(read(&beside).credits, [("Title", "Sea".to_string()), ("Original name", "b.arw".to_string())]);
         assert!(xmp::credits(xmp::EMPTY).unwrap().is_empty());
