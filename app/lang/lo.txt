@@ -2718,3 +2718,9 @@ Nothing was renamed
 
 {name} was changed or given another name meanwhile
 ໃນລະຫວ່າງນັ້ນ {name} ຖືກແກ້ໄຂ ຫຼື ປ່ຽນຊື່
+
+Keep the original name in the photo
+ເກັບຊື່ເດີມໄວ້ໃນຮູບ
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+ທຳອິດຈະຂຽນທຸກຮູບໃໝ່ ເຊິ່ງອາດໃຊ້ເວລາຫຼາຍນາທີ. ຊື່ທີ່ເກັບໄວ້ກ່ອນໜ້ານີ້ຍັງຄືເກົ່າ. ໄຟລ໌ທີ່ບໍ່ແມ່ນຮູບຈະບໍ່ໄດ້ເກັບຊື່ໄວ້.

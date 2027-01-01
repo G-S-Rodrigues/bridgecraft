@@ -2718,3 +2718,9 @@ Nie można zapisać w {n} zdjęciu. Pierwsze to {name}: {why} | Nie można zapis
 
 {name} was changed or given another name meanwhile
 W międzyczasie plik {name} został zmieniony lub dostał inną nazwę
+
+Keep the original name in the photo
+Zachowaj pierwotną nazwę w zdjęciu
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+Najpierw każde zdjęcie jest zapisywane od nowa, co może potrwać kilka minut. Nazwa zachowana wcześniej pozostaje. Pliki, które nie są zdjęciami, nie zachowują swojej.

@@ -2719,3 +2719,9 @@ Nothing was renamed
 
 {name} was changed or given another name meanwhile
 {name} 在此期间已被修改或改名
+
+Keep the original name in the photo
+在照片中保留原始名称
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+会先重新写入每张照片，可能需要数分钟。之前保留的名称保持不变。非照片文件不会保留原名。

@@ -2718,3 +2718,9 @@ Naar {n} foto kan niet worden geschreven. De eerste is {name}: {why} | Naar {n} 
 
 {name} was changed or given another name meanwhile
 {name} is intussen gewijzigd of hernoemd
+
+Keep the original name in the photo
+De oorspronkelijke naam in de foto bewaren
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+Eerst wordt elke foto opnieuw geschreven, dat kan minuten duren. Een eerder bewaarde naam blijft. Bestanden die geen foto’s zijn, bewaren de hunne niet.

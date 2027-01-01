@@ -2718,3 +2718,9 @@ Impossibile scrivere in {n} foto. La prima è {name}: {why} | Impossibile scrive
 
 {name} was changed or given another name meanwhile
 {name} nel frattempo è stato modificato o rinominato
+
+Keep the original name in the photo
+Conserva il nome originale nella foto
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+Prima ogni foto viene riscritta, il che può richiedere minuti. Un nome conservato in precedenza rimane. I file che non sono foto non conservano il loro.

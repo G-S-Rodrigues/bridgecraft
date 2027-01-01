@@ -2718,3 +2718,9 @@ Không ghi được vào {n} ảnh. Ảnh đầu tiên là {name}: {why}
 
 {name} was changed or given another name meanwhile
 Trong lúc đó {name} đã bị sửa hoặc đổi tên
+
+Keep the original name in the photo
+Giữ tên gốc trong ảnh
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+Trước tiên mọi ảnh được ghi lại, việc này có thể mất vài phút. Tên đã giữ trước đó vẫn còn. Các tệp không phải ảnh không giữ được tên.

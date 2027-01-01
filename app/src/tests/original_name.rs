@@ -10,6 +10,7 @@ use crate::thumbs::{SHARP, PREVIEW};
 use bridgecraft_core::facts::Facts;
 use bridgecraft_core::kept::{Kept, MOST, TIERS};
 use bridgecraft_core::rename::Step;
+use super::startup::Kept as Settings;
 
 fn steps(d: &Path, names: &[(&str, &str)]) -> Vec<Step> { names.iter().map(|&(from, to)| Step { from: d.join(from), to: d.join(to) }).collect() }
 
@@ -101,6 +102,7 @@ fn rename_keeping(b: &mut Bridge, pattern: &str) {
     all_read(b);
     b.act(Act::SelectAll);
     b.forms.rename.pattern = pattern.into();
+    b.forms.rename.start = 1;
     b.forms.rename.keep = true;
     b.act(Act::Rename);
     until(b, "renamed or refused", |b| !b.moving.is_busy());
@@ -347,4 +349,73 @@ fn thumbnails_and_pictures_follow_names_and_rename() {
     all_read(&mut b);
     pictured(&mut b, &d, &["b.png", "a.png", "d.png"]);
     assert_eq!(b.thumbs.decoded().len(), before, "nothing is decoded again");
+}
+
+#[test]
+fn the_rename_dialog_is_remembered() {
+    let (d, home, mut kept) = (scratch(), scratch(), Settings::default());
+    let recalled = |kept: &Settings| {
+        let mut b = open(&egui::Context::default(), &d, &home);
+        b.recall_look(kept);
+        b
+    };
+    let mut b = recalled(&kept);
+    let usual = b.forms.rename.pattern.clone();
+    assert!(!b.forms.rename.keep, "not ticked the first time");
+    for (pattern, keep) in [("sea {n:4}", true), ("{name} {n}", false)] {
+        b.forms.rename.pattern = pattern.into();
+        b.forms.rename.keep = keep;
+        eframe::App::save(&mut b, &mut kept);
+        b = recalled(&kept);
+        assert_eq!((b.forms.rename.pattern.as_str(), b.forms.rename.keep), (pattern, keep));
+    }
+    // An empty pattern counts as none.
+    b.forms.rename.pattern.clear();
+    eframe::App::save(&mut b, &mut kept);
+    assert_eq!(recalled(&kept).forms.rename.pattern, usual);
+}
+
+#[test]
+fn the_next_rename_goes_on_counting() {
+    for keep in [false, true] {
+        let (d, home, other) = (scratch(), scratch(), scratch());
+        for n in ["a.jpg", "b.jpg", "c.jpg"] { picture(&d.join(n)) }
+        let mut b = open(&egui::Context::default(), &d, &home);
+        let rename = |b: &mut Bridge| {
+            all_read(b);
+            b.act(Act::SelectAll);
+            b.forms.rename.pattern = "n{n}".into();
+            b.forms.rename.keep = keep;
+            b.act(Act::Rename);
+            until(b, "renamed", |b| !b.moving.is_busy());
+            assert_eq!(b.message, "Renamed 3 files");
+        };
+        rename(&mut b);
+        assert_eq!(b.forms.rename.start, 4, "keep: {keep}");
+        b.act(Act::UndoRename);
+        assert_eq!(b.forms.rename.start, 1, "undone, keep: {keep}");
+        rename(&mut b);
+        b.act(Act::Go(Place::Folder(other.to_path_buf())));
+        assert_eq!(b.forms.rename.start, 1, "another folder, keep: {keep}");
+        // Taking it back from there offers no number of this folder.
+        b.act(Act::UndoRename);
+        assert_eq!((b.forms.rename.start, on_disk(&d).first().map(String::as_str)), (1, Some("a.jpg")), "keep: {keep}");
+    }
+}
+
+#[test]
+fn ticking_the_box_makes_the_plan_again() {
+    let (d, home) = (scratch(), scratch());
+    for n in ["a.cr3", "b.dng"] { fs::write(d.join(n), n).unwrap() }
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &d, &home);
+    all_read(&mut b);
+    b.act(Act::Pick(0));
+    b.act(Act::Ask(Dialog::Rename));
+    b.forms.rename.pattern = "b".into();
+    let shows = |b: &mut Bridge, start: &str| s.rest(b).iter().any(|t| t.text.starts_with(start));
+    assert!(shows(&mut b, "a.cr3  to  b.cr3"));
+    s.click_text(&mut b, "Keep the original name in the photo");
+    assert!(b.forms.rename.keep);
+    assert!(shows(&mut b, "b would share its tags with b.dng") && !shows(&mut b, "a.cr3  to  b.cr3"));
 }

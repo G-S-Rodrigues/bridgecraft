@@ -2718,3 +2718,9 @@ Não é possível gravar em {n} foto. A primeira é {name}: {why} | Não é poss
 
 {name} was changed or given another name meanwhile
 {name} foi alterado ou renomeado nesse meio-tempo
+
+Keep the original name in the photo
+Manter o nome original na foto
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+Primeiro cada foto é gravada de novo, o que pode levar minutos. Um nome guardado antes permanece. Arquivos que não são fotos não guardam o deles.

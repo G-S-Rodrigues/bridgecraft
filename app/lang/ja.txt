@@ -2719,3 +2719,9 @@ Nothing was renamed
 
 {name} was changed or given another name meanwhile
 {name} はその間に変更されたか、名前が変わりました
+
+Keep the original name in the photo
+元の名前を写真の中に残す
+
+Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
+最初にすべての写真を書き直すため、数分かかることがあります。以前に残した名前はそのままです。写真でないファイルの名前は残りません。
