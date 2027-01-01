@@ -713,3 +713,163 @@ fn the_current_photo_is_read_before_those_of_the_bar() {
     s.ctx.run_ui(input, |ui| b.review_screen(ui, &mut vec![])).textures_delta.clear();
     assert_eq!(b.look.on_screen.first(), b.files.current().map(|e| &e.path));
 }
+
+/// The scroll bar below the cells: its track and its handle, if there is one.
+fn scroll_bar(s: &Screen, b: &mut Bridge) -> Option<(Rect, Rect)> {
+    let mut found: Vec<Rect> = s.shapes(b, vec![]).into_iter().filter_map(|c| match c.shape { egui::Shape::Rect(r) => Some(r.rect), _ => None })
+        .filter(|r| r.min.y > s.size.y - 20.0 && (r.height() - 8.0).abs() < 0.5 && r.width() > 8.0).collect();
+    found.sort_by(|a, b| b.width().total_cmp(&a.width()));
+    match found[..] { [] => None, [track, handle] => Some((track, handle)), _ => panic!("a track and a handle: {found:?}") }
+}
+fn bar(s: &Screen, b: &mut Bridge) -> (Rect, Rect) { scroll_bar(s, b).expect("a scroll bar") }
+fn primary(at: egui::Pos2, pressed: bool) -> egui::Event { egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE } }
+/// Takes the handle and puts its middle at `x`, in so many frames, and lets go.
+fn drag_bar(s: &Screen, b: &mut Bridge, x: f32, frames: usize) {
+    let from = bar(s, b).1.center();
+    s.frame(b, vec![egui::Event::PointerMoved(from)]);
+    s.frame(b, vec![primary(from, true)]);
+    for n in 1..=frames { s.frame(b, vec![egui::Event::PointerMoved(pos2(from.x + (x - from.x) * n as f32 / frames as f32, from.y))]); }
+    s.frame(b, vec![primary(pos2(x, from.y), false)]);
+}
+/// Where the large photo is drawn, and with what.
+fn large_one(s: &Screen, b: &mut Bridge) -> (Rect, egui::TextureId) {
+    s.shapes(b, vec![]).into_iter().map(|c| (c.shape.visual_bounding_rect(), c.shape.texture_id()))
+        .filter(|c| c.1 != egui::TextureId::default()).max_by(|a, b| a.0.area().total_cmp(&b.0.area())).expect("a photo")
+}
+/// The gold edges of a current photo in the bar.
+fn outlines(s: &Screen, b: &mut Bridge) -> usize { s.blocks(b).into_iter().filter(|r| r.edge == color::GOLD && (r.at.width() - 108.0).abs() < 0.5).count() }
+
+#[test]
+fn a_long_row_has_a_bar_that_is_always_seen() {
+    let size = vec2(1360.0, 860.0);
+    let mut high = vec![];
+    for many in [60, 3] {
+        let mut files = numbered_files(many - 1);
+        files.push("big1.png".into());
+        let (_home, s, mut b) = desk(&files.iter().map(String::as_str).collect::<Vec<_>>(), size);
+        pick(&mut b, "big1.png");
+        b.act(Act::Review(true));
+        high.push(photo(&s, &mut b).height());
+        let cell = outline(&s, &mut b);
+        // The mouse is nowhere near.
+        let found = scroll_bar(&s, &mut b);
+        if many == 3 { assert!(found.is_none(), "a row that fits: {found:?}"); continue }
+        let (track, handle) = found.expect("a scroll bar");
+        let window = Rect::from_min_size(pos2(0.0, 0.0), size);
+        assert!(window.contains_rect(track) && window.contains_rect(handle), "{track:?} {handle:?}");
+        assert!(cell.max.y <= track.min.y, "no cell over it: {cell:?} {track:?}");
+        assert!(handle.width() >= 40.0, "{handle:?}");
+
+        let like = b.files.entries.iter().find(|e| e.name == "big1.png").unwrap().clone();
+        let entries = (0..3000).map(|i| {
+            let name = format!("{i:04}.png");
+            bridgecraft_core::entry::Entry { path: like.path.with_file_name(&name), name, ..like.clone() }
+        }).collect();
+        // The watcher would list the folder again and put the real files back.
+        b.watcher.rest();
+        b.files.replace(entries);
+        b.act(Act::Pick(1500));
+        s.rest(&mut b);
+        assert!(bar(&s, &mut b).1.width() >= 40.0);
+    }
+    assert_eq!(high[0], high[1], "the photo has one size in every folder");
+}
+
+#[test]
+fn dragging_the_bar_moves_only_the_row() {
+    let (_home, s, mut b) = desk_of(60, vec2(1360.0, 860.0));
+    b.act(Act::Pick(20));
+    b.act(Act::Review(true));
+    loaded(&s, &mut b);
+    let was = |s: &Screen, b: &mut Bridge| (b.files.cursor, picked(b).len(), s.rest(b).into_iter().find(|t| t.text.contains(" of ")).map(|t| t.text), large_one(s, b));
+    let before = was(&s, &mut b);
+    let cells = outline(&s, &mut b).center().y;
+    drag_bar(&s, &mut b, 1360.0, 5);
+    let (track, handle) = bar(&s, &mut b);
+    assert!((handle.max.x - track.max.x).abs() <= 1.0, "at the end: {handle:?} in {track:?}");
+    assert_eq!(outlines(&s, &mut b), 0, "the current photo is far off");
+    assert_eq!(was(&s, &mut b), before);
+    glide(&s, &mut b);
+    assert_eq!(bar(&s, &mut b).1, handle, "and it stays there");
+    tap(&s, &mut b, Key::ArrowRight);
+    assert_eq!(b.files.cursor, 21);
+    middle_at(&s, &mut b, 680.0);
+    drag_bar(&s, &mut b, 1360.0, 5);
+    s.click(&mut b, pos2(1360.0 - 8.0 - 54.0, cells));
+    assert_eq!(b.files.cursor, 59, "the last photo is in sight there");
+
+    // Thrown with the mouse, and the bar caught while the row still moves.
+    b.act(Act::Pick(30));
+    glide(&s, &mut b);
+    s.frame(&mut b, vec![egui::Event::PointerMoved(pos2(900.0, cells))]);
+    s.frame(&mut b, vec![primary(pos2(900.0, cells), true)]);
+    for x in [860.0, 820.0, 780.0] { s.frame(&mut b, vec![egui::Event::PointerMoved(pos2(x, cells))]); }
+    s.frame(&mut b, vec![primary(pos2(780.0, cells), false)]);
+    let moving = bar(&s, &mut b).1;
+    assert_ne!(bar(&s, &mut b).1, moving, "it slides on");
+    let at = bar(&s, &mut b).1.center();
+    s.frame(&mut b, vec![egui::Event::PointerMoved(at), primary(at, true)]);
+    for _ in 0..3 { s.frame(&mut b, vec![]); }
+    s.frame(&mut b, vec![primary(at, false)]);
+    let left = bar(&s, &mut b).1;
+    glide(&s, &mut b);
+    assert_eq!(bar(&s, &mut b).1, left, "it stays where the bar left it");
+
+    // The list gets longer.
+    b.watcher.rest();
+    let all = b.files.entries.clone();
+    b.act(Act::Review(false));
+    b.files.replace(all.iter().filter(|e| e.name.as_str() < "p030.png").cloned().collect());
+    b.act(Act::Pick(20));
+    b.act(Act::Review(true));
+    glide(&s, &mut b);
+    drag_bar(&s, &mut b, 0.0, 5);
+    b.files.replace(all);
+    glide(&s, &mut b);
+    middle_at(&s, &mut b, 680.0);
+}
+
+#[test]
+fn a_bar_dragged_far_leaves_nothing_behind() {
+    let (_home, s, mut b) = unseen_of(200, vec2(1360.0, 860.0));
+    b.thumbs.let_the_bar(0);
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    for _ in 0..5 { s.frame(&mut b, vec![]); }
+    // The large ones around the current photo are made; what the bar asks for waits.
+    let start = Instant::now();
+    let large = |b: &Bridge| (0..=8).map(|i| b.files.at(i).unwrap().path.clone()).collect::<Vec<_>>();
+    while !large(&b).iter().all(|p| b.thumbs.state_of(p, b.look.thumb).0) {
+        assert!(start.elapsed() < WAIT, "never happened: the neighbours");
+        s.frame(&mut b, vec![]);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let around = large(&b);
+    // Which places are in sight, going by the handle.
+    let sight = |s: &Screen, b: &mut Bridge| {
+        let (track, handle) = bar(s, b);
+        let from = (handle.min.x - track.min.x) / track.width() * (200.0 * 116.0 - 8.0);
+        (from / 116.0) as usize..(((from + 1344.0) / 116.0).ceil() as usize).min(200)
+    };
+    let from = bar(&s, &mut b).1.center();
+    s.frame(&mut b, vec![egui::Event::PointerMoved(from)]);
+    s.frame(&mut b, vec![primary(from, true)]);
+    for n in 1..=20 {
+        // What was in sight when the frame was drawn: the bar moves the row at its end.
+        let seen = sight(&s, &mut b);
+        s.frame(&mut b, vec![egui::Event::PointerMoved(pos2(from.x + (1360.0 - from.x) * n as f32 / 20.0, from.y))]);
+        for p in b.thumbs.bar_waiting() {
+            let at = b.files.position(&p).unwrap();
+            assert!(seen.contains(&at), "frame {n}: {at} waits, out of sight {seen:?}");
+        }
+    }
+    s.frame(&mut b, vec![primary(pos2(1360.0, from.y), false)]);
+    b.thumbs.let_the_bar(1);
+    loaded(&s, &mut b);
+    let seen = sight(&s, &mut b);
+    assert!(seen.end == 200 && seen.start > 180, "{seen:?}");
+    all_there(&mut b, seen.start..=199);
+    for p in &around { assert!(b.thumbs.state_of(p, b.look.thumb).0, "no longer ready: {p:?}") }
+    let far: Vec<PathBuf> = (15..200).map(|i| b.files.at(i).unwrap().path.clone()).collect();
+    assert!(b.thumbs.decoded().iter().all(|d| d.1 != crate::thumbs::PREVIEW || !far.contains(&d.0)), "no large picture for a far one");
+}

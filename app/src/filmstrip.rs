@@ -33,6 +33,8 @@ pub struct Film {
     still: Option<f32>,
     /// What the large view's bar was last centred for: the current file's place, how many there are, and the width.
     pub centred: Option<(usize, usize, f32)>,
+    /// Whether the row's scroll bar was held in the frame before.
+    bar_held: bool,
 }
 
 /// Whether a drag from here to there means the file, and not the row, which slides sideways.
@@ -149,9 +151,10 @@ impl Bridge {
         // An ordinary wheel only turns up and down.
         ui.style_mut().always_scroll_the_only_direction = true;
         let mut scroll = ScrollArea::horizontal().id_salt(id).auto_shrink(false).scroll_bar_visibility(bar).scroll_source(ScrollSource { drag: DragScroll::Always, ..Default::default() });
-        if let Some(x) = to {
-            scroll = scroll.horizontal_scroll_offset(x);
-            // How long the row was before, and how fast it was moving, no longer count.
+        if let Some(x) = to { scroll = scroll.horizontal_scroll_offset(x) }
+        // How long the row was before, and how fast it was moving, no longer count. Nor does the speed
+        // of a thrown row that is caught by its scroll bar: egui would keep it, and slide on after.
+        if to.is_some() || self.film.bar_held {
             let k = &mut ui.spacing_mut().scroll.kinetic;
             (k.rubber_band, k.decay_time) = (false, 0.0);
         }
@@ -167,6 +170,7 @@ impl Bridge {
             }
             after(self, ui);
         });
+        self.film.bar_held = ui.ctx().read_response(out.id.with(0usize)).is_some_and(|r| r.is_pointer_button_down_on());
         out.state.clamped_offset().x
     }
 

@@ -7,16 +7,17 @@ use crate::lang::spaced;
 use crate::text::{facet_text, label_name};
 use crate::theme::{color, label_color};
 use crate::tr;
-use crate::views::{fit, rating_row, stand_in, told, GAP};
+use crate::views::{fit, rating_row, stand_in, told, GAP, SCROLL_BAR};
 use crate::widgets::{middle, patch, WHOLE};
 use bridgecraft_core::entry::Kind;
 use bridgecraft_core::filter::Facet;
 use eframe::egui::scroll_area::ScrollBarVisibility;
-use eframe::egui::{self, pos2, vec2, Color32, Frame, Rect, Sense, Ui, UiBuilder, Vec2};
+use eframe::egui::style::ScrollStyle;
+use eframe::egui::{self, pos2, vec2, Color32, Frame, Margin, Rect, Sense, Ui, UiBuilder, Vec2};
 use std::path::PathBuf;
 
-/// The bar's height, a photo's place in it, and how much of that is the picture.
-const BAR: f32 = 100.0;
+/// The bar's height with its scroll bar, a photo's place in it, and how much of that is the picture.
+const BAR: f32 = 100.0 + SCROLL_BAR;
 const CELL: Vec2 = vec2(108.0, 90.0);
 const PICTURE: f32 = 72.0;
 
@@ -38,7 +39,10 @@ impl Bridge {
         // The photos in the bar without a picture, the nearest first, and how many places wide the bar is.
         let (mut wanted, mut wide) = (vec![], 0);
         if self.look.photo_bar {
-            egui::Panel::bottom("photo bar").exact_size(BAR).show_separator_line(false).show(ui, |ui| {
+            // Nothing below it, so that the scroll bar can be caught at the screen's edge.
+            let around = Frame::side_top_panel(ui.style());
+            let around = around.inner_margin(Margin { bottom: 0, ..around.inner_margin });
+            egui::Panel::bottom("photo bar").frame(around).exact_size(BAR).show_separator_line(false).show(ui, |ui| {
                 wide = (ui.available_width() / (CELL.x + GAP)) as usize;
                 wanted = self.photo_bar(ui, acts);
             });
@@ -83,7 +87,9 @@ impl Bridge {
         self.film.centred = Some(now);
         let (mut wanted, mut picked) = (vec![], None);
         let mut row = ui.new_child(UiBuilder::new().max_rect(room));
-        self.slide(&mut row, "bar", CELL, to, ScrollBarVisibility::AlwaysHidden, |b, cell, at| b.bar_cell(cell, at, &mut wanted, &mut picked), |_, _| {});
+        // A scroll bar that is always there. The usual one floats and shows only under the mouse.
+        row.spacing_mut().scroll = ScrollStyle { bar_width: 8.0, bar_inner_margin: 4.0, handle_min_length: 40.0, foreground_color: true, ..ScrollStyle::solid() };
+        self.slide(&mut row, "bar", CELL, to, ScrollBarVisibility::VisibleWhenNeeded, |b, cell, at| b.bar_cell(cell, at, &mut wanted, &mut picked), |_, _| {});
         acts.extend(picked.map(Act::Pick));
         wanted.sort_by_key(|(at, _)| at.abs_diff(cursor));
         wanted.into_iter().map(|w| w.1).collect()
