@@ -2730,3 +2730,15 @@ La carpeta en sí se queda donde está
 
 To bring {name} back, right-click it under Folders
 Para recuperar {name}, haz clic derecho sobre su nombre en Carpetas
+
+Hide left panels
+Ocultar los paneles de la izquierda
+
+Show left panels
+Mostrar los paneles de la izquierda
+
+Hide right panels
+Ocultar los paneles de la derecha
+
+Show right panels
+Mostrar los paneles de la derecha

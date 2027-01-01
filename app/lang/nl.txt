@@ -2730,3 +2730,15 @@ De map zelf blijft waar ze is
 
 To bring {name} back, right-click it under Folders
 Om {name} terug te halen, klik er met rechts op onder Mappen
+
+Hide left panels
+Linkerpanelen verbergen
+
+Show left panels
+Linkerpanelen tonen
+
+Hide right panels
+Rechterpanelen verbergen
+
+Show right panels
+Rechterpanelen tonen

@@ -9,7 +9,7 @@ use crate::text::{decimal, fact_name, keyword_line, label_name, mode_name, momen
 use crate::theme::{color, LABELS};
 use crate::thumbs::PREVIEW;
 use crate::views::rating_buttons;
-use crate::widgets::{applies_to_all, bordered, middle, tabs, typed};
+use crate::widgets::{applies_to_all, bordered, middle, tabs_and_fold, typed, Side};
 use crate::text::size_words;
 use bridgecraft_core::entry::{moment, Entry, Kind};
 use bridgecraft_core::facts::{named, Facts, CM_PER_INCH};
@@ -19,7 +19,7 @@ use eframe::egui::{self, vec2, Align, Align2, Button, Color32, FontId, Label, La
 impl Bridge {
     pub fn preview(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         const CAPTION: f32 = 22.0;
-        tabs(ui, &[t("Preview")], &mut 0);
+        if tabs_and_fold(ui, &[t("Preview")], &mut 0, Side::Right) { self.look.right_open = false }
         let (area, r) = ui.allocate_exact_size(ui.available_size(), Sense::click());
         let Some(e) = self.files.current().cloned() else {
             ui.painter().text(area.center(), Align2::CENTER_CENTER, t("Select a file to preview it"), FontId::proportional(13.0), color::MUTED);

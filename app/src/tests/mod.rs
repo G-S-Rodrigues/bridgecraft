@@ -96,7 +96,8 @@ fn settle(b: &mut Bridge) {
 /// The whole window without a screen: every piece of text, where it is, and what clips it.
 struct Screen { ctx: egui::Context, size: egui::Vec2 }
 struct Block { at: Rect, fill: egui::Color32, edge: egui::Color32 }
-struct Text { text: String, at: Rect, clip: Rect }
+/// `cut` when not all its letters are drawn: `text` has them all.
+struct Text { text: String, at: Rect, clip: Rect, cut: bool }
 
 impl Screen {
     fn shapes(&self, b: &mut Bridge, events: Vec<egui::Event>) -> Vec<egui::epaint::ClippedShape> {
@@ -109,7 +110,7 @@ impl Screen {
         let mut found = vec![];
         for s in self.shapes(b, events) {
             if let egui::Shape::Text(t) = &s.shape {
-                found.push(Text { text: t.galley.text().into(), at: t.galley.rect.translate(t.pos.to_vec2()), clip: s.clip_rect });
+                found.push(Text { text: t.galley.text().into(), at: t.galley.rect.translate(t.pos.to_vec2()), clip: s.clip_rect, cut: t.galley.elided });
             }
         }
         found

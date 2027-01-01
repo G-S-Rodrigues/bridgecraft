@@ -2731,3 +2731,15 @@ The folder itself stays where it is
 
 To bring {name} back, right-click it under Folders
 {name} 항목을 되돌리려면 폴더에서 마우스 오른쪽으로 클릭하세요
+
+Hide left panels
+왼쪽 패널 숨기기
+
+Show left panels
+왼쪽 패널 보기
+
+Hide right panels
+오른쪽 패널 숨기기
+
+Show right panels
+오른쪽 패널 보기

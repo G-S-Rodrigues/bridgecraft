@@ -2731,3 +2731,15 @@ The folder itself stays where it is
 
 To bring {name} back, right-click it under Folders
 {name}を戻すには、フォルダの下で右クリックします
+
+Hide left panels
+左のパネルを隠す
+
+Show left panels
+左のパネルを表示
+
+Hide right panels
+右のパネルを隠す
+
+Show right panels
+右のパネルを表示

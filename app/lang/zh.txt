@@ -2731,3 +2731,15 @@ The folder itself stays where it is
 
 To bring {name} back, right-click it under Folders
 要找回{name}，请在“文件夹”下右键点击它
+
+Hide left panels
+隐藏左侧面板
+
+Show left panels
+显示左侧面板
+
+Hide right panels
+隐藏右侧面板
+
+Show right panels
+显示右侧面板

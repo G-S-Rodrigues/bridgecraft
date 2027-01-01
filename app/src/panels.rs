@@ -7,13 +7,17 @@ use crate::lang::t;
 use crate::tr;
 use crate::text::{computer_name, file_name, keys_text, trash_name, type_words};
 use crate::theme::color;
-use crate::widgets::{block, bordered, tab, tabs, tinted_row, typed, wide_row};
+use crate::widgets::{block, bordered, fold_button, tab, tabs, tabs_and_fold, tinted_row, typed, wide_row, Side};
 use bridgecraft_core::entry::Kind;
 use bridgecraft_core::library::Place;
 use eframe::egui::{self, Align, Button, Frame, Layout, Margin, Panel, Ui};
 use std::path::Path;
 
 const PAD: Margin = Margin::same(8);
+/// How wide the strip of a hidden column is.
+const STRIP: f32 = 32.0;
+/// A window narrower than this has no strips. The browser version starts without its columns there.
+const NARROW: f32 = 700.0;
 
 /// How narrow and how wide the left and right columns may be made.
 fn side_limits(wide: f32, left_open: bool) -> [std::ops::RangeInclusive<f32>; 2] {
@@ -23,7 +27,7 @@ fn side_limits(wide: f32, left_open: bool) -> [std::ops::RangeInclusive<f32>; 2]
     const RIGHT: f32 = 230.0;
     /// What the left column takes at its narrowest, with its edges.
     const LEFT_IN_ALL: f32 = LEFT + 25.0;
-    let left = if left_open { LEFT_IN_ALL } else { 0.0 };
+    let left = if left_open { LEFT_IN_ALL } else { STRIP };
     [LEFT..=(wide - CENTER - RIGHT).clamp(LEFT, 420.0), RIGHT..=(wide - CENTER - left).clamp(RIGHT, 900.0)]
 }
 
@@ -41,18 +45,28 @@ impl Bridge {
         bar("menus").show(ui, |ui| self.menu_bar(ui, acts));
         bar("path").show(ui, |ui| self.path_row(ui, acts));
         let [left, right] = side_limits(wide, self.look.left_open);
+        // What is left of a hidden column: a strip with the button that brings it back, as high up
+        // as the one that hid it. A window as narrow as a phone has no room for it.
+        let strip = |ui: &mut Ui, p: Panel, side: Side| {
+            let mut clicked = false;
+            if wide >= NARROW {
+                let frame = block(Margin { left: 1, right: 1, top: 8, bottom: 8 });
+                p.frame(frame).show_separator_line(false).resizable(false).exact_size(STRIP).show(ui, |ui| clicked = fold_button(ui, side, false));
+            }
+            clicked
+        };
         if self.look.left_open {
             side(Panel::left("left")).default_size((wide * 0.1).max(200.0)).size_range(left).show(ui, |ui| self.left_column(ui, acts));
-        }
+        } else if strip(ui, Panel::left("left_strip"), Side::Left) { self.look.left_open = true }
         if self.look.right_open {
             side(Panel::right("right")).default_size(wide * 0.28).size_range(right).show(ui, |ui| self.right_column(ui, acts));
-        }
+        } else if strip(ui, Panel::right("right_strip"), Side::Right) { self.look.right_open = true }
         egui::CentralPanel::default().frame(Frame::NONE).show(ui, |ui| self.middle_column(ui, acts));
     }
 
     fn left_column(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         self.upper_block(ui, "left_top", 0.52, |b, ui| {
-            tabs(ui, &[t("Favorites"), t("Folders")], &mut b.look.left_top);
+            if tabs_and_fold(ui, &[t("Favorites"), t("Folders")], &mut b.look.left_top, Side::Left) { b.look.left_open = false }
             egui::ScrollArea::both().id_salt(("places", b.look.left_top)).auto_shrink(false).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 if b.look.left_top == 0 { b.favorites(ui, acts) }
@@ -82,7 +96,10 @@ impl Bridge {
         // The filmstrip has it larger.
         if self.look.view != View::Filmstrip { self.upper_block(ui, "right_top", 0.55, |b, ui| b.preview(ui, acts)) }
         egui::CentralPanel::default().frame(block(PAD)).show(ui, |ui| {
-            tabs(ui, &[t("Metadata"), t("Keywords")], &mut self.look.right_bottom);
+            let names = [t("Metadata"), t("Keywords")];
+            // In the Filmstrip view there is no Preview above, so this is the top of the column.
+            if self.look.view != View::Filmstrip { tabs(ui, &names, &mut self.look.right_bottom) }
+            else if tabs_and_fold(ui, &names, &mut self.look.right_bottom, Side::Right) { self.look.right_open = false }
             let metadata = self.look.right_bottom == 0;
             if metadata && ui.available_height() > ROOMY { return self.metadata(ui, acts, true) }
             rolling(("info", metadata)).show(ui, |ui| if metadata { self.metadata(ui, acts, false) } else { self.keywords(ui, acts) });

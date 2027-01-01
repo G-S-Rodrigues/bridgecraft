@@ -2730,3 +2730,15 @@ The folder itself stays where it is
 
 To bring {name} back, right-click it under Folders
 หากต้องการนำ {name} กลับมา ให้คลิกขวาที่รายการนั้นใต้โฟลเดอร์
+
+Hide left panels
+ซ่อนแผงด้านซ้าย
+
+Show left panels
+แสดงแผงด้านซ้าย
+
+Hide right panels
+ซ่อนแผงด้านขวา
+
+Show right panels
+แสดงแผงด้านขวา

@@ -2730,3 +2730,15 @@ Klasörün kendisi olduğu yerde kalır
 
 To bring {name} back, right-click it under Folders
 {name} öğesini geri getirmek için Klasörler altında sağ tıklayın
+
+Hide left panels
+Sol panelleri gizle
+
+Show left panels
+Sol panelleri göster
+
+Hide right panels
+Sağ panelleri gizle
+
+Show right panels
+Sağ panelleri göster

@@ -2730,3 +2730,15 @@ Le dossier lui-même reste à sa place
 
 To bring {name} back, right-click it under Folders
 Pour récupérer {name}, cliquez dessus avec le bouton droit sous Dossiers
+
+Hide left panels
+Masquer les panneaux de gauche
+
+Show left panels
+Afficher les panneaux de gauche
+
+Hide right panels
+Masquer les panneaux de droite
+
+Show right panels
+Afficher les panneaux de droite

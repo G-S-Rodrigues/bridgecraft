@@ -99,7 +99,7 @@ fn coloured(s: &Screen, b: &mut Bridge) -> Vec<(Text, Vec<egui::Color32>)> {
         let egui::Shape::Text(t) = c.shape else { return None };
         let colours = t.galley.job.sections.iter().map(|section| t.override_text_color.unwrap_or(
             if section.format.color == egui::Color32::PLACEHOLDER { t.fallback_color } else { section.format.color })).collect();
-        Some((Text { text: t.galley.text().into(), at: t.galley.rect.translate(t.pos.to_vec2()), clip: c.clip_rect }, colours))
+        Some((Text { text: t.galley.text().into(), at: t.galley.rect.translate(t.pos.to_vec2()), clip: c.clip_rect, cut: t.galley.elided }, colours))
     }).collect()
 }
 /// What of a text can be seen.

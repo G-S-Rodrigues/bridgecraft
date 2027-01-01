@@ -8,13 +8,16 @@ use std::f32::consts::PI;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Icon {
     Back, Forward, Up, Refresh, Down, Folder, NewFolder, Recent, Home, Screen, Page, Download, Film, Sound, Picture,
-    Collection, Filter, Bin, Grid, Details, List, Lines, Plus, Minus, Pin, Clear, Quick, Map, Fit, Cloud, Streets, Computer, Drive, Timeline, Filmstrip,
+    Collection, Filter, Bin, Grid, Details, List, Lines, Plus, Minus, Pin, Clear, Quick, Map, Fit, Cloud, Streets, Computer, Drive, Timeline, Filmstrip, HideLeft, ShowLeft, HideRight, ShowRight,
 }
 
 type Line = &'static [(f32, f32)];
 const FOLDER: Line = &[(3.0, 6.5), (4.5, 5.0), (9.0, 5.0), (11.0, 8.0), (19.5, 8.0), (21.0, 9.5), (21.0, 17.5), (19.5, 19.0), (4.5, 19.0), (3.0, 17.5), (3.0, 6.5)];
 const PAGE: Line = &[(14.0, 3.0), (6.0, 3.0), (6.0, 21.0), (18.0, 21.0), (18.0, 7.0), (14.0, 3.0), (14.0, 7.0), (18.0, 7.0)];
 const FRAME: Line = &[(3.0, 5.5), (4.5, 4.0), (19.5, 4.0), (21.0, 5.5), (21.0, 18.5), (19.5, 20.0), (4.5, 20.0), (3.0, 18.5), (3.0, 5.5)];
+/// Where the column ends, a third of the way in from its side.
+const AT_LEFT: Line = &[(9.0, 4.0), (9.0, 20.0)];
+const AT_RIGHT: Line = &[(15.0, 4.0), (15.0, 20.0)];
 
 /// On the same 24 grid as brand/icons.
 fn lines(icon: Icon) -> &'static [Line] {
@@ -63,6 +66,11 @@ fn lines(icon: Icon) -> &'static [Line] {
         Icon::Drive => &[&[(6.0, 5.0), (18.0, 5.0), (21.0, 13.0), (21.0, 19.0), (3.0, 19.0), (3.0, 13.0), (6.0, 5.0)], &[(3.0, 13.0), (21.0, 13.0)], &[(16.0, 16.0), (17.5, 16.0)]],
         Icon::Filmstrip => &[&[(3.0, 4.0), (21.0, 4.0), (21.0, 14.0), (3.0, 14.0), (3.0, 4.0)], &[(3.0, 18.0), (6.5, 18.0), (6.5, 21.0), (3.0, 21.0), (3.0, 18.0)], &[(10.2, 18.0), (13.8, 18.0), (13.8, 21.0), (10.2, 21.0), (10.2, 18.0)], &[(17.5, 18.0), (21.0, 18.0), (21.0, 21.0), (17.5, 21.0), (17.5, 18.0)]],
         Icon::Timeline => &[&[(5.0, 3.0), (5.0, 21.0)], &[(3.5, 7.0), (6.5, 7.0)], &[(3.5, 16.0), (6.5, 16.0)], &[(10.0, 4.0), (21.0, 4.0), (21.0, 10.0), (10.0, 10.0), (10.0, 4.0)], &[(10.0, 13.0), (18.0, 13.0), (18.0, 19.0), (10.0, 19.0), (10.0, 13.0)]],
+        // The arrow points the way the column goes.
+        Icon::HideLeft => &[FRAME, AT_LEFT, &[(18.0, 12.0), (12.0, 12.0)], &[(14.5, 9.5), (12.0, 12.0), (14.5, 14.5)]],
+        Icon::ShowLeft => &[FRAME, AT_LEFT, &[(12.0, 12.0), (18.0, 12.0)], &[(15.5, 9.5), (18.0, 12.0), (15.5, 14.5)]],
+        Icon::HideRight => &[FRAME, AT_RIGHT, &[(6.0, 12.0), (12.0, 12.0)], &[(9.5, 9.5), (12.0, 12.0), (9.5, 14.5)]],
+        Icon::ShowRight => &[FRAME, AT_RIGHT, &[(12.0, 12.0), (6.0, 12.0)], &[(8.5, 9.5), (6.0, 12.0), (8.5, 14.5)]],
         Icon::Quick => &[&[(13.0, 3.0), (5.0, 14.0), (12.0, 14.0), (11.0, 21.0), (19.0, 10.0), (12.0, 10.0), (13.0, 3.0)]],
     }
 }

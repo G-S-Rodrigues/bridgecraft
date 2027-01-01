@@ -2730,3 +2730,15 @@ Sam folder zostaje tam, gdzie jest
 
 To bring {name} back, right-click it under Folders
 Aby przywrócić {name}, kliknij prawym przyciskiem w sekcji Foldery
+
+Hide left panels
+Ukryj panele po lewej
+
+Show left panels
+Pokaż panele po lewej
+
+Hide right panels
+Ukryj panele po prawej
+
+Show right panels
+Pokaż panele po prawej
