@@ -225,11 +225,17 @@ pub fn keep_name(path: &Path, looked: Option<Stamp>) -> Result<Option<(Stamp, St
     let mut look = None;
     let done = bring_back(path).and_then(|_| {
         look = Look::at(path);
-        retried(path, &mut false, |was| {
+        let mut had = false;
+        fsutil::twice(|| match retried(path, &mut had, |was| {
             if was[0] != looked { return Err(Refused::Other(tr!("{name} was changed or given another name meanwhile", name = fsutil::name_of(path)))) }
             if Opened::at(path).original()?.is_some() { return Ok(None) }
             save(path, &Change::default(), Some(name), was)
-        })
+        }) {
+            // As in `edit_seen`, nothing after a file was left hidden. Nor once the photo is another one,
+            // or is written: what went wrong is then what there is to say.
+            Err(e) if matches!(e, Refused::Hidden(_) | Refused::Inside(_)) || stamp(path) != looked => Ok(Err(e)),
+            done => done.map(Ok),
+        }).and_then(|done| done)
     });
     noted(path, look, done)
 }
@@ -524,6 +530,46 @@ mod tests {
         fs::write(&raw, "another photo").unwrap();
         let done = keep_name(&raw, looked);
         assert!(done.is_err() && !sidecar(&raw).exists(), "{done:?}");
+    }
+
+    #[test]
+    fn keeping_a_name_is_tried_again_after_a_short_lock() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.jpg");
+        image::RgbImage::new(8, 8).save(&p).unwrap();
+        // As a virus scanner or a backup program holds a file for a moment.
+        instead(|_, _| Err(io::ErrorKind::PermissionDenied.into()));
+        let done = keep_name(&p, stamp(&p));
+        assert!(done.is_ok(), "{done:?}");
+        assert_eq!(names_in(&p), (Some("a.jpg".into()), None));
+    }
+
+    #[test]
+    fn keeping_a_name_that_leaves_a_file_hidden_is_not_tried_again() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.cr3");
+        fs::write(&p, "a photo").unwrap();
+        fs::write(sidecar(&p), DEVELOPED).unwrap();
+        instead(stops_halfway);
+        let e = keep_name(&p, stamp(&p)).unwrap_err();
+        assert!(e.contains(".bridgecraft-") && !sidecar(&p).exists(), "{e}");
+        assert_eq!(hidden(d.path(), "a.xmp").len(), 1);
+        // The next try puts it back first, and writes the name into it.
+        keep_name(&p, stamp(&p)).unwrap();
+        let s = fs::read_to_string(sidecar(&p)).unwrap();
+        assert_eq!((names_in(&p).1, s.contains("+0.65"), hidden(d.path(), "a.xmp").len()), (Some("a.cr3".into()), true, 0));
+    }
+
+    #[test]
+    fn a_png_that_is_saved_says_what_went_wrong_after_it() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("b.png");
+        image::RgbImage::new(8, 8).save(&p).unwrap();
+        fs::write(sidecar(&p), xmp::edit(DEVELOPED, &Change { rating: Some(1), ..Change::default() }).unwrap()).unwrap();
+        // The picture is swapped in, and then its old `.xmp` can't be.
+        instead(|new, old| { instead(|_, _| Err(io::ErrorKind::PermissionDenied.into())); fs::rename(new, old) });
+        let e = keep_name(&p, stamp(&p)).unwrap_err();
+        assert!(e.contains("saved in the picture"), "{e}");
     }
 
     #[test]
