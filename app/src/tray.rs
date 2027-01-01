@@ -111,6 +111,10 @@ impl Bridge {
             self.message = self.moving.busy_words().into();
             self.tray.leaving = false;
             if self.tray.hidden { self.tray.hide(ctx, false) }
+        } else if self.fills && !self.tray.hidden {
+            // Or the next start would fill the screen with the thumbnails.
+            self.fills = false;
+            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
         }
     }
 }

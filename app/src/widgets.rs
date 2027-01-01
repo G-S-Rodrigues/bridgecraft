@@ -10,6 +10,11 @@ pub const WHOLE: Rect = Rect { min: pos2(0.0, 0.0), max: pos2(1.0, 1.0) };
 /// A panel a little lighter than the gaps around it, so it reads as its own block.
 pub fn block(pad: Margin) -> Frame { Frame::new().fill(color::PANEL).corner_radius(6).inner_margin(pad).outer_margin(2) }
 
+/// The colour of the dark patch that words and buttons stand on over a photo.
+pub fn patch_fill() -> Color32 { color::BG.gamma_multiply(0.8) }
+/// The patch itself.
+pub fn patch() -> Frame { Frame::new().fill(patch_fill()).corner_radius(4).inner_margin(Margin::symmetric(6, 3)) }
+
 /// One tab. The one in use has a gold line under it.
 pub fn tab(ui: &mut Ui, name: &str, on: bool) -> Response {
     let r = ui.add(Button::selectable(false, egui::RichText::new(name).color(if on { color::TEXT } else { color::MUTED })).truncate());

@@ -1233,9 +1233,6 @@ Select some files first.
 Rename {n} files
 เปลี่ยนชื่อ {n} ไฟล์
 
-Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
-คลิกเพื่อซูม   ปุ่มลูกศรเพื่อเลื่อน   1–5 ดาว   X ปฏิเสธ   F แถบภาพ   0 ล้าง   6–9 ป้ายสี
-
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 การเปลี่ยนแปลงรายการโปรดหรือคอลเลกชันบางอย่างบันทึกไม่ได้ตอนที่ BridgeCraft ปิดครั้งล่าสุด
 

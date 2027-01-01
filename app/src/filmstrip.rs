@@ -6,6 +6,7 @@ use crate::lang::t;
 use crate::theme::color;
 use crate::thumbs::PREVIEW;
 use crate::views::{GAP, NAME_ROWS, RATING_ROW, SCROLL_BAR};
+use crate::widgets::patch_fill;
 use bridgecraft_core::pictures::can_show;
 use bridgecraft_core::entry::Kind;
 use eframe::egui::{self, pos2, vec2, Align2, FontId, Pos2, Rect, ScrollArea, Ui, UiBuilder};
@@ -32,6 +33,8 @@ pub struct Film {
     still: Option<f32>,
     /// What the large view's bar was last centred for: the current file's place, how many there are, and the width.
     pub centred: Option<(usize, usize, f32)>,
+    /// Whether the row's scroll bar was held in the frame before.
+    bar_held: bool,
 }
 
 /// Whether a drag from here to there means the file, and not the row, which slides sideways.
@@ -84,7 +87,7 @@ impl Bridge {
         if all.is_empty() { return }
         let words = ui.painter().layout_no_wrap(all.join("   "), FontId::proportional(13.0), color::TEXT);
         let r = Align2::RIGHT_BOTTOM.anchor_size(area.max - vec2(8.0, 8.0), words.size() + vec2(12.0, 6.0));
-        ui.painter().rect_filled(r, 4.0, color::BG.gamma_multiply(0.8));
+        ui.painter().rect_filled(r, 4.0, patch_fill());
         ui.painter().galley(r.min + vec2(6.0, 3.0), words, color::TEXT);
     }
 
@@ -148,9 +151,10 @@ impl Bridge {
         // An ordinary wheel only turns up and down.
         ui.style_mut().always_scroll_the_only_direction = true;
         let mut scroll = ScrollArea::horizontal().id_salt(id).auto_shrink(false).scroll_bar_visibility(bar).scroll_source(ScrollSource { drag: DragScroll::Always, ..Default::default() });
-        if let Some(x) = to {
-            scroll = scroll.horizontal_scroll_offset(x);
-            // How long the row was before, and how fast it was moving, no longer count.
+        if let Some(x) = to { scroll = scroll.horizontal_scroll_offset(x) }
+        // How long the row was before, and how fast it was moving, no longer count. Nor does the speed
+        // of a thrown row that is caught by its scroll bar: egui would keep it, and slide on after.
+        if to.is_some() || self.film.bar_held {
             let k = &mut ui.spacing_mut().scroll.kinetic;
             (k.rubber_band, k.decay_time) = (false, 0.0);
         }
@@ -166,6 +170,7 @@ impl Bridge {
             }
             after(self, ui);
         });
+        self.film.bar_held = ui.ctx().read_response(out.id.with(0usize)).is_some_and(|r| r.is_pointer_button_down_on());
         out.state.clamped_offset().x
     }
 

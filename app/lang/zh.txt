@@ -1233,9 +1233,6 @@ Select some files first.
 Rename {n} files
 重命名 {n} 个文件
 
-Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
-点击缩放   方向键移动   1–5 颗星   X 拒绝   F 照片条   0 清除   6–9 标签
-
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 上次 BridgeCraft 关闭时，对收藏夹或收藏集的一些更改没能保存
 

@@ -47,9 +47,9 @@ and for nothing else. $5 is plenty. BridgeCraft is free either way.
 ## What you can do with it
 
 **Find the good ones.** Look at your photos full size and go through them from the keyboard: 1 to 5
-gives stars, X rejects, and the arrow keys go to the next one. Then show only the best.
+gives stars, R rejects, and the arrow keys go to the next one. Then show only the best.
 
-![One photo, full size, with its stars and label in the bar below](docs/images/review.webp)
+![One photo, full size, with its stars and label](docs/images/review.webp)
 
 **See where you took them.** Photos from phones, and from many cameras, know where they were taken.
 BridgeCraft puts them on a map that works without the internet. Zoom in, and click a spot to see its photos.

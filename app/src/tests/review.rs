@@ -38,7 +38,9 @@ fn review_moves_rates_and_closes() {
     assert!(!b.review && current(&b) == "b.jpg");
     b.act(Act::Pick(0));
     b.act(Act::Review(true));
-    s.click_text(&mut b, "Close");
+    // Let go first: the Space above was never let go.
+    let space = |pressed| egui::Event::Key { key: Key::Space, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    s.frame(&mut b, vec![space(false), space(true), space(false)]);
     assert!(!b.review);
     b.act(Act::Pick(3));
     b.act(Act::Review(true));

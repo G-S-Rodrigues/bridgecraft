@@ -22,6 +22,7 @@ mod adding;
 mod drives;
 mod duplicates;
 mod filmstrip;
+mod full_screen;
 mod hidden;
 mod keys;
 mod language;

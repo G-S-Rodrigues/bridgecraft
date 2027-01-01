@@ -95,10 +95,10 @@ fn tap(s: &Screen, b: &mut Bridge, k: KeyboardShortcut) {
     let event = |pressed| egui::Event::Key { key: k.logical_key, physical_key: None, pressed, repeat: false, modifiers: k.modifiers };
     s.frame(b, vec![event(true), event(false)]);
 }
-const X: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::X);
+const R: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::R);
 
 #[test]
-fn x_rejects_and_takes_it_back() {
+fn r_rejects_and_takes_it_back() {
     let (home, s, mut b) = desk(&["a.png", "b.png"]);
     for view in ["grid", "filmstrip", "review"] {
         match view {
@@ -110,31 +110,99 @@ fn x_rejects_and_takes_it_back() {
         s.rest(&mut b);
         for (from, rejected, back) in [(0, -1, 0), (3, -1, 0)] {
             b.act(Act::Tag(Edit::Rating(from)));
-            tap(&s, &mut b, X);
+            tap(&s, &mut b, R);
             assert_eq!(shown(&home, &b, "a.png"), rejected, "{view}, from {from}");
-            tap(&s, &mut b, X);
+            tap(&s, &mut b, R);
             assert_eq!(shown(&home, &b, "a.png"), back, "{view}, from {from}");
         }
-        tap(&s, &mut b, X);
+        tap(&s, &mut b, R);
         tap(&s, &mut b, DIGITS[4]);
         assert_eq!(shown(&home, &b, "a.png"), 4, "{view}: a star on a rejected photo");
         tap(&s, &mut b, KeyboardShortcut::new(Modifiers::NONE, Key::F));
         assert_eq!((shown(&home, &b, "a.png"), b.message.as_str(), b.review), (4, "", view == "review"), "F does nothing");
     }
-    assert!(s.rest(&mut b).iter().any(|t| t.text.contains("X reject")), "the hint of the large view");
     // With the keyboard in the search box.
     b.act(Act::Review(false));
     b.act(Act::Find);
     s.rest(&mut b);
     assert!(s.ctx.memory(|m| m.focused().is_some()));
-    tap(&s, &mut b, X);
+    tap(&s, &mut b, R);
     assert_eq!(shown(&home, &b, "a.png"), 4);
+}
+
+/// What one key does, pressed or let go.
+fn press_of(k: Key, modifiers: Modifiers, pressed: bool, repeat: bool) -> egui::Event { egui::Event::Key { key: k, physical_key: None, pressed, repeat, modifiers } }
+
+#[test]
+fn only_r_rejects() {
+    for view in ["grid", "filmstrip", "review"] {
+        let (home, s, mut b) = desk(&["a.png", "b.png"]);
+        pick(&mut b, "a.png");
+        match view {
+            "filmstrip" => b.act(Act::View(View::Filmstrip)),
+            "review" => b.act(Act::Review(true)),
+            _ => {}
+        }
+        s.rest(&mut b);
+        let nothing = |b: &mut Bridge, what: &str| {
+            settle(b);
+            assert_eq!((shown(&home, b, "a.png"), saved(&home, "a.png"), b.message.as_str()), (0, 0, ""), "{view}: {what}");
+        };
+        tap(&s, &mut b, KeyboardShortcut::new(Modifiers::NONE, Key::X));
+        nothing(&mut b, "X");
+
+        // Ctrl+R lists the folder again.
+        b.watcher.rest();
+        picture(&path(&home, "new.png"));
+        tap(&s, &mut b, keys_of(Command::Refresh));
+        settle_files(&mut b);
+        assert!(names(&b).contains(&"new.png"), "{view}: Ctrl+R refreshes");
+        pick(&mut b, "a.png");
+        s.rest(&mut b);
+        nothing(&mut b, "Ctrl+R");
+
+        // Held, also when Ctrl is let go first and R goes on.
+        s.frame(&mut b, vec![press_of(Key::R, Modifiers::COMMAND, true, false)]);
+        s.frame(&mut b, vec![press_of(Key::R, Modifiers::COMMAND, true, true)]);
+        for _ in 0..2 { s.frame(&mut b, vec![press_of(Key::R, Modifiers::NONE, true, true)]); }
+        s.frame(&mut b, vec![press_of(Key::R, Modifiers::NONE, false, false)]);
+        pick(&mut b, "a.png");
+        s.rest(&mut b);
+        nothing(&mut b, "a held Ctrl+R");
+        tap(&s, &mut b, KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::R));
+        pick(&mut b, "a.png");
+        s.rest(&mut b);
+        nothing(&mut b, "Ctrl+Shift+R");
+
+        b.forms.dialog = Dialog::Rename;
+        s.rest(&mut b);
+        tap(&s, &mut b, R);
+        nothing(&mut b, "with the Rename window open");
+        b.forms.dialog = Dialog::None;
+        s.rest(&mut b);
+        s.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
+        egui::Popup::open_id(&s.ctx, egui::Id::unique("a menu"));
+        tap(&s, &mut b, R);
+        nothing(&mut b, "with a menu open");
+        egui::Popup::close_all(&s.ctx);
+        s.rest(&mut b);
+
+        s.frame(&mut b, vec![press_of(Key::R, Modifiers::NONE, true, false)]);
+        for _ in 0..3 { s.frame(&mut b, vec![press_of(Key::R, Modifiers::NONE, true, true)]); }
+        s.frame(&mut b, vec![press_of(Key::R, Modifiers::NONE, false, false)]);
+        assert_eq!(shown(&home, &b, "a.png"), -1, "{view}: a held R marks once");
+
+        b.forms.dialog = Dialog::Keys;
+        let t = s.rest(&mut b);
+        let beside = t.iter().filter(|t| t.text == "Reject").any(|name| t.iter().any(|key| key.text == "R" && (key.at.center().y - name.at.center().y).abs() < 6.0));
+        assert!(beside, "{view}: the window with the shortcuts shows R beside Reject");
+    }
 }
 
 /// The ways to reject: the key, the Label menu and the info panel.
 fn reject_by(way: &str, s: &Screen, b: &mut Bridge) {
     match way {
-        "X" => tap(s, b, X),
+        "R" => tap(s, b, R),
         "menu" => {
             s.click_text(b, "Label");
             let t = s.rest(b);
@@ -150,9 +218,9 @@ fn reject_by(way: &str, s: &Screen, b: &mut Bridge) {
 }
 
 #[test]
-fn x_on_several_photos_rejects_them_all() {
+fn r_on_several_photos_rejects_them_all() {
     let all = ["a.png", "b.png", "c.png"];
-    for way in ["X", "menu", "panel"] {
+    for way in ["R", "menu", "panel"] {
         let (home, s, mut b) = desk_with(&all, |d| { rate_outside(&d.join("a.png"), -1); rate_outside(&d.join("b.png"), 3) });
         pick_all(&mut b, &all);
         assert_eq!(current(&b), "a.png", "the rejected one is the current one");
@@ -169,18 +237,18 @@ fn x_on_several_photos_rejects_them_all() {
     // Only the selected ones.
     let (home, s, mut b) = desk_with(&all, |d| { rate_outside(&d.join("a.png"), -1); rate_outside(&d.join("b.png"), -1); rate_outside(&d.join("c.png"), 3) });
     pick_all(&mut b, &["a.png", "b.png"]);
-    tap(&s, &mut b, X);
+    tap(&s, &mut b, R);
     settle(&mut b);
     assert_eq!(all.map(|n| saved(&home, n)), [0, 0, 3]);
 }
 
 #[test]
-fn holding_x_marks_once() {
+fn holding_r_marks_once() {
     let (home, s, mut b) = desk(&["a.png"]);
     pick(&mut b, "a.png");
-    s.frame(&mut b, vec![key(Key::X, true, false)]);
-    for _ in 0..3 { s.frame(&mut b, vec![key(Key::X, true, true)]); }
-    s.frame(&mut b, vec![key(Key::X, false, false)]);
+    s.frame(&mut b, vec![key(Key::R, true, false)]);
+    for _ in 0..3 { s.frame(&mut b, vec![key(Key::R, true, true)]); }
+    s.frame(&mut b, vec![key(Key::R, false, false)]);
     assert_eq!(shown(&home, &b, "a.png"), -1);
 }
 
@@ -189,9 +257,9 @@ fn keys_of_one_frame_count_in_their_order() {
     let (home, s, mut b) = desk(&["a.png", "b.png", "c.png"]);
     let both = |k| [key(k, true, false), key(k, false, false)];
     pick(&mut b, "a.png");
-    s.frame(&mut b, [both(Key::ArrowRight), both(Key::X)].concat());
+    s.frame(&mut b, [both(Key::ArrowRight), both(Key::R)].concat());
     assert_eq!(["a.png", "b.png", "c.png"].map(|n| shown(&home, &b, n)), [0, -1, 0]);
-    s.frame(&mut b, [both(Key::X), both(Key::ArrowRight), both(Key::X)].concat());
+    s.frame(&mut b, [both(Key::R), both(Key::ArrowRight), both(Key::R)].concat());
     assert_eq!(["a.png", "b.png", "c.png"].map(|n| shown(&home, &b, n)), [0, 0, -1]);
 }
 

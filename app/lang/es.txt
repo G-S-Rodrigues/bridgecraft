@@ -1233,9 +1233,6 @@ Primero selecciona algunos archivos.
 Rename {n} files
 Cambiar nombre de {n} archivo | Cambiar nombre de {n} archivos
 
-Click zooms   Arrow keys move   1–5 stars   X reject   F bar   0 clears   6–9 labels
-Clic acerca   Flechas mueven   1–5 estrellas   X rechaza   F barra   0 borra   6–9 etiquetas
-
 Some changes to favorites or collections couldn't be saved when BridgeCraft last closed
 Algunos cambios en favoritos o colecciones no se pudieron guardar la última vez que se cerró BridgeCraft
 
