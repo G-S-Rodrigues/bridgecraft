@@ -97,6 +97,22 @@ pub(crate) fn still_as_noted(all: &[Looked], steps: &[Step], pattern: &str, star
     Err(steps.first().map_or_else(String::new, |s| changed(&s.from)))
 }
 
+/// What the thread does: looks at the photos, writes their names, and looks again.
+pub(crate) fn name_all(photos: &[PathBuf], steps: Vec<Step>, from: (Place, usize), pattern: &str, kept: Option<&Kept>, count: &AtomicUsize, stop: &AtomicBool) -> Named {
+    let start = from.1;
+    let mut named = Named { steps, from: Some(from), ..Default::default() };
+    match look_at(photos, stop) {
+        Err(why) => named.problem = Some(Problem::Said(why)),
+        Ok(mut all) => {
+            let why = write_into(&mut all, kept, &mut named.written, count, stop)
+                .err().or_else(|| if stop.load(SeqCst) { None } else { still_as_noted(&all, &named.steps, pattern, start).err() });
+            named.problem = why.map(Problem::Said);
+        }
+    }
+    named.stopped = stop.load(SeqCst);
+    named
+}
+
 fn changed(p: &Path) -> String { tr!("{name} was changed or given another name meanwhile", name = name_of(p)) }
 
 /// The plan on screen, and what it was made from.
@@ -173,24 +189,12 @@ impl Bridge {
     /// Writes each photo's name into it in the background, and renames when all of them have it.
     fn write_names(&mut self, steps: Vec<Step>, from: (Place, usize)) {
         let photos = written_into(&steps);
-        let (pattern, start) = (self.forms.rename.pattern.clone(), from.1);
+        let pattern = self.forms.rename.pattern.clone();
         let kept = self.thumbs.kept.clone();
         self.forms.dialog = Dialog::None;
         // Or each photo that gets its name would be taken for a change from outside.
         self.watcher.rest();
-        self.set_off(PathBuf::new(), photos.len(), Doing::Names, move |count, stop| {
-            let mut named = Named { steps, from: Some(from), ..Default::default() };
-            match look_at(&photos, stop) {
-                Err(why) => named.problem = Some(Problem::Said(why)),
-                Ok(mut all) => {
-                    let why = write_into(&mut all, kept.as_deref(), &mut named.written, count, stop)
-                        .err().or_else(|| if stop.load(SeqCst) { None } else { still_as_noted(&all, &named.steps, &pattern, start).err() });
-                    named.problem = why.map(Problem::Said);
-                }
-            }
-            named.stopped = stop.load(SeqCst);
-            Answer::Named(named)
-        });
+        self.set_off(PathBuf::new(), photos.len(), Doing::Names, move |count, stop| Answer::Named(name_all(&photos, steps, from, &pattern, kept.as_deref(), count, stop)));
     }
 
     /// The names are written: now the files can be renamed. Not if they aren't all written, or if

@@ -4,7 +4,7 @@ use super::*;
 use super::timeline::photo_of;
 use bridgecraft_core::entry::SortBy;
 use crate::moving::{Answer, Doing};
-use crate::renaming::{look_at, still_as_noted, write_into, Named};
+use crate::renaming::{look_at, name_all, still_as_noted, write_into, Named, Problem};
 use crate::app::Setup;
 use crate::thumbs::{SHARP, PREVIEW};
 use bridgecraft_core::facts::Facts;
@@ -195,6 +195,23 @@ fn a_photo_changed_meanwhile_stops_the_job() {
     image::RgbImage::new(32, 32).save(d.join("a.jpg")).unwrap();
     assert_eq!(still_as_noted(&all, &steps, "n{n}", 1), Err("a.jpg was changed or given another name meanwhile".into()));
 }
+
+/// What the thread comes back with for `a.jpg` and `b.jpg`, without a thread.
+fn answer(b: &Bridge, d: &Path, names: &[(&str, &str)]) -> Named {
+    let photos = [d.join("a.jpg"), d.join("b.jpg")];
+    name_all(&photos, steps(d, names), (b.history.place.clone(), 1), "n{n}", None, &Default::default(), &Default::default())
+}
+
+#[test]
+fn the_job_looks_at_the_plan_again() {
+    let (d, home) = (two().0, scratch());
+    let b = open(&egui::Context::default(), &d, &home);
+    // The plan that was pressed is no longer the one that the pattern gives.
+    let named = answer(&b, &d, &[("a.jpg", "x.jpg"), ("b.jpg", "n2.jpg")]);
+    assert_eq!(said(&named), Some("a.jpg was changed or given another name meanwhile"));
+    assert_eq!(said(&answer(&b, &d, &[("a.jpg", "n1.jpg"), ("b.jpg", "n2.jpg")])), None);
+}
+fn said(named: &Named) -> Option<&str> { match &named.problem { Some(Problem::Said(why)) => Some(why), _ => None } }
 
 /// Presses Rename with all selected and the box ticked, and leaves the answer where it is.
 fn set_off_keeping(b: &mut Bridge, pattern: &str) {
