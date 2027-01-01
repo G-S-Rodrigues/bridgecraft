@@ -835,7 +835,7 @@ fn a_bar_dragged_far_leaves_nothing_behind() {
     b.thumbs.let_the_bar(0);
     b.act(Act::Pick(0));
     b.act(Act::Review(true));
-    for _ in 0..5 { s.frame(&mut b, vec![]); }
+    for _ in 0..12 { s.frame(&mut b, vec![]); }
     // The large ones around the current photo are made; what the bar asks for waits.
     let start = Instant::now();
     let large = |b: &Bridge| (0..=8).map(|i| b.files.at(i).unwrap().path.clone()).collect::<Vec<_>>();
