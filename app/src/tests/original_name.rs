@@ -281,6 +281,9 @@ fn a_stopped_job_renames_nothing() {
     b.moving.stop();
     until(&mut b, "over", |b| !b.moving.is_busy());
     assert_eq!((b.message.as_str(), on_disk(&d)), ("Stopped. Nothing was renamed", vec!["a.jpg".to_owned(), "b.jpg".into()]));
+    // A write that failed is still said, since the photo can be under a hidden name by now.
+    b.after_names(Named { stopped: true, problem: Some(Problem::Said("the save stopped halfway".into())), ..Default::default() }, true);
+    assert_eq!(b.message, "Nothing was renamed: the save stopped halfway");
 }
 
 #[test]

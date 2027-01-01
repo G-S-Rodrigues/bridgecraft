@@ -207,8 +207,9 @@ impl Bridge {
     pub(crate) fn after_names(&mut self, named: Named, stopping: bool) {
         let Named { steps, written, problem, stopped, from, noted } = named;
         let why = match problem {
-            _ if stopped || stopping => Some(t("Stopped. Nothing was renamed").into()),
+            // Also after Stop: the write that failed can have left a photo under a hidden name.
             Some(Problem::Said(why)) => Some(tr!("Nothing was renamed: {why}", why)),
+            _ if stopped || stopping => Some(t("Stopped. Nothing was renamed").into()),
             Some(Problem::Lost) => Some(t("Nothing was renamed").into()),
             // The answer can have waited for hours, with the window closed to the tray.
             None => noted.and_then(|n| still_as_noted(&n.all, &steps, &n.pattern, n.start).err()).map(|why| tr!("Nothing was renamed: {why}", why)),
