@@ -1,6 +1,6 @@
 //! The window's layout, and the panels on either side of the files.
 use crate::act::Act;
-use crate::app::{Bridge, View, FILTER};
+use crate::app::{Bridge, View, COLLECTIONS, FILTER};
 use crate::commands::Command;
 use crate::draw::Icon;
 use crate::lang::t;
@@ -85,7 +85,8 @@ impl Bridge {
             };
             frame.show(ui, |ui| rolling(("lower", tab)).show(ui, |ui| match tab {
                 FILTER => self.filters(ui, acts),
-                _ => self.collections(ui, acts),
+                COLLECTIONS => self.collections(ui, acts),
+                _ => {}
             }));
         });
     }
