@@ -21,6 +21,19 @@ const CELL: Vec2 = vec2(108.0, 90.0);
 const PICTURE: f32 = 72.0;
 
 impl Bridge {
+    /// The large view fills the whole screen. Whatever closes that view gives the window back as it was.
+    pub fn fill_screen(&mut self, ctx: &egui::Context) {
+        // Leaving the full screen could show a window that rests in the tray.
+        if crate::WEB || self.tray.hidden { return }
+        let (closing, full) = ctx.input(|i| (i.viewport().close_requested(), i.viewport().fullscreen == Some(true)));
+        // `mind_closing` has seen to it. If the window stays after all, the next frame goes on from here.
+        if closing { return ctx.request_repaint() }
+        // One that the person made full stays so.
+        if self.review == self.fills || self.review && full { return }
+        self.fills = self.review;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.review));
+    }
+
     pub fn review_screen(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         // The photos in the bar without a picture, the nearest first, and how many places wide the bar is.
         let (mut wanted, mut wide) = (vec![], 0);

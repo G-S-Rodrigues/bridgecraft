@@ -163,8 +163,8 @@ impl Bridge {
             let (mut left, mut had) = (vec![], vec![]);
             for e in std::mem::take(&mut i.events) {
                 let egui::Event::Key { key, pressed: true, repeat, .. } = e else { left.push(e); continue };
-                // A held key counts once a frame. A held R or F doesn't count, or what it switches would go on and off.
-                if repeat && (key == Key::R || key == Key::F || had.contains(&key)) { left.push(e); continue }
+                // A held key counts once a frame. A held R, F or Space doesn't count, or what it switches would go on and off.
+                if repeat && (key == Key::R || key == Key::F || key == Key::Space || had.contains(&key)) { left.push(e); continue }
                 had.push(key);
                 i.events = vec![e];
                 self.key_press(i, on_map, acts);

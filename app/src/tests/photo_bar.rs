@@ -4,7 +4,7 @@ use crate::lang;
 use egui::{Key, Modifiers};
 
 /// A photo that is cheap to decode and to enlarge.
-fn strip(p: &Path) { image::RgbImage::from_fn(360, 4, |x, _| image::Rgb([x as u8, 90, 90])).save(p).unwrap() }
+pub(super) fn strip(p: &Path) { image::RgbImage::from_fn(360, 4, |x, _| image::Rgb([x as u8, 90, 90])).save(p).unwrap() }
 
 /// The window on a folder with these files. A name that ends in `/` is a folder.
 fn desk(files: &[&str], size: egui::Vec2) -> (Scratch, Screen, Bridge) {
@@ -14,7 +14,7 @@ fn desk(files: &[&str], size: egui::Vec2) -> (Scratch, Screen, Bridge) {
 }
 
 /// The same before the grid was ever drawn, so that it hasn't asked for any picture.
-fn unseen(files: &[&str], size: egui::Vec2) -> (Scratch, Screen, Bridge) {
+pub(super) fn unseen(files: &[&str], size: egui::Vec2) -> (Scratch, Screen, Bridge) {
     let home = scratch();
     let dir = home.join("in");
     fs::create_dir(&dir).unwrap();
@@ -248,12 +248,12 @@ fn clicks_go_through_the_text_and_not_through_the_button() {
 }
 
 /// Names of so many photos.
-fn numbered_files(many: usize) -> Vec<String> { (0..many).map(|i| format!("p{i:03}.png")).collect() }
+pub(super) fn numbered_files(many: usize) -> Vec<String> { (0..many).map(|i| format!("p{i:03}.png")).collect() }
 fn desk_of(many: usize, size: egui::Vec2) -> (Scratch, Screen, Bridge) { desk(&numbered_files(many).iter().map(String::as_str).collect::<Vec<_>>(), size) }
-fn unseen_of(many: usize, size: egui::Vec2) -> (Scratch, Screen, Bridge) { unseen(&numbered_files(many).iter().map(String::as_str).collect::<Vec<_>>(), size) }
+pub(super) fn unseen_of(many: usize, size: egui::Vec2) -> (Scratch, Screen, Bridge) { unseen(&numbered_files(many).iter().map(String::as_str).collect::<Vec<_>>(), size) }
 
 /// Frames until no picture is on its way, then as many as things take to come to rest.
-fn loaded(s: &Screen, b: &mut Bridge) {
+pub(super) fn loaded(s: &Screen, b: &mut Bridge) {
     let start = Instant::now();
     loop {
         s.rest(b);
@@ -280,9 +280,9 @@ fn photo(s: &Screen, b: &mut Bridge) -> Rect {
     let drawn = s.shapes(b, vec![]).into_iter().filter(|c| c.shape.texture_id() != egui::TextureId::default()).map(|c| c.shape.visual_bounding_rect());
     drawn.max_by(|a, b| a.area().total_cmp(&b.area())).expect("a photo")
 }
-fn key_event(k: Key, pressed: bool, repeat: bool) -> egui::Event { egui::Event::Key { key: k, physical_key: None, pressed, repeat, modifiers: Modifiers::NONE } }
+pub(super) fn key_event(k: Key, pressed: bool, repeat: bool) -> egui::Event { egui::Event::Key { key: k, physical_key: None, pressed, repeat, modifiers: Modifiers::NONE } }
 /// A key pressed and let go again, or else the next press would count as holding it.
-fn tap(s: &Screen, b: &mut Bridge, k: Key) { s.frame(b, vec![key_event(k, true, false), key_event(k, false, false)]); }
+pub(super) fn tap(s: &Screen, b: &mut Bridge, k: Key) { s.frame(b, vec![key_event(k, true, false), key_event(k, false, false)]); }
 fn turn_wheel(s: &Screen, b: &mut Bridge, over: egui::Pos2, by: f32) {
     s.frame(b, vec![egui::Event::PointerMoved(over)]);
     s.frame(b, vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, by), modifiers: Default::default(), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel }]);
@@ -431,12 +431,12 @@ fn the_grid_shows_the_photo_the_bar_ended_at() {
 }
 
 /// Where in what was decoded each photo's large and small picture stand.
-fn twice(decoded: &[(PathBuf, u32)]) -> Vec<&PathBuf> {
+pub(super) fn twice(decoded: &[(PathBuf, u32)]) -> Vec<&PathBuf> {
     let mut seen = std::collections::HashSet::new();
     decoded.iter().map(|d| &d.0).filter(|p| !seen.insert(*p)).collect()
 }
 /// Photos whose small picture was begun after their large one.
-fn small_after_large(decoded: &[(PathBuf, u32)]) -> Vec<&PathBuf> {
+pub(super) fn small_after_large(decoded: &[(PathBuf, u32)]) -> Vec<&PathBuf> {
     let large = |d: &(PathBuf, u32)| d.1 == crate::thumbs::PREVIEW;
     decoded.iter().enumerate().filter(|(i, d)| !large(d) && decoded[..*i].iter().any(|e| large(e) && e.0 == d.0)).map(|(_, d)| &d.0).collect()
 }

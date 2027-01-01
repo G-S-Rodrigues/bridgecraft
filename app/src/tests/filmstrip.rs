@@ -241,6 +241,8 @@ fn coming_back_to_a_photo_finds_twelve_ready() {
     all_loaded(&s, &mut b);
     s.press(&mut b, plain(Key::ArrowRight));
     all_loaded(&s, &mut b);
+    // Let go first, or the second press counts as the first one still held.
+    s.frame(&mut b, vec![egui::Event::Key { key: Key::Space, physical_key: None, pressed: false, repeat: false, modifiers: Modifiers::NONE }]);
     s.press(&mut b, keys_of(Command::Review));
     assert!(!b.review);
     for _ in 0..10 { s.frame(&mut b, vec![]); }
