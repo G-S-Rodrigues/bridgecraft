@@ -250,3 +250,32 @@ fn coming_back_to_a_photo_finds_twelve_ready() {
     let want: Vec<String> = (4..=15).map(|n| format!("p{n:03}.png")).collect();
     assert!(want.iter().all(|n| now.contains(&n.as_str())), "{now:?}");
 }
+
+/// The handle of the row's scroll bar, which floats over its lower edge.
+fn handle(s: &Screen, b: &mut Bridge) -> Rect {
+    let bar: Vec<Rect> = s.shapes(b, vec![]).into_iter().filter_map(|c| match c.shape { egui::Shape::Rect(r) => Some(r.rect), _ => None })
+        .filter(|r| r.min.x >= 205.0 && r.max.x <= 975.0 && r.min.y > 790.0 && r.max.y < 820.0 && r.height() < 16.0).collect();
+    bar.into_iter().min_by(|a, b| a.width().total_cmp(&b.width())).expect("a scroll bar")
+}
+
+#[test]
+fn a_thrown_row_caught_by_its_bar_stays_there() {
+    let (_d, _home, s, mut b) = desk(60);
+    b.act(Act::Pick(20));
+    for _ in 0..180 { s.frame(&mut b, vec![]); }
+    let mouse = |at: egui::Pos2, pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    let cells = 760.0;
+    s.frame(&mut b, vec![egui::Event::PointerMoved(pos2(800.0, cells))]);
+    s.frame(&mut b, vec![mouse(pos2(800.0, cells), true)]);
+    for x in [760.0, 720.0, 680.0] { s.frame(&mut b, vec![egui::Event::PointerMoved(pos2(x, cells))]); }
+    s.frame(&mut b, vec![mouse(pos2(680.0, cells), false)]);
+    let moving = handle(&s, &mut b);
+    assert_ne!(handle(&s, &mut b).min.x, moving.min.x, "it slides on");
+    let at = handle(&s, &mut b).center();
+    s.frame(&mut b, vec![egui::Event::PointerMoved(at), mouse(at, true)]);
+    for _ in 0..3 { s.frame(&mut b, vec![]); }
+    s.frame(&mut b, vec![mouse(at, false)]);
+    let left = handle(&s, &mut b).min.x;
+    for _ in 0..180 { s.frame(&mut b, vec![]); }
+    assert_eq!(handle(&s, &mut b).min.x, left, "it stays where the bar left it");
+}
