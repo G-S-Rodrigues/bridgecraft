@@ -221,6 +221,14 @@ fn large_texture(s: &Screen, b: &mut Bridge) -> Option<egui::TextureId> {
         .filter(|c| c.1 != egui::TextureId::default()).max_by(|a, b| a.0.total_cmp(&b.0)).map(|c| c.1)
 }
 
+/// The places for small photos in sight in one frame, and how many of them have their picture.
+fn small_photos(s: &Screen, b: &mut Bridge) -> (usize, usize) {
+    let shapes = s.shapes(b, vec![]);
+    let places: Vec<Rect> = shapes.iter().filter_map(|c| match &c.shape { egui::Shape::Rect(r) if r.fill == color::SURFACE && r.rect.size() == vec2(108.0, 72.0) => Some(r.rect), _ => None }).collect();
+    let pictures: Vec<egui::Pos2> = shapes.iter().filter(|c| c.shape.texture_id() != egui::TextureId::default()).map(|c| c.shape.visual_bounding_rect().center()).collect();
+    (places.len(), places.iter().filter(|r| pictures.iter().any(|p| r.contains(*p))).count())
+}
+
 /// The pictures are the same whatever the window's size, so filling the screen makes none again.
 #[test]
 fn a_larger_window_makes_no_picture_again() {
@@ -250,6 +258,20 @@ fn a_larger_window_makes_no_picture_again() {
     loaded(&s, &mut b);
     let decoded = b.thumbs.decoded();
     assert_eq!((twice(&decoded), small_after_large(&decoded)), (vec![], vec![]));
+
+    // Both sizes have been seen: going from one to the other asks for nothing, and no small photo is missing.
+    for size in [big, small] {
+        s.size = size;
+        loaded(&s, &mut b);
+    }
+    let requests = b.thumbs.requests();
+    for size in [big, small] {
+        s.size = size;
+        let (places, pictures) = small_photos(&s, &mut b);
+        assert!(places > 10 && pictures == places, "{size:?}: {pictures} of {places} in the first frame");
+        loaded(&s, &mut b);
+    }
+    assert_eq!(b.thumbs.requests(), requests);
 
     // As it is in life: the screen is filled while everything is still on its way.
     let (_home, mut s, mut b) = unseen_of(40, small);
