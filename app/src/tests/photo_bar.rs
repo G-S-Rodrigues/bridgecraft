@@ -795,7 +795,9 @@ fn the_current_photo_is_read_before_those_of_the_bar() {
 /// The scroll bar below the cells: its track and its handle, if there is one.
 fn scroll_bar(s: &Screen, b: &mut Bridge) -> Option<(Rect, Rect)> {
     let mut found: Vec<Rect> = s.shapes(b, vec![]).into_iter().filter_map(|c| match c.shape { egui::Shape::Rect(r) => Some(r.rect), _ => None })
-        .filter(|r| r.min.y > s.size.y - 20.0 && (r.height() - 8.0).abs() < 0.5 && r.width() > 8.0).collect();
+        .filter(|r| r.max.y > s.size.y - 0.5 && r.height() <= 10.5 && r.width() > 8.0)
+        // Where it is caught, however thin it is drawn.
+        .map(|r| Rect::from_min_max(pos2(r.min.x, r.max.y - 10.0), r.max)).collect();
     found.sort_by(|a, b| b.width().total_cmp(&a.width()));
     match found[..] { [] => None, [track, handle] => Some((track, handle)), _ => panic!("a track and a handle: {found:?}") }
 }
@@ -816,6 +818,62 @@ fn large_one(s: &Screen, b: &mut Bridge) -> (Rect, egui::TextureId) {
 }
 /// The gold edges of a current photo in the bar.
 fn outlines(s: &Screen, b: &mut Bridge) -> usize { s.blocks(b).into_iter().filter(|r| r.edge == color::GOLD && (r.at.width() - 108.0).abs() < 0.5).count() }
+
+/// How a scroll bar is drawn: how thick, and the colours of its track and its handle.
+type Look = (f32, egui::Color32, egui::Color32);
+/// The look of one, and where its handle is. It lies at the window's lower edge, or with `right_of`
+/// stands right of that, the nearest to it: the side panels have bars of their own.
+fn bar_look(s: &Screen, b: &mut Bridge, right_of: Option<f32>) -> (Look, Rect) {
+    let lies = right_of.is_none();
+    let thin: Vec<(Rect, egui::Color32)> = s.shapes(b, vec![]).into_iter().filter_map(|c| match c.shape { egui::Shape::Rect(r) => Some((r.rect, r.fill)), _ => None })
+        .filter(|(r, _)| match right_of {
+            None => r.max.y > s.size.y - 0.5 && r.height() <= 10.5 && r.width() > 8.0,
+            Some(x) => r.min.x >= x && r.width() <= 10.5 && r.height() > 8.0,
+        }).collect();
+    let sides = |r: Rect| if lies { (r.y_range(), r.x_range()) } else { (r.x_range(), r.y_range()) };
+    // Two that share both long edges, one inside the other: the track and its handle.
+    let mut pairs: Vec<_> = thin.iter().flat_map(|t| thin.iter().map(move |h| (*t, *h))).filter(|((t, _), (h, _))| {
+        let ((across, along), (h_across, h_along)) = (sides(*t), sides(*h));
+        (across.min - h_across.min).abs() < 0.1 && (across.max - h_across.max).abs() < 0.1
+            && along.min <= h_along.min && h_along.max <= along.max && h_along.span() < along.span()
+    }).collect();
+    pairs.sort_by(|a, b| a.0.0.min.x.total_cmp(&b.0.0.min.x));
+    let ((track, back), (handle, front)) = *pairs.first().expect("a scroll bar");
+    (((sides(track).0.span() * 10.0).round() / 10.0, back, front), handle)
+}
+
+#[test]
+fn the_bar_looks_like_that_of_the_thumbnails() {
+    // So many that the grid has a bar too.
+    let (_home, s, mut b) = desk_of(60, vec2(1360.0, 860.0));
+    // The bar fades in and out.
+    let rest_at = |s: &Screen, b: &mut Bridge, at: egui::Pos2| { s.frame(b, vec![egui::Event::PointerMoved(at)]); glide(s, b); };
+    let gold = |s: &Screen, b: &mut Bridge| s.blocks(b).into_iter().find(|r| r.edge == color::GOLD && r.at.width() > 100.0).expect("the current one").at;
+    // The last of the first row, to know where the grid ends.
+    b.act(Act::Pick(b.look.columns - 1));
+    glide(&s, &mut b);
+    let cell = gold(&s, &mut b);
+    rest_at(&s, &mut b, cell.center());
+    let (faint, handle) = bar_look(&s, &mut b, Some(cell.max.x));
+    rest_at(&s, &mut b, handle.center());
+    let (wide, _) = bar_look(&s, &mut b, Some(cell.max.x));
+    assert_eq!((faint.0, wide.0), (2.0, 10.0));
+    assert_ne!((faint.1, faint.2), (wide.1, wide.2));
+
+    b.act(Act::Review(true));
+    let away = pos2(680.0, 300.0);
+    rest_at(&s, &mut b, away);
+    loaded(&s, &mut b);
+    assert_eq!(bar_look(&s, &mut b, None).0, faint, "the mouse on the large photo");
+    let small = outline(&s, &mut b).center();
+    rest_at(&s, &mut b, small);
+    let (look, handle) = bar_look(&s, &mut b, None);
+    assert_eq!(look, faint, "the mouse on a small photo");
+    rest_at(&s, &mut b, pos2(handle.center().x, 859.5));
+    assert_eq!(bar_look(&s, &mut b, None).0, wide, "the mouse on the bar");
+    rest_at(&s, &mut b, away);
+    assert_eq!(bar_look(&s, &mut b, None).0, faint, "and back");
+}
 
 #[test]
 fn a_long_row_has_a_bar_that_is_always_seen() {
