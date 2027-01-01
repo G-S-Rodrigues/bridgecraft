@@ -9,7 +9,7 @@ impl Bridge {
     /// Files that are online only stay as they are: they may have tags we can't see.
     pub fn tag(&mut self, edit: Edit) { for p in self.writable(false, |_| true) { self.mark(p, edit.clone()) } }
 
-    /// X, and Reject in the menu and the panel. A mark is taken back only when every file that can
+    /// R, and Reject in the menu and the panel. A mark is taken back only when every file that can
     /// be marked has it, so no star is cleared by taking a reject back.
     pub fn reject(&mut self) {
         // Looked at now, not when the key was read: two presses in one frame cancel out.
