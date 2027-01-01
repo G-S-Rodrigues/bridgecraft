@@ -221,14 +221,35 @@ fn a_button_hides_each_column_and_brings_it_back() {
             assert!(!strips.iter().any(there), "none over a photo in the large view: {case}");
         }
     }
-    // As narrow as a phone, where the browser version starts without its columns: no strips.
-    let s = Screen::new(vec2(390.0, 800.0));
+    // As narrow as a phone, where the browser version starts without its columns: no strips there.
+    assert!(!crate::panels::has_strips(390.0, true));
+    assert!(crate::panels::has_strips(700.0, true) && crate::panels::has_strips(390.0, false));
+}
+
+/// Ctrl and + makes everything larger, so the smallest window counts as narrower than 700 points.
+#[test]
+fn the_strips_stay_when_everything_is_larger() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.png"));
+    // 820 by 520 on the screen, at a zoom of 1.2.
+    let s = Screen::new(vec2(820.0, 520.0) / 1.2);
+    s.ctx.set_zoom_factor(1.2);
     let mut b = open(&s.ctx, &d, &home);
     settle(&mut b);
     (b.look.left_open, b.look.right_open) = (false, false);
-    let all = buttons(&s, &mut b);
-    let at_an_edge = |r: &&Rect| (r.width() - 26.0).abs() < 0.5 && r.min.y > 62.0 && r.min.y < 200.0 && (r.min.x < 8.0 || r.max.x > 382.0);
-    assert_eq!(all.iter().filter(at_an_edge).collect::<Vec<_>>(), Vec::<&Rect>::new());
+    let at_an_edge = |s: &Screen, b: &mut Bridge| {
+        let mut all = buttons(s, b);
+        all.retain(|r| (r.width() - 26.0).abs() < 0.5 && (r.height() - 24.0).abs() < 0.5 && r.min.y > 62.0 && r.max.y < 120.0 && (r.min.x < 8.0 || r.max.x > s.size.x - 8.0));
+        all.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+        all
+    };
+    let strips = at_an_edge(&s, &mut b);
+    assert_eq!(s.ctx.zoom_factor(), 1.2);
+    assert_eq!(strips.len(), 2, "a strip at each edge: {strips:?}");
+    s.click(&mut b, strips[0].center());
+    assert!(b.look.left_open && s.rest(&mut b).iter().any(|t| t.text == "Favorites"));
+    s.click(&mut b, strips[1].center());
+    assert!(b.look.right_open && s.rest(&mut b).iter().any(|t| t.text == "Metadata"));
 }
 
 #[test]

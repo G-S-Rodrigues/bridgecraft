@@ -16,8 +16,11 @@ use std::path::Path;
 const PAD: Margin = Margin::same(8);
 /// How wide the strip of a hidden column is.
 const STRIP: f32 = 32.0;
-/// A window narrower than this has no strips. The browser version starts without its columns there.
+/// The browser version starts without its columns in a window narrower than this, and has no room for their strips there.
 const NARROW: f32 = 700.0;
+
+/// Whether a hidden column leaves its strip. The program's window counts as narrow too, once Ctrl and + has made everything larger.
+pub(crate) fn has_strips(wide: f32, web: bool) -> bool { !web || wide >= NARROW }
 
 /// How narrow and how wide the left and right columns may be made.
 fn side_limits(wide: f32, left_open: bool) -> [std::ops::RangeInclusive<f32>; 2] {
@@ -46,10 +49,10 @@ impl Bridge {
         bar("path").show(ui, |ui| self.path_row(ui, acts));
         let [left, right] = side_limits(wide, self.look.left_open);
         // What is left of a hidden column: a strip with the button that brings it back, as high up
-        // as the one that hid it. A window as narrow as a phone has no room for it.
+        // as the one that hid it.
         let strip = |ui: &mut Ui, p: Panel, side: Side| {
             let mut clicked = false;
-            if wide >= NARROW {
+            if has_strips(wide, crate::WEB) {
                 let frame = block(Margin { left: 1, right: 1, top: 8, bottom: 8 });
                 p.frame(frame).show_separator_line(false).resizable(false).exact_size(STRIP).show(ui, |ui| clicked = fold_button(ui, side, false));
             }
