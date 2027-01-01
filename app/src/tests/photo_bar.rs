@@ -873,3 +873,25 @@ fn a_bar_dragged_far_leaves_nothing_behind() {
     let far: Vec<PathBuf> = (15..200).map(|i| b.files.at(i).unwrap().path.clone()).collect();
     assert!(b.thumbs.decoded().iter().all(|d| d.1 != crate::thumbs::PREVIEW || !far.contains(&d.0)), "no large picture for a far one");
 }
+
+#[test]
+fn a_click_on_the_buttons_patch_never_zooms() {
+    let (_home, s, mut b) = desk(&["big1.png", "big2.png"], vec2(1360.0, 860.0));
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    loaded(&s, &mut b);
+    let path = b.files.current().unwrap().path.clone();
+    until(&mut b, "its size", |b| b.files.facts.contains_key(&path));
+    // The corners, the middle of each side, and between the button and the edge beside it.
+    for (x, y) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5), (1.0, 0.5), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)] {
+        let patch = button(&s, &mut b).shrink(0.5);
+        let at = patch.min + vec2(x * patch.width(), y * patch.height());
+        s.click(&mut b, at);
+        s.rest(&mut b);
+        assert!(b.closeup.says.is_empty(), "a click at {at:?} on {patch:?} zooms: {}", b.closeup.says);
+    }
+    // A click on the photo itself does.
+    s.click(&mut b, pos2(680.0, 300.0));
+    s.rest(&mut b);
+    assert!(b.closeup.says.contains('%'), "{}", b.closeup.says);
+}

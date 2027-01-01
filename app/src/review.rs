@@ -137,6 +137,8 @@ impl Bridge {
         const BUTTON: Vec2 = vec2(38.0, 30.0);
         let inner = area.shrink(IN);
         let corner = Rect::from_min_max(inner.max - BUTTON, inner.max);
+        // The patch takes a click beside the button, which would else zoom the photo.
+        ui.interact(corner, ui.scope_id().with("patch"), Sense::CLICK);
         patch().show(&mut ui.new_child(UiBuilder::new().max_rect(corner)), |ui| {
             let c = Command::PhotoBar;
             let name = c.shortcut().map_or_else(|| c.name(), |s| format!("{} ({})", c.name(), ui.ctx().format_shortcut(&s)));
