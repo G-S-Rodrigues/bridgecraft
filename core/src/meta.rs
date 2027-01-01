@@ -208,7 +208,7 @@ pub fn original_name(path: &Path) -> Result<Option<String>, String> {
 pub fn refusal(path: &Path) -> Option<String> {
     if let Err(why) = here(path) { return Some(why) }
     let written = if keeps_inside(path) { path.to_path_buf() } else { sidecar(path) };
-    fs::metadata(written).is_ok_and(|m| m.permissions().readonly()).then(|| t("the file is locked").into())
+    fs::metadata(&written).is_ok_and(|m| m.permissions().readonly()).then(|| t("the file is locked").into())
 }
 
 /// Writes the file's name into it or its `.xmp`, unless one is there. Says how the photo's own
