@@ -59,8 +59,8 @@ impl Setup {
 }
 
 /// The tabs of the lower block on the left, by number.
-pub const FILTER: usize = 1;
-pub const COLLECTIONS: usize = 0;
+pub const FILTER: usize = 0;
+pub const COLLECTIONS: usize = 1;
 
 /// How the files are shown, and which panels are open.
 pub struct Look {

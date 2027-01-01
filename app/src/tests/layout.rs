@@ -15,13 +15,31 @@ fn panels_sit_where_people_look_for_them() {
     let find = |name: &str| t.iter().find(|t| t.text == name).unwrap_or_else(|| panic!("{name} is missing")).at.min;
     let folder = d.file_name().unwrap().to_str().unwrap();
     let header = t.iter().filter(|t| t.text == folder).map(|t| t.at.min).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
-    let (left, right) = (find("Collections"), find("Preview"));
+    let (left, right) = (find("Filter"), find("Preview"));
     assert!(find("File").y < find("Name").y && find("Name").y < header.y, "menus, then one row, then the folder's tab");
-    assert!(left.x < find("Filter").x && find("Favorites").y < left.y);
+    assert!(left.x < find("Collections").x && find("Favorites").y < left.y);
+    assert!(left.y < find("Ratings").y, "and its filters are open");
     assert!(left.x < header.x && header.x < right.x && right.y < find("Metadata").y);
     let count = find("3 items");
     assert!(count.x > left.x + 100.0 && count.x < right.x && count.y > 1000.0, "the item count belongs to the middle column");
     assert_eq!(b.look.columns, 4);
+}
+
+#[test]
+fn each_tab_opens_its_own() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.png"));
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &d, &home);
+    settle(&mut b);
+    let shows = |b: &mut Bridge| {
+        let t = s.rest(b);
+        ["New collection", "Ratings"].map(|name| t.iter().any(|t| t.text == name))
+    };
+    s.click_text(&mut b, "Collections");
+    assert_eq!(shows(&mut b), [true, false]);
+    s.click_text(&mut b, "Filter");
+    assert_eq!(shows(&mut b), [false, true]);
 }
 
 #[test]

@@ -62,11 +62,17 @@ impl Bridge {
             });
         });
         egui::CentralPanel::default().frame(block(PAD)).show(ui, |ui| {
-            tabs(ui, &[t("Collections"), t("Filter")], &mut self.look.left_bottom);
-            let filter = self.look.left_bottom == FILTER;
-            if filter { Panel::bottom("filter_bar").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| self.filter_bar(ui)); }
-            let frame = if filter { bordered() } else { Frame::NONE };
-            frame.show(ui, |ui| rolling(("filter", filter)).show(ui, |ui| if filter { self.filters(ui, acts) } else { self.collections(ui, acts) }));
+            // In the order of their numbers.
+            tabs(ui, &[t("Filter"), t("Collections")], &mut self.look.left_bottom);
+            let tab = self.look.left_bottom;
+            let frame = match tab {
+                FILTER => { Panel::bottom("filter_bar").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| self.filter_bar(ui)); bordered() }
+                _ => Frame::NONE,
+            };
+            frame.show(ui, |ui| rolling(("lower", tab)).show(ui, |ui| match tab {
+                FILTER => self.filters(ui, acts),
+                _ => self.collections(ui, acts),
+            }));
         });
     }
 
