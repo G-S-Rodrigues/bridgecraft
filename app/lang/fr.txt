@@ -2724,3 +2724,6 @@ Conserver le nom d’origine dans la photo
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 Chaque photo est d’abord réécrite, ce qui peut prendre des minutes. Un nom conservé auparavant reste. Les fichiers qui ne sont pas des photos ne gardent pas le leur.
+
+Original name
+Nom d’origine

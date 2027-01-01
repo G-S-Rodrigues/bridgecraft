@@ -2725,3 +2725,6 @@ Keep the original name in the photo
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 会先重新写入每张照片，可能需要数分钟。之前保留的名称保持不变。非照片文件不会保留原名。
+
+Original name
+原始名称

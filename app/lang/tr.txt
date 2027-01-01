@@ -2724,3 +2724,6 @@ Keep the original name in the photo
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 Önce her fotoğraf yeniden yazılır, bu dakikalar sürebilir. Daha önce saklanan ad kalır. Fotoğraf olmayan dosyalarınki saklanmaz.
+
+Original name
+Özgün ad

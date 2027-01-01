@@ -2724,3 +2724,6 @@ Zachowaj pierwotną nazwę w zdjęciu
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 Najpierw każde zdjęcie jest zapisywane od nowa, co może potrwać kilka minut. Nazwa zachowana wcześniej pozostaje. Pliki, które nie są zdjęciami, nie zachowują swojej.
+
+Original name
+Pierwotna nazwa

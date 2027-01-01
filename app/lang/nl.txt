@@ -2724,3 +2724,6 @@ De oorspronkelijke naam in de foto bewaren
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 Eerst wordt elke foto opnieuw geschreven, dat kan minuten duren. Een eerder bewaarde naam blijft. Bestanden die geen foto’s zijn, bewaren de hunne niet.
+
+Original name
+Oorspronkelijke naam

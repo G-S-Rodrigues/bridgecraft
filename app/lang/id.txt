@@ -2724,3 +2724,6 @@ Simpan nama asli di dalam foto
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 Setiap foto ditulis ulang terlebih dahulu, yang bisa memakan waktu beberapa menit. Nama yang disimpan sebelumnya tetap. File yang bukan foto tidak menyimpan namanya.
+
+Original name
+Nama asli

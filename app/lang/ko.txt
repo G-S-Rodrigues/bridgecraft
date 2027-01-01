@@ -2725,3 +2725,6 @@ Keep the original name in the photo
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 먼저 모든 사진을 다시 쓰므로 시간이 오래 걸릴 수 있어요. 이전에 보관한 이름은 그대로 남아요. 사진이 아닌 파일은 이름이 보관되지 않아요.
+
+Original name
+원래 이름

@@ -193,13 +193,13 @@ pub fn present(text: &str) -> Result<Change, String> {
 /// Dublin Core names and what to call them, in the order to show them.
 pub const CREDITS: [(&str, &str); 4] = [("title", "Title"), ("description", "Description"), ("creator", "Creator"), ("rights", "Copyright")];
 
-/// Title, description, creator and copyright, when the packet has them.
+/// Title, description, creator, copyright and the original name, when the packet has them.
 /// Several creators are joined; of several languages, the default one is used.
 pub fn credits(text: &str) -> Result<Vec<(&'static str, String)>, String> {
     const LANG: (&str, &str) = ("http://www.w3.org/XML/1998/namespace", "lang");
     let doc = parse(text)?;
     let all = descriptions(&doc);
-    Ok(CREDITS.iter().filter_map(|(name, shown)| {
+    let mut found: Vec<(&'static str, String)> = CREDITS.iter().filter_map(|(name, shown)| {
         let simple = all.iter().find_map(|d| d.attribute((DC, *name))).map(str::to_owned);
         let nested = || {
             let node = all.iter().flat_map(|d| d.children()).find(|c| c.has_tag_name((DC, *name)))?;
@@ -210,7 +210,10 @@ pub fn credits(text: &str) -> Result<Vec<(&'static str, String)>, String> {
         };
         let value = simple.or_else(nested)?.trim().to_owned();
         (!value.is_empty()).then_some((*shown, value))
-    }).collect())
+    }).collect();
+    // Last: it is no credit, and stands after them.
+    found.extend(original_in(&all).map(|n| ("Original name", n)));
+    Ok(found)
 }
 
 fn escape(s: &str) -> String {

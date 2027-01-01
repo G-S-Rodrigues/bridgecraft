@@ -2724,3 +2724,6 @@ Manter o nome original na foto
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 Primeiro cada foto é gravada de novo, o que pode levar minutos. Um nome guardado antes permanece. Arquivos que não são fotos não guardam o deles.
+
+Original name
+Nome original

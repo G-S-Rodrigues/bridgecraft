@@ -109,7 +109,7 @@ fn read_and_place(o: &mut Opened, place: bool) -> Facts {
     for (name, value) in credits {
         match f.credits.iter_mut().find(|c| c.0 == name) { Some(c) => c.1 = value, None => f.credits.push((name, value)) }
     }
-    f.credits.sort_by_key(|c| crate::xmp::CREDITS.iter().position(|x| x.1 == c.0));
+    f.credits.sort_by_key(|c| crate::xmp::CREDITS.iter().position(|x| x.1 == c.0).unwrap_or(usize::MAX));
     // An online-only file is never read, so nothing failed there. Asked only after a failure.
     f.unreadable = failed && !files::is_online_only(path);
     f
@@ -379,6 +379,21 @@ mod tests {
         assert_eq!(profile_name(&icc(new)).as_deref(), Some("P3"));
         for n in 0..160 { profile_name(&vec![0xFF; n]); }
     }
+    #[test]
+    fn the_original_name_is_among_the_credits() {
+        use crate::{meta, xmp};
+        let d = tempfile::tempdir().unwrap();
+        let (inside, beside) = (d.path().join("a.jpg"), d.path().join("b.arw"));
+        image::RgbImage::new(6, 4).save(&inside).unwrap();
+        std::fs::write(&beside, "a RAW photo").unwrap();
+        let titled = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:title="Sea"/></rdf:RDF></x:xmpmeta>"#;
+        std::fs::write(meta::sidecar(&beside), titled).unwrap();
+        for p in [&inside, &beside] { meta::keep_name(p).unwrap(); }
+        assert_eq!(read(&inside).credits, [("Original name", "a.jpg".to_string())]);
+        assert_eq!(read(&beside).credits, [("Title", "Sea".to_string()), ("Original name", "b.arw".to_string())]);
+        assert!(xmp::credits(xmp::EMPTY).unwrap().is_empty());
+    }
+
     #[test]
     fn a_file_is_opened_once_for_all_that_is_read() {
         use crate::files::opened;

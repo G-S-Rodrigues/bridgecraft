@@ -2724,3 +2724,6 @@ Keep the original name in the photo
 
 Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.
 ທຳອິດຈະຂຽນທຸກຮູບໃໝ່ ເຊິ່ງອາດໃຊ້ເວລາຫຼາຍນາທີ. ຊື່ທີ່ເກັບໄວ້ກ່ອນໜ້ານີ້ຍັງຄືເກົ່າ. ໄຟລ໌ທີ່ບໍ່ແມ່ນຮູບຈະບໍ່ໄດ້ເກັບຊື່ໄວ້.
+
+Original name
+ຊື່ເດີມ
