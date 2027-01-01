@@ -443,7 +443,7 @@ fn the_menu_of_a_collection_belongs_to_its_name() {
     let s = Screen::new(vec2(1360.0, 860.0));
     let mut b = open(&s.ctx, &d, &home);
     for n in ["aaa", "bbb", "ccc"] { b.act(Act::NewCollection(n.into())) }
-    b.look.left_bottom = 0;
+    b.look.left_bottom = crate::app::COLLECTIONS;
     let at = s.rest(&mut b).iter().find(|t| t.text == "bbb").expect("on screen").at.center();
     let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Default::default() };
     s.frame(&mut b, vec![egui::Event::PointerMoved(at)]);

@@ -58,6 +58,10 @@ impl Setup {
     }
 }
 
+/// The tabs of the lower block on the left, by number.
+pub const FILTER: usize = 1;
+pub const COLLECTIONS: usize = 0;
+
 /// How the files are shown, and which panels are open.
 pub struct Look {
     pub view: View,
@@ -94,7 +98,7 @@ impl Default for Look {
     fn default() -> Look {
         Look {
             view: View::Thumbnails, cell: 170.0, columns: 1, captions: true, grid_lines: false, thumb: SHARP, reveal: false, on_screen: vec![], drag: None, drag_to: None,
-            photo_bar: true, memory: crate::ahead::USUAL, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
+            photo_bar: true, memory: crate::ahead::USUAL, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: FILTER, right_bottom: 0,
         }
     }
 }

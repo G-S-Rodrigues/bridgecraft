@@ -1,6 +1,6 @@
 //! The window's layout, and the panels on either side of the files.
 use crate::act::Act;
-use crate::app::{Bridge, View};
+use crate::app::{Bridge, View, FILTER};
 use crate::commands::Command;
 use crate::draw::Icon;
 use crate::lang::t;
@@ -63,7 +63,7 @@ impl Bridge {
         });
         egui::CentralPanel::default().frame(block(PAD)).show(ui, |ui| {
             tabs(ui, &[t("Collections"), t("Filter")], &mut self.look.left_bottom);
-            let filter = self.look.left_bottom == 1;
+            let filter = self.look.left_bottom == FILTER;
             if filter { Panel::bottom("filter_bar").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| self.filter_bar(ui)); }
             let frame = if filter { bordered() } else { Frame::NONE };
             frame.show(ui, |ui| rolling(("filter", filter)).show(ui, |ui| if filter { self.filters(ui, acts) } else { self.collections(ui, acts) }));
