@@ -44,7 +44,11 @@ pub(crate) struct Named {
     pub stopped: bool,
     /// Where the rename was asked for, and the number it began with.
     pub from: Option<(Place, usize)>,
+    /// What to look at once more before the rename. Only an answer that a test makes by hand has none.
+    pub noted: Option<Noted>,
 }
+/// The photos as they were after the writing, and what the rename was planned from.
+pub(crate) struct Noted { all: Vec<Looked>, pattern: String, start: usize }
 pub(crate) enum Problem { Said(String), /** The thread ended without saying. */ Lost }
 
 /// A photo, and how its file was when it was last looked at.
@@ -107,6 +111,7 @@ pub(crate) fn name_all(photos: &[PathBuf], steps: Vec<Step>, from: (Place, usize
             let why = write_into(&mut all, kept, &mut named.written, count, stop)
                 .err().or_else(|| if stop.load(SeqCst) { None } else { still_as_noted(&all, &named.steps, pattern, start).err() });
             named.problem = why.map(Problem::Said);
+            named.noted = Some(Noted { all, pattern: pattern.into(), start });
         }
     }
     named.stopped = stop.load(SeqCst);
@@ -200,12 +205,13 @@ impl Bridge {
     /// The names are written: now the files can be renamed. Not if they aren't all written, or if
     /// Stop was pressed or the window is closing, also after the last one.
     pub(crate) fn after_names(&mut self, named: Named, stopping: bool) {
-        let Named { steps, written, problem, stopped, from } = named;
+        let Named { steps, written, problem, stopped, from, noted } = named;
         let why = match problem {
             _ if stopped || stopping => Some(t("Stopped. Nothing was renamed").into()),
             Some(Problem::Said(why)) => Some(tr!("Nothing was renamed: {why}", why)),
             Some(Problem::Lost) => Some(t("Nothing was renamed").into()),
-            None => None,
+            // The answer can have waited for hours, with the window closed to the tray.
+            None => noted.and_then(|n| still_as_noted(&n.all, &steps, &n.pattern, n.start).err()).map(|why| tr!("Nothing was renamed: {why}", why)),
         };
         match why {
             Some(why) => {

@@ -250,6 +250,18 @@ fn what_is_selected_meanwhile_stays_selected() {
 }
 
 #[test]
+fn an_answer_that_waited_is_checked_again() {
+    let (d, home) = (two().0, scratch());
+    let mut b = open(&egui::Context::default(), &d, &home);
+    all_read(&mut b);
+    let named = answer(&b, &d, &[("a.jpg", "n1.jpg"), ("b.jpg", "n2.jpg")]);
+    // The window was closed to the tray, and meanwhile another photo got the name.
+    image::RgbImage::new(32, 32).save(d.join("a.jpg")).unwrap();
+    b.after_names(named, false);
+    assert_eq!((b.message.as_str(), on_disk(&d)), ("Nothing was renamed: a.jpg was changed or given another name meanwhile", vec!["a.jpg".to_owned(), "b.jpg".into()]));
+}
+
+#[test]
 fn a_stopped_job_renames_nothing() {
     let (d, photos) = two();
     let stop = std::sync::atomic::AtomicBool::new(true);
