@@ -115,6 +115,13 @@ const FONT_FILE: Ref = Ref::new(6);
 const TO_UNICODE: Ref = Ref::new(7);
 const PROFILE: Ref = Ref::new(8);
 
+/// How much memory reading the photos may take: its share, and no more than half of what is free.
+/// The PDF's own room, which is taken already or soon will be, comes off what is free first.
+pub fn for_decoding(share: u64, free: Option<u64>, photos: usize) -> u64 { free.map_or(share, |free| share.min(free.saturating_sub(room(photos) as u64) / 2)) }
+
+/// What the PDF of so many photos is likely to take.
+fn room(photos: usize) -> usize { photos.saturating_mul(FOR_A_PHOTO).saturating_add(1 << 20) }
+
 /// The PDF as it is made, all of it in memory.
 pub struct Sheet {
     letters: Letters,
@@ -131,7 +138,7 @@ pub struct Sheet {
 impl Sheet {
     /// Why not, if there is no room for the PDF of so many photos.
     pub fn new(letters: Letters, photos: usize) -> Result<Sheet, String> {
-        let room = photos.saturating_mul(FOR_A_PHOTO).saturating_add(1 << 20);
+        let room = room(photos);
         Vec::<u8>::new().try_reserve_exact(room).map_err(|e| e.to_string())?;
         let mut pdf = Pdf::with_capacity(room);
         pdf.catalog(CATALOG).pages(TREE);

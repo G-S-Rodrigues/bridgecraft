@@ -1,5 +1,5 @@
 //! The contact sheet: the finished PDF, and how it is saved.
-use bridgecraft_core::sheet::{make, places, save, Letters, Made, Sheet, Wanted, PAGE};
+use bridgecraft_core::sheet::{for_decoding, make, places, save, Letters, Made, Sheet, Wanted, PAGE};
 use image::{Rgb, RgbImage, Rgba, RgbaImage};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -365,4 +365,17 @@ fn the_profile_is_one_pdf_knows() {
     let mut srgb = moxcms::ColorProfile::new_srgb();
     srgb.cicp = None;
     assert_eq!(profile[128..], srgb.encode().unwrap()[128..]);
+}
+
+#[test]
+fn the_pdfs_room_comes_off_before_decoding_gets_its_half() {
+    const GB: u64 = 1_000_000_000;
+    // 160,000 bytes a photo and one MiB.
+    let room = 10_000 * 160_000 + (1 << 20);
+    assert_eq!(for_decoding(4 * GB, Some(4 * GB), 10_000), (4 * GB - room) / 2);
+    // Its share, if that is less, or if what is free isn't known.
+    assert_eq!(for_decoding(GB / 4, Some(4 * GB), 10_000), GB / 4);
+    assert_eq!(for_decoding(GB, None, 10_000), GB);
+    // With less free than the PDF needs there is nothing to give.
+    assert_eq!(for_decoding(GB, Some(GB), 10_000), 0);
 }

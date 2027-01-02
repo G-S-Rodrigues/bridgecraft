@@ -12,7 +12,7 @@ use crate::theme::color;
 use crate::tr;
 use crate::widgets::first_few;
 use bridgecraft_core::entry::{Entry, Kind};
-use bridgecraft_core::sheet::{make, save, unchanged, Letters, Made, Wanted, SIDE};
+use bridgecraft_core::sheet::{for_decoding, make, save, unchanged, Letters, Made, Wanted, SIDE};
 use bridgecraft_core::{background, files, fsutil, memory};
 use eframe::egui::{RichText, Ui};
 use std::path::{Path, PathBuf};
@@ -85,7 +85,7 @@ impl Bridge {
         self.forms.dialog = Dialog::None;
         self.set_off(folder.clone(), photos.len(), Doing::Sheet, move |count, stop| {
             // This comes on top of the photos kept ready and of the window's own reading.
-            let memory = memory::free().map_or(share, |free| share.min(free / 2));
+            let memory = for_decoding(share, memory::free(), photos.len());
             let made = make(Wanted { photos, folder: folder.clone(), letters, workers, memory }, needs, count, stop);
             Answer::Sheet(made.and_then(|made| if made.left_out.is_empty() { save_sheet(made, &folder, stop) } else { Ok(Sheet::Asks(made)) }))
         });
