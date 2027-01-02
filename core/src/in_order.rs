@@ -58,13 +58,18 @@ impl Drop for Ends<'_> {
     fn drop(&mut self) { self.0.change(|b| b.ended = true) }
 }
 
+/// How many numbers there are and on how many threads, how much memory they may hold together, and
+/// what the one who waits for them sees and says meanwhile.
+pub struct Run<'a> { pub all: usize, pub workers: usize, pub memory: u64, pub count: &'a AtomicUsize, pub stop: &'a AtomicBool }
+
 /// Does `work` for each number below `all` on `workers` threads, each with what `keep` makes for it,
 /// and hands the results to `each` on this thread, in order. `needs` says how much memory a number
 /// holds while it is worked on; together they stay under `memory`. A panic gives `None`.
 /// `count` goes up with each one that was worked on. False if not all reached `each`: it broke off,
 /// or `stop` was set.
-pub fn in_order<K, T: Send>(all: usize, workers: usize, memory: u64, needs: impl Fn(usize) -> u64 + Sync, keep: impl Fn() -> K + Sync,
-    work: impl Fn(&K, usize) -> T + Sync, count: &AtomicUsize, stop: &AtomicBool, mut each: impl FnMut(usize, Option<T>) -> ControlFlow<()>) -> bool {
+pub fn in_order<K, T: Send>(run: Run, needs: impl Fn(usize) -> u64 + Sync, keep: impl Fn() -> K + Sync, work: impl Fn(&K, usize) -> T + Sync,
+    mut each: impl FnMut(usize, Option<T>) -> ControlFlow<()>) -> bool {
+    let Run { all, workers, memory, count, stop } = run;
     let workers = workers.max(1);
     let shared = Shared { bounds: Mutex::new(Bounds::new(workers, memory)), changed: Condvar::new() };
     let (made, inbox) = mpsc::channel();

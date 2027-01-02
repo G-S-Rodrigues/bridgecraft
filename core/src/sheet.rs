@@ -3,7 +3,7 @@ use crate::{disk, entry, fsutil, pictures, tr};
 use crate::icons::Session;
 use crate::entry::ext_of;
 use crate::files;
-use crate::in_order::in_order;
+use crate::in_order::{in_order, Run};
 use crate::words::t;
 use moxcms::ColorProfile;
 use pdf_writer::types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap};
@@ -254,8 +254,9 @@ pub fn make(w: Wanted, needs: impl Fn(&Path) -> u64 + Sync, count: &AtomicUsize,
     let was: Vec<_> = photos.iter().map(|p| entry::stamp(p).filter(|_| !files::is_online_only(p))).collect();
     let mut sheet = Sheet::new(letters, photos.len()).map_err(no)?;
     let (mut taken, mut left_out) = (0, vec![]);
-    let whole = in_order(photos.len(), workers, memory, |n| needs(&photos[n]), Session::start,
-        |session, n| was[n].and_then(|_| picture(session, &photos[n])), count, stop,
+    let run = Run { all: photos.len(), workers, memory, count, stop };
+    let whole = in_order(run, |n| needs(&photos[n]), Session::start,
+        |session, n| was[n].and_then(|_| picture(session, &photos[n])),
         |n, made| {
             match made.flatten() {
                 Some((size, jpeg)) => {
