@@ -73,7 +73,8 @@ impl Bridge {
             Act::Click(i, _) => self.files.pick(i),
             Act::Step(by) => self.step(by),
             Act::SelectAll => self.files.select_all(),
-            Act::SelectNone => self.files.selected.clear(),
+            // Who selects none means all photos, also for a contact sheet that was opened on some.
+            Act::SelectNone => { self.files.selected.clear(); self.sheet.pick_none() }
             Act::Ask(Dialog::Download) => self.ask_download(),
             Act::Download => self.download(),
             Act::StopDownload => self.stop_download(),

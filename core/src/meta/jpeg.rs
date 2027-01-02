@@ -5,13 +5,13 @@ const HEAD: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
 const EXIF: &[u8] = b"Exif\0\0";
 
-struct Jpeg { insert_at: usize, packet: Option<std::ops::Range<usize>>, exif: Option<std::ops::Range<usize>>, after_jfif: usize }
+struct Jpeg { insert_at: usize, packet: Option<std::ops::Range<usize>>, exif: Option<std::ops::Range<usize>>, after_jfif: usize, mpf: Option<std::ops::Range<usize>> }
 
 /// Walks the header segments up to the image data.
 fn walk(b: &[u8]) -> Result<Jpeg, String> {
     if !b.starts_with(&[0xFF, 0xD8]) { return Err(t("not a JPEG file").into()) }
     let mut p = 2;
-    let mut found = Jpeg { insert_at: 2, packet: None, exif: None, after_jfif: 2 };
+    let mut found = Jpeg { insert_at: 2, packet: None, exif: None, after_jfif: 2, mpf: None };
     loop {
         if p + 4 > b.len() || b[p] != 0xFF { return Err(t("damaged JPEG header").into()) }
         let marker = b[p + 1];
@@ -23,6 +23,7 @@ fn walk(b: &[u8]) -> Result<Jpeg, String> {
         let body = &b[p + 4..end];
         if marker == 0xE1 && body.starts_with(HEAD) && found.packet.is_none() { found.packet = Some(p..end) }
         if marker == 0xE1 && body.starts_with(EXIF) && found.exif.is_none() { found.exif = Some(p..end) }
+        if marker == 0xE2 && body.starts_with(b"MPF\0") && found.mpf.is_none() { found.mpf = Some(p + 8..end) }
         if marker == 0xE0 && p == 2 { found.after_jfif = end }
         if marker == 0xE0 || (marker == 0xE1 && body.starts_with(b"Exif\0")) { found.insert_at = end }
         p = end;
@@ -34,6 +35,9 @@ pub fn xmp(b: &[u8]) -> Result<Option<String>, String> {
     let Some(r) = walk(b)?.packet else { return Ok(None) };
     String::from_utf8(b[r.start + 4 + HEAD.len()..r.end].to_vec()).map(Some).map_err(|_| t("XMP is not UTF-8").into())
 }
+
+/// Where the list of the pictures behind this one is (CIPA DC-007): a small TIFF, if there is one.
+pub fn mpf(b: &[u8]) -> Result<Option<std::ops::Range<usize>>, String> { Ok(walk(b)?.mpf) }
 
 /// The same picture with this XMP in place of what it had.
 pub fn with_xmp(b: &[u8], text: &str) -> Result<Vec<u8>, String> {

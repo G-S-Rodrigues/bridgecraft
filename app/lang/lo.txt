@@ -2862,3 +2862,15 @@ No original name was found for {n} files. Their current name is used
 
 These files have this name already
 ໄຟລ໌ເຫຼົ່ານີ້ມີຊື່ນີ້ຢູ່ແລ້ວ
+
+Page {n} of {all}
+ໜ້າ {n} ຈາກ {all}
+
+Previous page
+ໜ້າກ່ອນໜ້າ
+
+Next page
+ໜ້າຕໍ່ໄປ
+
+Can't be shown. Photos after it move up
+ບໍ່ສາມາດສະແດງໄດ້. ຮູບທີ່ຢູ່ຫຼັງຈະເລື່ອນຂຶ້ນມາ

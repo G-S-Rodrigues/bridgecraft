@@ -2862,3 +2862,15 @@ Nie znaleziono pierwotnej nazwy {n} pliku. Używana jest bieżąca nazwa | Nie z
 
 These files have this name already
 Te pliki mają już tę nazwę
+
+Page {n} of {all}
+Strona {n} z {all}
+
+Previous page
+Poprzednia strona
+
+Next page
+Następna strona
+
+Can't be shown. Photos after it move up
+Nie można pokazać. Następne zdjęcia przesuną się w to miejsce

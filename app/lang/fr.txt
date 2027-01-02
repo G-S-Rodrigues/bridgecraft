@@ -2862,3 +2862,15 @@ Aucun nom d’origine n’a été trouvé pour {n} fichier. Son nom actuel est u
 
 These files have this name already
 Ces fichiers portent déjà ce nom
+
+Page {n} of {all}
+Page {n} sur {all}
+
+Previous page
+Page précédente
+
+Next page
+Page suivante
+
+Can't be shown. Photos after it move up
+Impossible à afficher. Les photos suivantes remontent

@@ -2863,3 +2863,15 @@ No original name was found for {n} files. Their current name is used
 
 These files have this name already
 これらのファイルはすでにこの名前です
+
+Page {n} of {all}
+{n} / {all} ページ
+
+Previous page
+前のページ
+
+Next page
+次のページ
+
+Can't be shown. Photos after it move up
+表示できません。後の写真は前に移動します

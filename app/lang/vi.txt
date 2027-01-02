@@ -2862,3 +2862,15 @@ Không tìm thấy tên gốc của {n} tệp. Tên hiện tại được dùng
 
 These files have this name already
 Các tệp này đã có tên này rồi
+
+Page {n} of {all}
+Trang {n} / {all}
+
+Previous page
+Trang trước
+
+Next page
+Trang sau
+
+Can't be shown. Photos after it move up
+Không thể hiển thị. Các ảnh phía sau sẽ dồn lên

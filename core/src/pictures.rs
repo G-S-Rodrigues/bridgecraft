@@ -34,7 +34,7 @@ const MOST_AT_ONCE: u64 = 150_000_000;
 pub struct Opened { pub img: DynamicImage, pub space: Space }
 
 /// As it goes to the screen. The colours come last, when there are fewer pixels to change.
-fn finished(o: Opened, side: u32) -> RgbaImage {
+pub(crate) fn finished(o: Opened, side: u32) -> RgbaImage {
     let mut img = sized(o.img, side);
     colours::to_srgb(&mut img, &o.space);
     img

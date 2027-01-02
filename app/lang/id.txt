@@ -2862,3 +2862,15 @@ Nama asli tidak ditemukan untuk {n} file. Nama saat ini yang dipakai
 
 These files have this name already
 File ini sudah memakai nama ini
+
+Page {n} of {all}
+Halaman {n} dari {all}
+
+Previous page
+Halaman sebelumnya
+
+Next page
+Halaman berikutnya
+
+Can't be shown. Photos after it move up
+Tidak dapat ditampilkan. Foto setelahnya maju

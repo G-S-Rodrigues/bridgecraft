@@ -2862,3 +2862,15 @@ Voor {n} bestand is geen oorspronkelijke naam gevonden. De huidige naam wordt ge
 
 These files have this name already
 Deze bestanden hebben deze naam al
+
+Page {n} of {all}
+Pagina {n} van {all}
+
+Previous page
+Vorige pagina
+
+Next page
+Volgende pagina
+
+Can't be shown. Photos after it move up
+Kan niet worden getoond. De foto's erna schuiven op

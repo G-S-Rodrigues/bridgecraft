@@ -47,6 +47,7 @@ mod selection;
 mod inside;
 mod share;
 mod sheet;
+mod sheet_preview;
 mod shared_colors;
 mod sidebar;
 mod streets;

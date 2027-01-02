@@ -2862,3 +2862,15 @@ Nessun nome originale trovato per {n} file. Viene usato il nome attuale | Nessun
 
 These files have this name already
 Questi file hanno già questo nome
+
+Page {n} of {all}
+Pagina {n} di {all}
+
+Previous page
+Pagina precedente
+
+Next page
+Pagina successiva
+
+Can't be shown. Photos after it move up
+Non si può mostrare. Le foto successive avanzano

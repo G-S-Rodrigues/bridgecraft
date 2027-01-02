@@ -2863,3 +2863,15 @@ No original name was found for {n} files. Their current name is used
 
 These files have this name already
 이 파일들은 이미 이 이름입니다
+
+Page {n} of {all}
+{n} / {all}페이지
+
+Previous page
+이전 페이지
+
+Next page
+다음 페이지
+
+Can't be shown. Photos after it move up
+표시할 수 없습니다. 뒤의 사진이 앞으로 당겨집니다
