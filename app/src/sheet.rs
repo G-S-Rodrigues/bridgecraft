@@ -3,6 +3,7 @@
 use crate::act::Act;
 use crate::ahead;
 use crate::app::{Bridge, Dialog};
+use crate::cut_off;
 use crate::moving::{Answer, Doing};
 use crate::thumbs;
 use crate::dialogs::cancel;
@@ -66,6 +67,8 @@ impl Bridge {
     /// Why the sheet can't be made yet: it must not miss a photo that is still on its way.
     pub fn sheet_waits(&self) -> Option<String> {
         self.reading_words()
+            // Hidden photos aren't in the list.
+            .or_else(|| self.cut_off_here().map(|c| cut_off::words(c).into()))
             .or_else(|| self.open.stopped.then(|| t("Not all folders were read. Refresh reads them").into()))
             // A Refresh, or a filter that hasn't taken in the last stars.
             .or_else(|| (self.files.owes_dates() || self.refilter.waiting().is_some()).then(|| t("Files are being read again. Try again in a moment, or refresh if it stays so").into()))

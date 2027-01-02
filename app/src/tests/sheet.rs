@@ -374,3 +374,19 @@ fn a_rename_before_the_answer_saves_nothing() {
     assert_eq!(b.message, "good.png changed while the contact sheet was made. Nothing was saved. Try again.");
     assert_eq!(listing(&d), before);
 }
+
+/// A photo under a hidden name isn't in the list, so the sheet would miss it without a word.
+#[test]
+fn it_waits_while_a_cut_off_rename_hides_photos() {
+    let (d, _home, s, mut b) = two();
+    fs::rename(d.join("a.jpg"), d.join(".bridgecraft-1-1.a.jpg.tmp")).unwrap();
+    bridgecraft_core::rename::QUIET.store(0, std::sync::atomic::Ordering::Relaxed);
+    b.act(Act::Refresh);
+    settle_files(&mut b);
+    assert_eq!(meant(&b), ["b.jpg"]);
+    const HIDDEN: &str = "Some files here are hidden, since a rename was cut off.";
+    waits(&s, &mut b, HIDDEN);
+    b.act(Act::MakeSheet);
+    assert_eq!(b.message, HIDDEN);
+    assert!(!b.moving.is_busy() && !d.join("Contact sheet.pdf").exists());
+}
