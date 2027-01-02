@@ -143,14 +143,13 @@ impl Bridge {
 
     fn favorites(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         // Left out only here: `sidebar.standard` stays whole.
-        let mut built_in = self.sidebar.standard.clone();
-        built_in.retain(|(_, p)| !self.library.taken_out.contains(&Place::Folder(p.clone())));
+        let (usual, own) = self.listed_folders();
         let computer = self.is_favorite(&Place::Computer);
         if computer { self.computer_row(ui, acts) }
-        let above = computer || !built_in.is_empty();
-        for (icon, p) in built_in { self.place_row(ui, icon, &p, false, acts) }
-        if above && !self.library.favorites.is_empty() { ui.separator(); }
-        for p in self.library.favorites.clone() { self.place_row(ui, Icon::Folder, &p, false, acts) }
+        let above = computer || !usual.is_empty();
+        for (icon, p) in usual { self.place_row(ui, icon, &p, false, acts) }
+        if above && !own.is_empty() { ui.separator(); }
+        for p in own { self.place_row(ui, Icon::Folder, &p, false, acts) }
         if let Place::Folder(p) = &self.history.place {
             if !self.is_favorite(&self.history.place) {
                 ui.add_space(6.0);

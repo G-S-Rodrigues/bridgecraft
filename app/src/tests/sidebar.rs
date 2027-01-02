@@ -2,6 +2,7 @@
 use super::*;
 use crate::text::computer_name;
 use bridgecraft_core::discard;
+use bridgecraft_core::library::Library;
 
 /// Instead of the real trash.
 fn away(all: &[PathBuf]) -> Result<(), String> { all.iter().try_for_each(|p| fs::remove_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))) }
@@ -194,6 +195,8 @@ fn a_built_in_favorite_can_be_taken_off() {
     let pictures = home.join("Pictures");
     picture(&pictures.join("p.png"));
     fs::create_dir_all(home.join("trips/rome")).unwrap();
+    // Those that aren't there from the start, as the person added them.
+    Library { favorites: [0, 2, 3, 4].map(|n| built_in[n].clone()).into(), ..Default::default() }.save(&home.join("config/library.json")).unwrap();
     let again = || {
         let s = Screen::new(vec2(1360.0, 860.0));
         let mut b = open(&s.ctx, &home.join("trips/rome"), &home);
@@ -271,4 +274,79 @@ fn the_computer_can_go_too() {
     s.click_text(&mut b, "Add to Favorites");
     b.look.left_top = 0;
     assert!(row(&s, &mut b, computer).is_some());
+}
+
+/// All the usual folders, the person's own "work", and an empty one to open.
+fn usual() -> (Scratch, Vec<PathBuf>) {
+    let home = scratch();
+    let movies = if cfg!(target_os = "macos") { "Movies" } else { "Videos" };
+    let six: Vec<PathBuf> = ["", "Desktop", "Documents", "Downloads", movies, "Pictures"].iter().map(|n| if n.is_empty() { home.to_path_buf() } else { home.join(n) }).collect();
+    for p in six.iter().chain([&home.join("work"), &home.join("trips/rome")]) { fs::create_dir_all(p).unwrap() }
+    (home, six)
+}
+fn start(home: &Path) -> (Screen, Bridge) {
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let b = open(&s.ctx, &home.join("trips/rome"), home);
+    (s, b)
+}
+/// The rows of the left column that have one of these names, from top to bottom. A name shows as often as it has a row.
+fn rows(s: &Screen, b: &mut Bridge, names: &[&str]) -> Vec<String> {
+    let mut all = s.rest(b);
+    all.retain(|t| names.contains(&t.text.as_str()) && t.at.max.x < 205.0 && t.at.min.y > 62.0);
+    all.sort_by(|a, b| a.at.min.y.total_cmp(&b.at.min.y));
+    all.into_iter().map(|t| t.text).collect()
+}
+
+#[test]
+fn only_three_are_listed_from_the_start() {
+    let (home, six) = usual();
+    let name = crate::text::file_name(&home);
+    let movies = crate::text::file_name(&six[4]);
+    let seven = [computer_name(), &name, "Desktop", "Documents", "Downloads", &movies, "Pictures"];
+    let file = home.join("config/library.json");
+    let listed = |library: Option<Library>| {
+        if let Some(l) = library { l.save(&file).unwrap() }
+        let (s, mut b) = start(&home);
+        for p in &six { assert!(!b.can_bin_folder(p), "{}", p.display()) }
+        rows(&s, &mut b, &seven)
+    };
+    let three = [computer_name(), "Desktop", "Pictures"];
+    assert_eq!(listed(None), three, "without a library");
+    assert_eq!(listed(Some(Library { recent: vec![home.join("trips")], ..Default::default() })), three, "a library from before anything was taken off");
+    let off = |n: &[usize]| n.iter().map(|&n| Place::Folder(six[n].clone())).collect();
+    assert_eq!(listed(Some(Library { taken_out: off(&[2, 1]), ..Default::default() })), [computer_name(), "Pictures"]);
+    let both = Library { favorites: vec![six[3].clone(), six[5].clone()], taken_out: off(&[3]), ..Default::default() };
+    assert_eq!(listed(Some(both)), [computer_name(), "Desktop", "Downloads", "Pictures"]);
+}
+
+#[test]
+fn another_usual_folder_can_be_added() {
+    let (home, six) = usual();
+    let name = crate::text::file_name(&home);
+    let movies = crate::text::file_name(&six[4]);
+    let names = [computer_name(), &name, "Desktop", "Documents", "Downloads", &movies, "Pictures", "work"];
+    let (s, mut b) = start(&home);
+    b.act(Act::Favorite(home.join("work")));
+    b.look.left_top = 1;
+    assert!(has(&menu(&s, &mut b, "Documents"), "Add to Favorites"));
+    s.click_text(&mut b, "Add to Favorites");
+    b.look.left_top = 0;
+    b.act(Act::Go(Place::Folder(six[3].clone())));
+    s.click_text(&mut b, "Add this folder");
+    for n in [0, 4] { b.act(Act::Favorite(six[n].clone())) }
+    assert_eq!(rows(&s, &mut b, &names), names);
+    assert!(b.library.taken_out.is_empty());
+    drop(b);
+    let (s, mut b) = start(&home);
+    b.look.left_top = 0;
+    assert_eq!(rows(&s, &mut b, &names), names, "after a restart");
+    take_off(&s, &mut b, "Documents");
+    let without: Vec<&str> = names.into_iter().filter(|n| *n != "Documents").collect();
+    assert_eq!(rows(&s, &mut b, &names), without);
+    assert_eq!(b.message, "To bring Documents back, right-click it under Folders");
+    assert!(six[2].is_dir());
+    drop(b);
+    let (s, mut b) = start(&home);
+    b.look.left_top = 0;
+    assert_eq!(rows(&s, &mut b, &names), without, "after a restart");
 }

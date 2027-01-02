@@ -70,6 +70,19 @@ for line in sys.stdin:
     cp "$CARGO_TARGET_DIR/$1/debug/bridgecraft.exe" "$2/bridgecraft-debug.exe"
     cp "$3" "$2/app-tests.exe"
     cp "$4" "$2/core-tests.exe"' sh $target "$out" "$app" "$core"
+  # app/build.rs gives it these. Its table of resources has kinds: 3 and 14 are the icon, 16 the name and version.
+  python3 -I -c '
+import struct, sys
+b = open(sys.argv[1], "rb").read()
+pe, = struct.unpack_from("<I", b, 60)
+count, size = struct.unpack_from("<H12xH", b, pe + 6)
+heads = [struct.unpack_from("<8s4I", b, pe + 24 + size + 40 * n) for n in range(count)]
+kinds = set()
+for at in (h[4] for h in heads if h[0].rstrip(b"\0") == b".rsrc"):
+    named, ids = struct.unpack_from("<2H", b, at + 12)
+    kinds = {struct.unpack_from("<I", b, at + 16 + 8 * (named + n))[0] for n in range(ids)}
+says = "FileDescription\0\0BridgeCraft\0".encode("utf-16-le") in b
+sys.exit(None if {3, 14, 16} <= kinds and says else "bridgecraft.exe has no icon, name or version")' "$out/bridgecraft.exe"
   echo "in $out: bridgecraft.exe, bridgecraft-debug.exe, app-tests.exe, core-tests.exe"
 }
 
