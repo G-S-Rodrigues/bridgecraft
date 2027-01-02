@@ -2754,3 +2754,39 @@ Aucune planche contact n'a été enregistrée : {why}
 
 Stopped. No contact sheet was saved
 Arrêté. Aucune planche contact n'a été enregistrée
+
+Contact sheet…
+Planche contact…
+
+Contact sheet
+Planche contact
+
+{n} pages
+{n} page | {n} pages
+
+{photos} on {pages}
+{photos} sur {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Cet emplacement contient {n} photo. Les autres ne sont pas sélectionnées ou ne sont pas affichées. | Cet emplacement contient {n} photos. Les autres ne sont pas sélectionnées ou ne sont pas affichées.
+
+{n} names have letters that will be shown as boxes
+{n} nom contient des caractères qui apparaîtront sous forme de cases | {n} noms contiennent des caractères qui apparaîtront sous forme de cases
+
+{n} files that aren't photos are left out
+{n} fichier qui n'est pas une photo est laissé de côté | {n} fichiers qui ne sont pas des photos sont laissés de côté
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} dossier n'a pas pu être ouvert, ses photos n'y sont donc pas | {n} dossiers n'ont pas pu être ouverts, leurs photos n'y sont donc pas
+
+It is saved in “{folder}” as “{name}”
+Elle est enregistrée dans « {folder} » sous le nom « {name} »
+
+Not all folders were read. Refresh reads them
+Tous les dossiers n'ont pas été lus. Actualiser les lit
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Les fichiers sont en cours de relecture. Réessayez dans un instant, ou actualisez si cela persiste
+
+Save contact sheet
+Enregistrer la planche contact

@@ -2754,3 +2754,39 @@ Não foi guardada nenhuma folha de contacto: {why}
 
 Stopped. No contact sheet was saved
 Parado. Não foi guardada nenhuma folha de contacto
+
+Contact sheet…
+Folha de contacto…
+
+Contact sheet
+Folha de contacto
+
+{n} pages
+{n} página | {n} páginas
+
+{photos} on {pages}
+{photos} em {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Este local tem {n} foto. As outras não estão selecionadas ou não são mostradas. | Este local tem {n} fotos. As outras não estão selecionadas ou não são mostradas.
+
+{n} names have letters that will be shown as boxes
+{n} nome tem letras que serão mostradas como quadrados | {n} nomes têm letras que serão mostradas como quadrados
+
+{n} files that aren't photos are left out
+{n} ficheiro que não é uma foto fica de fora | {n} ficheiros que não são fotos ficam de fora
+
+{n} folders couldn't be opened, so their photos aren't in it
+Não foi possível abrir {n} pasta, por isso as suas fotos não estão incluídas | Não foi possível abrir {n} pastas, por isso as suas fotos não estão incluídas
+
+It is saved in “{folder}” as “{name}”
+É guardada em “{folder}” como “{name}”
+
+Not all folders were read. Refresh reads them
+Nem todas as pastas foram lidas. Atualizar lê-as
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Os ficheiros estão a ser lidos novamente. Tente daqui a pouco, ou atualize se continuar assim
+
+Save contact sheet
+Guardar folha de contacto

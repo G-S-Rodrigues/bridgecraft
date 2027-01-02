@@ -2754,3 +2754,39 @@ Nessun provino a contatto salvato: {why}
 
 Stopped. No contact sheet was saved
 Interrotto. Nessun provino a contatto salvato
+
+Contact sheet…
+Provino a contatto…
+
+Contact sheet
+Provino a contatto
+
+{n} pages
+{n} pagina | {n} pagine
+
+{photos} on {pages}
+{photos} su {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Qui c'è {n} foto. Le altre non sono selezionate o non sono mostrate. | Qui ci sono {n} foto. Le altre non sono selezionate o non sono mostrate.
+
+{n} names have letters that will be shown as boxes
+{n} nome contiene lettere che appariranno come riquadri | {n} nomi contengono lettere che appariranno come riquadri
+
+{n} files that aren't photos are left out
+{n} file che non è una foto viene escluso | {n} file che non sono foto vengono esclusi
+
+{n} folders couldn't be opened, so their photos aren't in it
+Impossibile aprire {n} cartella, quindi le sue foto non ci sono | Impossibile aprire {n} cartelle, quindi le loro foto non ci sono
+
+It is saved in “{folder}” as “{name}”
+Viene salvato in “{folder}” come “{name}”
+
+Not all folders were read. Refresh reads them
+Non tutte le cartelle sono state lette. Aggiorna le legge
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+I file vengono riletti. Riprova tra un momento, o aggiorna se continua così
+
+Save contact sheet
+Salva provino a contatto

@@ -2754,3 +2754,39 @@ Plik {name} zmienił się podczas tworzenia stykówki. Nic nie zapisano. Spróbu
 
 Stopped. No contact sheet was saved
 Zatrzymano. Nie zapisano stykówki
+
+Contact sheet…
+Stykówka…
+
+Contact sheet
+Stykówka
+
+{n} pages
+{n} strona | {n} strony | {n} stron
+
+{photos} on {pages}
+{photos} na {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+To miejsce ma {n} zdjęcie. Pozostałe nie są zaznaczone lub nie są pokazane. | To miejsce ma {n} zdjęcia. Pozostałe nie są zaznaczone lub nie są pokazane. | To miejsce ma {n} zdjęć. Pozostałe nie są zaznaczone lub nie są pokazane.
+
+{n} names have letters that will be shown as boxes
+{n} nazwa ma znaki, które będą widoczne jako prostokąty | {n} nazwy mają znaki, które będą widoczne jako prostokąty | {n} nazw ma znaki, które będą widoczne jako prostokąty
+
+{n} files that aren't photos are left out
+Pominięto {n} plik, który nie jest zdjęciem | Pominięto {n} pliki, które nie są zdjęciami | Pominięto {n} plików, które nie są zdjęciami
+
+{n} folders couldn't be opened, so their photos aren't in it
+Nie można było otworzyć {n} folderu, więc jego zdjęć tu nie ma | Nie można było otworzyć {n} folderów, więc ich zdjęć tu nie ma | Nie można było otworzyć {n} folderów, więc ich zdjęć tu nie ma
+
+It is saved in “{folder}” as “{name}”
+Zostanie zapisana w „{folder}” jako „{name}”
+
+Not all folders were read. Refresh reads them
+Nie wszystkie foldery zostały odczytane. Odświeżenie je odczyta
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Pliki są ponownie odczytywane. Spróbuj za chwilę lub odśwież, jeśli to nie minie
+
+Save contact sheet
+Zapisz stykówkę

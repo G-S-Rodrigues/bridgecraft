@@ -2754,3 +2754,39 @@ Kein Kontaktbogen gespeichert: {why}
 
 Stopped. No contact sheet was saved
 Gestoppt. Kein Kontaktbogen wurde gespeichert
+
+Contact sheet…
+Kontaktbogen…
+
+Contact sheet
+Kontaktbogen
+
+{n} pages
+{n} Seite | {n} Seiten
+
+{photos} on {pages}
+{photos} auf {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Hier gibt es {n} Foto. Die anderen sind nicht ausgewählt oder werden nicht angezeigt. | Hier gibt es {n} Fotos. Die anderen sind nicht ausgewählt oder werden nicht angezeigt.
+
+{n} names have letters that will be shown as boxes
+{n} Name hat Zeichen, die als Kästchen erscheinen | {n} Namen haben Zeichen, die als Kästchen erscheinen
+
+{n} files that aren't photos are left out
+{n} Datei, die kein Foto ist, wird ausgelassen | {n} Dateien, die keine Fotos sind, werden ausgelassen
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} Ordner konnte nicht geöffnet werden, daher fehlen seine Fotos | {n} Ordner konnten nicht geöffnet werden, daher fehlen ihre Fotos
+
+It is saved in “{folder}” as “{name}”
+Er wird in „{folder}“ als „{name}“ gespeichert
+
+Not all folders were read. Refresh reads them
+Nicht alle Ordner wurden gelesen. „Aktualisieren“ liest sie
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Dateien werden erneut gelesen. Versuchen Sie es gleich noch einmal oder aktualisieren Sie, falls es so bleibt
+
+Save contact sheet
+Kontaktbogen speichern

@@ -2754,3 +2754,39 @@ Lembar kontak tidak disimpan: {why}
 
 Stopped. No contact sheet was saved
 Dihentikan. Lembar kontak tidak disimpan
+
+Contact sheet…
+Lembar kontak…
+
+Contact sheet
+Lembar kontak
+
+{n} pages
+{n} halaman
+
+{photos} on {pages}
+{photos} pada {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Tempat ini berisi {n} foto. Yang lain tidak dipilih atau tidak ditampilkan.
+
+{n} names have letters that will be shown as boxes
+{n} nama memiliki huruf yang akan tampil sebagai kotak
+
+{n} files that aren't photos are left out
+{n} file yang bukan foto tidak disertakan
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} folder tidak dapat dibuka, jadi fotonya tidak disertakan
+
+It is saved in “{folder}” as “{name}”
+Disimpan di “{folder}” sebagai “{name}”
+
+Not all folders were read. Refresh reads them
+Belum semua folder dibaca. Segarkan untuk membacanya
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+File sedang dibaca lagi. Coba sebentar lagi, atau segarkan jika tetap begitu
+
+Save contact sheet
+Simpan lembar kontak

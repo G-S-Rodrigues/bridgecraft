@@ -9,13 +9,14 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 /// The nearest folders come first. `told` hears of each folder's files, and what was found by then
-/// is the answer when `stop` is set. A folder inside that can't be read is passed over.
-pub fn list(top: &Path, with_hidden: bool, stop: &AtomicBool, mut told: impl FnMut(&[Entry])) -> io::Result<Vec<Entry>> {
-    let mut out = vec![];
+/// is the answer when `stop` is set. A folder inside that can't be read is passed over, and the
+/// second number says how many were.
+pub fn list(top: &Path, with_hidden: bool, stop: &AtomicBool, mut told: impl FnMut(&[Entry])) -> io::Result<(Vec<Entry>, usize)> {
+    let (mut out, mut closed) = (vec![], 0);
     let mut folders = VecDeque::from([(top.to_path_buf(), false)]);
     while let Some((dir, hidden)) = folders.pop_front() {
         if stop.load(SeqCst) { break }
-        let all = match entry::list(&dir, with_hidden) { Err(e) if dir == top => return Err(e), Err(_) => continue, Ok(all) => all };
+        let all = match entry::list(&dir, with_hidden) { Err(e) if dir == top => return Err(e), Err(_) => { closed += 1; continue } Ok(all) => all };
         let from = out.len();
         for e in all {
             if e.kind == Kind::Folder {
@@ -27,7 +28,7 @@ pub fn list(top: &Path, with_hidden: bool, stop: &AtomicBool, mut told: impl FnM
         }
         if out.len() > from { told(&out[from..]) }
     }
-    Ok(out)
+    Ok((out, closed))
 }
 
 #[cfg(test)]
@@ -46,12 +47,12 @@ mod tests {
         { std::os::unix::fs::symlink(p, p.join("a/round")).unwrap(); std::os::unix::fs::symlink(p.join("a"), p.join("again")).unwrap() }
         let go = AtomicBool::new(false);
         let mut heard = 0;
-        let all = list(p, false, &go, |new| heard += new.len()).unwrap();
+        let (all, _) = list(p, false, &go, |new| heard += new.len()).unwrap();
         assert_eq!((names(&all), heard), (["1.jpg", "1.jpg", "2.pdf", "3.nef"].map(String::from).into(), 4));
         assert!(all.iter().all(|e| !e.hidden));
         #[cfg(unix)]
         {
-            let all = list(p, true, &go, |_| {}).unwrap();
+            let (all, _) = list(p, true, &go, |_| {}).unwrap();
             assert!(all.iter().any(|e| e.name == "4.jpg" && e.hidden), "its folder is hidden");
         }
         assert!(list(&p.join("none"), false, &go, |_| {}).is_err());
@@ -61,7 +62,7 @@ mod tests {
             assert_eq!(one, other, "the same order, whatever comes first");
         }
         let stop = AtomicBool::new(false);
-        let some = list(p, false, &stop, |_| stop.store(true, SeqCst)).unwrap();
+        let (some, _) = list(p, false, &stop, |_| stop.store(true, SeqCst)).unwrap();
         assert_eq!(names(&some), ["1.jpg"], "what was found by then");
     }
 }

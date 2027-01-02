@@ -2754,3 +2754,39 @@ Geen contactvel opgeslagen: {why}
 
 Stopped. No contact sheet was saved
 Gestopt. Er is geen contactvel opgeslagen
+
+Contact sheet…
+Contactvel…
+
+Contact sheet
+Contactvel
+
+{n} pages
+{n} pagina | {n} pagina's
+
+{photos} on {pages}
+{photos} op {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Hier staat {n} foto. De andere zijn niet geselecteerd of worden niet getoond. | Hier staan {n} foto's. De andere zijn niet geselecteerd of worden niet getoond.
+
+{n} names have letters that will be shown as boxes
+{n} naam heeft letters die als vierkantjes worden getoond | {n} namen hebben letters die als vierkantjes worden getoond
+
+{n} files that aren't photos are left out
+{n} bestand dat geen foto is, wordt weggelaten | {n} bestanden die geen foto zijn, worden weggelaten
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} map kon niet worden geopend, dus de foto's daaruit ontbreken | {n} mappen konden niet worden geopend, dus de foto's daaruit ontbreken
+
+It is saved in “{folder}” as “{name}”
+Het wordt in ‘{folder}’ opgeslagen als ‘{name}’
+
+Not all folders were read. Refresh reads them
+Niet alle mappen zijn gelezen. Vernieuwen leest ze
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Bestanden worden opnieuw gelezen. Probeer het zo opnieuw, of vernieuw als het zo blijft
+
+Save contact sheet
+Contactvel opslaan

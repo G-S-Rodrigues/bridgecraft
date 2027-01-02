@@ -2755,3 +2755,39 @@ No contact sheet was saved: {why}
 
 Stopped. No contact sheet was saved
 已停止。未保存联系表
+
+Contact sheet…
+联系表…
+
+Contact sheet
+联系表
+
+{n} pages
+{n} 页
+
+{photos} on {pages}
+{photos}，共 {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+此处有 {n} 张照片。其余照片未被选中或未显示。
+
+{n} names have letters that will be shown as boxes
+{n} 个名称中有些字符将显示为方框
+
+{n} files that aren't photos are left out
+有 {n} 个非照片文件未包含在内
+
+{n} folders couldn't be opened, so their photos aren't in it
+有 {n} 个文件夹无法打开，因此其中的照片未包含在内
+
+It is saved in “{folder}” as “{name}”
+将在“{folder}”中保存为“{name}”
+
+Not all folders were read. Refresh reads them
+并非所有文件夹都已读取。刷新可读取它们
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+正在重新读取文件。请稍后再试，如果一直如此，请刷新
+
+Save contact sheet
+保存联系表

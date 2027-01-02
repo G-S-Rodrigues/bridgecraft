@@ -2754,3 +2754,39 @@ Kontak baskı hazırlanırken {name} değişti. Hiçbir şey kaydedilmedi. Yenid
 
 Stopped. No contact sheet was saved
 Durduruldu. Kontak baskı kaydedilmedi
+
+Contact sheet…
+Kontak baskı…
+
+Contact sheet
+Kontak baskı
+
+{n} pages
+{n} sayfa | {n} sayfa
+
+{photos} on {pages}
+{pages} içinde {photos}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Burada {n} fotoğraf var. Diğerleri seçili değil veya gösterilmiyor. | Burada {n} fotoğraf var. Diğerleri seçili değil veya gösterilmiyor.
+
+{n} names have letters that will be shown as boxes
+{n} adda kutu olarak görünecek harfler var | {n} adda kutu olarak görünecek harfler var
+
+{n} files that aren't photos are left out
+Fotoğraf olmayan {n} dosya dışarıda bırakıldı | Fotoğraf olmayan {n} dosya dışarıda bırakıldı
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} klasör açılamadı, bu yüzden içindeki fotoğraflar yok | {n} klasör açılamadı, bu yüzden içlerindeki fotoğraflar yok
+
+It is saved in “{folder}” as “{name}”
+“{folder}” içine “{name}” olarak kaydedilir
+
+Not all folders were read. Refresh reads them
+Tüm klasörler okunmadı. Yenile onları okur
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Dosyalar yeniden okunuyor. Biraz sonra tekrar deneyin veya böyle kalırsa yenileyin
+
+Save contact sheet
+Kontak baskıyı kaydet

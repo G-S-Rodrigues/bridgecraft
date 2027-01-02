@@ -81,6 +81,7 @@ impl Bridge {
             Act::SwitchApp(p) => self.switch_app_at(p),
             Act::Ask(Dialog::Sharing) => self.ask_sharing(),
             Act::Ask(Dialog::Colors) => self.ask_colors(),
+            Act::Ask(Dialog::Sheet) => self.ask_sheet(),
             Act::ColorFolder(on) => self.use_color_folder(on),
             Act::BringColors => self.bring_colors(),
             Act::PutColorsBack => self.put_colors_back(),

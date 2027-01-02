@@ -2754,3 +2754,39 @@ No contact sheet was saved: {why}
 
 Stopped. No contact sheet was saved
 หยุดแล้ว ไม่ได้บันทึกแผ่นรวมภาพ
+
+Contact sheet…
+แผ่นรวมภาพ…
+
+Contact sheet
+แผ่นรวมภาพ
+
+{n} pages
+{n} หน้า
+
+{photos} on {pages}
+{photos} บน {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+ที่นี่มีภาพถ่าย {n} ภาพ ภาพอื่นไม่ได้เลือกหรือไม่ได้แสดงอยู่
+
+{n} names have letters that will be shown as boxes
+มี {n} ชื่อที่มีตัวอักษรซึ่งจะแสดงเป็นกล่องสี่เหลี่ยม
+
+{n} files that aren't photos are left out
+ไม่รวมไฟล์ {n} ไฟล์ที่ไม่ใช่ภาพถ่าย
+
+{n} folders couldn't be opened, so their photos aren't in it
+เปิด {n} โฟลเดอร์ไม่ได้ ภาพในโฟลเดอร์เหล่านั้นจึงไม่ได้รวมอยู่
+
+It is saved in “{folder}” as “{name}”
+จะบันทึกใน “{folder}” ในชื่อ “{name}”
+
+Not all folders were read. Refresh reads them
+ยังอ่านโฟลเดอร์ไม่ครบ รีเฟรชเพื่ออ่าน
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+กำลังอ่านไฟล์อีกครั้ง ลองใหม่ในอีกสักครู่ หรือรีเฟรชหากยังเป็นเช่นนี้
+
+Save contact sheet
+บันทึกแผ่นรวมภาพ

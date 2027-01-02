@@ -33,15 +33,15 @@ fn listed(b: &mut Bridge, what: impl Fn(&Bridge) -> bool) {
     }
 }
 /// A photo's facts, as if it were taken at this second.
-fn facts_at(second: usize) -> Facts { Facts { taken: Some(format!("2025-06-14 10:{:02}:{:02}", second / 60, second % 60)), ..Default::default() } }
+pub(super) fn facts_at(second: usize) -> Facts { Facts { taken: Some(format!("2025-06-14 10:{:02}:{:02}", second / 60, second % 60)), ..Default::default() } }
 /// What a reading that started at `ticket` gives for this file.
-fn give(b: &mut Bridge, name: &str, ticket: u64, facts: Facts) {
+pub(super) fn give(b: &mut Bridge, name: &str, ticket: u64, facts: Facts) {
     let p = b.files.entries.iter().find(|e| e.name == name).unwrap().path.clone();
     b.files.take_tags(p.clone(), ticket, Default::default());
     b.files.take_facts(p, ticket, facts);
 }
 /// Takes in what was given by hand, as a frame would.
-fn taken_in(b: &mut Bridge) {
+pub(super) fn taken_in(b: &mut Bridge) {
     b.files.refilter();
     b.collect_tags();
 }
@@ -198,7 +198,7 @@ fn the_status_says_what_the_date_order_waits_for() {
 }
 
 /// Three photos in a folder, in the order of their dates.
-fn three() -> (Scratch, Scratch, Bridge) {
+pub(super) fn three() -> (Scratch, Scratch, Bridge) {
     let (d, home) = (scratch(), scratch());
     for (n, t) in [("a.jpg", "2025:06:14 10:00:01"), ("b.jpg", "2025:06:14 10:00:02"), ("c.jpg", "2025:06:14 10:00:03")] { photo_of(&d.join(n), t, 24, 16) }
     let mut b = open(&egui::Context::default(), &d, &home);

@@ -16,7 +16,7 @@ use eframe::egui;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -35,7 +35,7 @@ type Listed = Result<(Vec<Entry>, Option<CutOff>, Vec<PathBuf>), String>;
 /// A folder or collection that is being listed.
 pub struct Opening { source: Source, with_hidden: bool, since: Instant, answer: Receiver<Listed>, walk: Option<Walk> }
 /// Going through all folders inside one. It ends when this is dropped.
-struct Walk { stop: Arc<AtomicBool>, so_far: Arc<Mutex<Vec<Entry>>>, stopped: bool }
+struct Walk { stop: Arc<AtomicBool>, so_far: Arc<Mutex<Vec<Entry>>>, stopped: bool, /** Folders that couldn't be opened. */ closed: Arc<AtomicUsize> }
 impl Drop for Walk { fn drop(&mut self) { self.stop.store(true, SeqCst) } }
 
 /// The place that is open: whether its files are there yet, and what to do once they are.
@@ -53,6 +53,10 @@ pub struct OpenPlace {
     pub trouble: Option<String>,
     /// The files of all folders inside the open one are shown too. Going elsewhere ends it.
     pub inside: bool,
+    /// The files shown are those found until someone stopped the walk through the folders.
+    pub stopped: bool,
+    /// How many folders inside couldn't be opened, so their files aren't shown.
+    pub closed: usize,
 }
 
 impl OpenPlace {
@@ -82,7 +86,7 @@ impl OpenPlace {
     #[cfg(test)]
     pub fn listing_by_hand(&mut self, source: Source, with_hidden: bool, so_far: Vec<Entry>) -> mpsc::Sender<Listed> {
         let (send, answer) = mpsc::channel();
-        let walk = Walk { stop: Arc::default(), so_far: Arc::new(Mutex::new(so_far)), stopped: false };
+        let walk = Walk { stop: Arc::default(), so_far: Arc::new(Mutex::new(so_far)), stopped: false, closed: Arc::default() };
         self.late.push(Opening { source, with_hidden, since: Instant::now(), answer, walk: Some(walk) });
         send
     }
@@ -158,14 +162,14 @@ impl Bridge {
         // This text can stay, also while a picture is taken for an assistant.
         let name = root.as_ref().and_then(|r| self.sidebar.drives.get(r)).map_or(String::new(), |d| drive_label(d.plain_label()));
         let config = self.config.clone();
-        let walk = matches!(source, Source::Deep(_)).then(|| Walk { stop: Arc::default(), so_far: Arc::default(), stopped: false });
-        let tell = walk.as_ref().map(|w| (w.stop.clone(), w.so_far.clone()));
+        let walk = matches!(source, Source::Deep(_)).then(|| Walk { stop: Arc::default(), so_far: Arc::default(), stopped: false, closed: Arc::default() });
+        let tell = walk.as_ref().map(|w| (w.stop.clone(), w.so_far.clone(), w.closed.clone()));
         let answer = away(&self.ctx, move || {
             let away = |r: &PathBuf| not_ready(&drives, r);
             if root == place && root.as_ref().is_some_and(away) { return Err(not_ready_text(&name)) }
             let order = match &what { Source::Folder(p) => arranged::read(p).unwrap_or_default(), Source::Files(all) => all.clone(), Source::Deep(_) => vec![] };
             let all = match (&what, tell) {
-                (Source::Deep(p), Some((stop, so_far))) => deep::list(p, with_hidden, &stop, |new| so_far.lock().unwrap().extend_from_slice(new)).map(|all| (all, None)),
+                (Source::Deep(p), Some((stop, so_far, closed))) => deep::list(p, with_hidden, &stop, |new| so_far.lock().unwrap().extend_from_slice(new)).map(|(all, shut)| { closed.store(shut, SeqCst); (all, None) }),
                 _ => what.open(with_hidden, &config),
             };
             if let (Source::Folder(p), Ok(_)) = (&what, &all) { bridgecraft_core::fsutil::sweep(p) }
@@ -214,7 +218,8 @@ impl Bridge {
             Err(RecvTimeoutError::Disconnected) => Err(tr!("Can't open {name}", name = place_name(&self.history.place))),
         };
         let Some(Opening { source, with_hidden, walk, .. }) = self.open.opening.take() else { return };
-        let stopped = walk.is_some_and(|w| w.stopped);
+        let (stopped, closed) = walk.map_or((false, 0), |w| (w.stopped, w.closed.load(SeqCst)));
+        (self.open.stopped, self.open.closed) = (stopped, closed);
         self.remote.moved_on();
         self.open.listed = Some(self.history.place.clone());
         let (files, cut_off, order) = answer.unwrap_or_else(|why| { self.message.clone_from(&why); self.open.trouble = Some(why); Default::default() });

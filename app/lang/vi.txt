@@ -2754,3 +2754,39 @@ Không lưu được tờ ảnh thu nhỏ: {why}
 
 Stopped. No contact sheet was saved
 Đã dừng. Không lưu tờ ảnh thu nhỏ nào
+
+Contact sheet…
+Tờ ảnh thu nhỏ…
+
+Contact sheet
+Tờ ảnh thu nhỏ
+
+{n} pages
+{n} trang
+
+{photos} on {pages}
+{photos} trên {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Nơi này có {n} ảnh. Những ảnh còn lại chưa được chọn hoặc không hiển thị.
+
+{n} names have letters that will be shown as boxes
+{n} tên có chữ sẽ hiện thành ô vuông
+
+{n} files that aren't photos are left out
+Bỏ qua {n} tệp không phải ảnh
+
+{n} folders couldn't be opened, so their photos aren't in it
+Không mở được {n} thư mục, nên ảnh trong đó không có trong tờ ảnh
+
+It is saved in “{folder}” as “{name}”
+Được lưu trong “{folder}” với tên “{name}”
+
+Not all folders were read. Refresh reads them
+Chưa đọc hết các thư mục. Làm mới sẽ đọc chúng
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Đang đọc lại tệp. Hãy thử lại sau giây lát, hoặc làm mới nếu vẫn vậy
+
+Save contact sheet
+Lưu tờ ảnh thu nhỏ

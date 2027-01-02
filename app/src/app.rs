@@ -39,7 +39,7 @@ pub use bridgecraft_core::library::View;
 
 /// The small window that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, Rejects, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates }
+pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, Rejects, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates, Sheet }
 
 /// What the app is told when it starts. Tests use folders of their own.
 pub struct Setup { pub start: Option<PathBuf>, pub home: PathBuf, pub config: PathBuf, /** Where thumbnails are kept, if they are. */ pub thumbnails: Option<PathBuf>, pub web: Web, pub drives: Arc<dyn drives::Source>, pub updates: Source }
@@ -164,7 +164,7 @@ pub struct Bridge {
     pub to_bin: fn(&[PathBuf]) -> Result<(), String>,
     pub tagger: Tagger,
     pub watcher: Watcher,
-    refilter: Refilter,
+    pub(crate) refilter: Refilter,
     pub remote: Remote,
     pub streets: Streets,
     pub fetching: Option<Fetching>,
@@ -173,6 +173,7 @@ pub struct Bridge {
     pub duplicates: crate::duplicates::Duplicates,
     pub moving: crate::moving::Moving,
     pub sharing: crate::share::Sharing,
+    pub sheet: crate::sheet::Sheets,
     pub adding: crate::adding::Adding,
     pub colors: crate::shared_colors::Colors,
     /// What draws the window, if it says so.
@@ -213,7 +214,7 @@ impl Bridge {
             fills: !cfg!(target_os = "macos"), further: None, message, taking_back: Default::default(), library,
             sidebar: Sidebar::new(&home, drives), home, patience: Patience::default(), open: Default::default(), apps: handoff::installed(),
             thumbs, watcher: Watcher::new(tagger.reports.clone()), to_bin: if cfg!(test) { |_| Err("a test reached the real Recycle Bin".into()) } else { bridgecraft_core::discard::to_trash }, tagger, refilter: Default::default(),
-            tray: Tray::new(ctx, &config), streets: Streets::new(ctx, config.clone(), web), remote: Remote::new(ctx, config.clone()), updates: Updates::new(ctx, config.clone(), updates), config, fetching: None, duplicates: Default::default(), moving: Default::default(), sharing: Default::default(), adding: Default::default(), colors, graphics: None, together: Together::new(),
+            tray: Tray::new(ctx, &config), streets: Streets::new(ctx, config.clone(), web), remote: Remote::new(ctx, config.clone()), updates: Updates::new(ctx, config.clone(), updates), config, fetching: None, duplicates: Default::default(), moving: Default::default(), sharing: Default::default(), sheet: Default::default(), adding: Default::default(), colors, graphics: None, together: Together::new(),
             #[cfg(debug_assertions)]
             shot: std::env::var_os("BRIDGECRAFT_SHOT").map(|p| (p.into(), Instant::now())),
         }
