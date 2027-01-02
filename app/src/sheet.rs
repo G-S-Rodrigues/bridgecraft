@@ -38,6 +38,8 @@ pub struct Sheets {
     lacking: usize,
     /// A sheet that waits to hear about the photos it couldn't show, and the folder for it.
     asks: Option<(Made, PathBuf)>,
+    /// Photos were selected when the sheet was asked for.
+    picked: bool,
     /// The pages have been drawn, so there is something to let go of once they are left.
     pub open: bool,
     /// The page in sight, from 0.
@@ -51,6 +53,8 @@ pub struct Sheets {
 }
 
 impl Sheets {
+    pub fn pick_none(&mut self) { self.picked = false }
+
     /// Whether it holds anything that only the preview needs.
     #[cfg(test)]
     pub fn holds_something(&self) -> bool { self.letters.is_some() || !self.counted.is_empty() || !self.lines.0.is_empty() || !self.kept.is_empty() }
@@ -104,14 +108,18 @@ fn font() -> Letters {
 
 impl Bridge {
     pub fn ask_sheet(&mut self) {
-        self.sheet = Sheets { letters: Some(font()), ..Default::default() };
+        self.sheet = Sheets { letters: Some(font()), picked: self.files.selection().next().is_some(), ..Default::default() };
         self.message.clear();
         self.forms.dialog = Dialog::Sheet;
     }
 
+    /// Whether only selected photos are meant. A preview that was opened on a selection keeps to it, also
+    /// once nothing of it is left: never all photos instead.
+    fn only_selected(&self) -> bool { self.files.selection().next().is_some() || self.forms.dialog == Dialog::Sheet && self.sheet.picked }
+
     /// The photos that are selected, or all that are shown if nothing is, in the order shown.
     pub fn sheet_photos(&self) -> Vec<&Entry> {
-        let picked = self.files.selection().next().is_some();
+        let picked = self.only_selected();
         (0..self.files.shown.len()).filter_map(|i| self.files.at(i)).filter(|e| e.kind.is_photo() && (!picked || self.files.selected.contains(&e.path))).collect()
     }
 
@@ -316,7 +324,7 @@ impl Bridge {
     }
 
     pub fn sheet_box(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        let picked = self.files.selection().next().is_some();
+        let picked = self.only_selected();
         let meant = (0..self.files.shown.len()).filter_map(|i| self.files.at(i)).filter(|e| !picked || self.files.selected.contains(&e.path));
         let others = meant.filter(|e| !e.kind.is_photo() && e.kind != Kind::Folder).count();
         let photos: Vec<PathBuf> = self.sheet_photos().iter().map(|e| e.path.clone()).collect();

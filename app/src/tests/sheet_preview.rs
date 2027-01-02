@@ -196,6 +196,47 @@ fn back_is_where_it_was() {
     }
 }
 
+/// Five photos, the preview open on the first two.
+fn two_of_five() -> (Scratch, Scratch, Screen, Bridge) {
+    let (d, home, s, mut b) = desk(5, wide());
+    b.act(Act::SelectNone);
+    for at in [0, 1] { b.act(Act::Click(at, egui::Modifiers { command: true, ..Default::default() })) }
+    ask(&mut b);
+    there(&s, &mut b, 2);
+    (d, home, s, b)
+}
+/// What is left of a selection is shown, and of an emptied one nothing: never all photos instead.
+fn only(s: &Screen, b: &mut Bridge, left: usize, says: &str) {
+    wait(s, b, says, |s, b| has(&s.frame(b, vec![]), says));
+    let words = s.rest(b);
+    assert_eq!(b.sheet_photos().len(), left);
+    assert_eq!((has(&words, SAVE), page(s, b).is_some()), (left > 0, left > 0), "{:?}", all_text(&words));
+}
+
+#[test]
+fn a_selection_renamed_away_gives_no_photos() {
+    let (d, _home, s, mut b) = two_of_five();
+    let away = |n: usize| fs::rename(d.join(format!("{}.png", name(n))), d.join(format!("q{n}.png"))).unwrap();
+    away(0);
+    b.act(Act::Refresh);
+    only(&s, &mut b, 1, "1 photo on 1 page");
+    away(1);
+    b.act(Act::Refresh);
+    only(&s, &mut b, 0, "0 photos on 0 pages");
+    b.act(Act::MakeSheet);
+    assert!(!b.moving.is_busy() && !d.join("Contact sheet.pdf").exists());
+}
+
+#[test]
+fn a_selection_filtered_away_gives_no_photos() {
+    let (_d, _home, s, mut b) = two_of_five();
+    for (text, left, says) in [("p00", 1, "1 photo on 1 page"), ("p03", 0, "0 photos on 0 pages")] {
+        b.files.filter.text = text.into();
+        b.files.refilter();
+        only(&s, &mut b, left, says);
+    }
+}
+
 #[test]
 fn nothing_is_marked_or_deleted() {
     let (d, _home, s, mut b) = desk(3, wide());
