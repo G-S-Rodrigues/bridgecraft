@@ -35,12 +35,12 @@ pub fn by_sidecar(dir: &Path) -> HashMap<PathBuf, Vec<PathBuf>> { by_sidecar_of(
 pub fn all_in(dir: &Path) -> Vec<PathBuf> { fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect() }
 
 /// The same for a folder that was read already.
-pub fn by_sidecar_of(all: &[PathBuf]) -> HashMap<PathBuf, Vec<PathBuf>> { users_of(all, None, |p| fs::there_is(p), |p| fs::is_file(p)) }
+pub fn by_sidecar_of(all: &[PathBuf]) -> HashMap<PathBuf, Vec<PathBuf>> { users_of(all, None, fs::there_is, fs::is_file) }
 
 /// `by_sidecar` for the wanted sidecars only, in any case of their letters. Nothing is asked of the
 /// disk about another file: in a large folder that takes most of the time.
 pub(crate) fn by_sidecar_for(dir: &Path, wanted: &HashSet<PathBuf>) -> HashMap<PathBuf, Vec<PathBuf>> {
-    users_of(&all_in(dir), Some(wanted), |p| fs::there_is(p), |p| fs::is_file(p))
+    users_of(&all_in(dir), Some(wanted), fs::there_is, fs::is_file)
 }
 
 /// The disk is only asked through `there_is` and `is_file`, so that a test can count the questions.
@@ -438,14 +438,14 @@ mod tests {
         // Also as on a disk that ignores case, where `a.xmp` is there when `A.XMP` is.
         for ignores_case in [false, true] {
             let there = |p: &Path| ignores_case || fs::there_is(p);
-            let all = users_of(&list, None, there, |p| fs::is_file(p));
+            let all = users_of(&list, None, there, fs::is_file);
             assert_eq!(all.len(), if ignores_case || cfg!(windows) || cfg!(target_os = "macos") { 4 } else { 3 }, "{all:?}");
             for picked in 0..1 << names.len() {
                 let wanted: HashSet<PathBuf> = names.iter().enumerate().filter(|(i, _)| picked & (1 << i) != 0).map(|(_, n)| d.path().join(n)).collect();
                 let asked: HashSet<String> = wanted.iter().map(|p| lower(p)).collect();
                 let mut of_them = all.clone();
                 of_them.retain(|side, _| asked.contains(&lower(side)));
-                assert_eq!(users_of(&list, Some(&wanted), there, |p| fs::is_file(p)), of_them, "{wanted:?}");
+                assert_eq!(users_of(&list, Some(&wanted), there, fs::is_file), of_them, "{wanted:?}");
                 if !ignores_case { assert_eq!(by_sidecar_for(d.path(), &wanted).len(), of_them.len(), "{wanted:?}") }
             }
         }
