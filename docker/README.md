@@ -13,7 +13,7 @@ Run from WSL, in the main checkout or in a worktree:
 | `docker/run.sh windows` | a release and a debug `.exe` and the release test programs, in `target/windows/` |
 | `docker/run.sh web` | Clippy on the browser version (wasm32), as CI does it. Not part of `gate` |
 
-The Windows programs are built with MinGW. They have no icon or version text.
+The Windows programs are built with MinGW, with the icon and version text of the official ones.
 
 - `CARGO_BUILD_JOBS` is 8, or 4 when less than 6 GB of memory is available. Set it to choose.
 - The image runs as the calling user, who has to be user 1000 to write to the volumes.

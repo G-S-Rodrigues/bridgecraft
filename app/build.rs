@@ -11,8 +11,11 @@ fn main() {
     // Changes with every commit, also in a second worktree.
     if let Some(log) = git(&["rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD"]).filter(|p| std::path::Path::new(p.trim()).exists()) { println!("cargo:rerun-if-changed={}", log.trim()) }
     println!("cargo:rustc-env=BRIDGECRAFT_CONTRIBUTORS={}", people().join("\t"));
-    #[cfg(windows)]
-    winresource::WindowsResource::new().set_icon("assets/icon.ico").set("FileDescription", "BridgeCraft").set("ProductName", "BridgeCraft").set("LegalCopyright", "MIT licence").compile().expect("the Windows SDK adds the icon");
+    // What counts is the system it is for: docker/run.sh builds for Windows on Linux.
+    #[cfg(any(windows, target_os = "linux"))]
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
+        winresource::WindowsResource::new().set_icon("assets/icon.ico").set("FileDescription", "BridgeCraft").set("ProductName", "BridgeCraft").set("LegalCopyright", "MIT licence").compile().expect("the Windows SDK or MinGW adds the icon");
+    }
 }
 
 /// Empty without git's full history: a copy with only the latest commit would
