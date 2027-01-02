@@ -2887,8 +2887,8 @@ Einfügen
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} Datei bereit zum Verschieben. Sie bleibt hier, bis du sie in einem anderen Ordner einfügst | {n} Dateien bereit zum Verschieben. Sie bleiben hier, bis du sie in einem anderen Ordner einfügst
 
-They also stay where they were, on the other disk
-Auf dem anderen Laufwerk bleiben sie auch, wo sie waren
+The {n} copied files also stay where they were, on the other disk
+Die {n} kopierte Datei bleibt auf dem anderen Laufwerk auch, wo sie war | Die {n} kopierten Dateien bleiben auf dem anderen Laufwerk auch, wo sie waren
 
 Leave that one where it is
 Diese eine lassen, wo sie ist

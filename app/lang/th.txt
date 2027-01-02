@@ -2887,8 +2887,8 @@ Paste
 {n} files ready to be moved. They stay here until you paste them in another folder
 พร้อมย้าย {n} ไฟล์แล้ว ไฟล์จะอยู่ที่นี่จนกว่าคุณจะวางในโฟลเดอร์อื่น
 
-They also stay where they were, on the other disk
-ไฟล์ยังอยู่ที่เดิมด้วย บนดิสก์อีกลูก
+The {n} copied files also stay where they were, on the other disk
+ไฟล์ที่คัดลอกแล้ว {n} ไฟล์ยังอยู่ที่เดิมด้วย บนดิสก์อีกลูก
 
 Leave that one where it is
 ปล่อยไฟล์นั้นไว้ที่เดิม

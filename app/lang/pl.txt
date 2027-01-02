@@ -2887,8 +2887,8 @@ Wklej
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} plik gotowy do przeniesienia. Zostaje tutaj, dopóki nie wkleisz go w innym folderze | {n} pliki gotowe do przeniesienia. Zostają tutaj, dopóki nie wkleisz ich w innym folderze | {n} plików gotowych do przeniesienia. Zostają tutaj, dopóki nie wkleisz ich w innym folderze
 
-They also stay where they were, on the other disk
-Zostają też tam, gdzie były, na drugim dysku
+The {n} copied files also stay where they were, on the other disk
+{n} skopiowany plik zostaje też tam, gdzie był, na drugim dysku | {n} skopiowane pliki zostają też tam, gdzie były, na drugim dysku | {n} skopiowanych plików zostaje też tam, gdzie były, na drugim dysku
 
 Leave that one where it is
 Zostaw ten tam, gdzie jest

@@ -2887,8 +2887,8 @@ Plakken
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} bestand klaar om te verplaatsen. Het blijft hier tot je het in een andere map plakt | {n} bestanden klaar om te verplaatsen. Ze blijven hier tot je ze in een andere map plakt
 
-They also stay where they were, on the other disk
-Ze blijven ook waar ze waren, op de andere schijf
+The {n} copied files also stay where they were, on the other disk
+Het {n} gekopieerde bestand blijft ook waar het was, op de andere schijf | De {n} gekopieerde bestanden blijven ook waar ze waren, op de andere schijf
 
 Leave that one where it is
 Die laten waar hij is

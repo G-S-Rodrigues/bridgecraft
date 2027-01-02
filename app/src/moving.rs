@@ -305,7 +305,7 @@ fn said(to: &str, doing: Doing, d: &Done) -> String {
     let into = |words: String| fill(&words, &[("folder", to)]);
     if !d.moved.is_empty() { all.push(if back { tn("Moved {n} file back", "Moved {n} files back", d.moved.len()) } else { into(tn("Moved {n} file to {folder}", "Moved {n} files to {folder}", d.moved.len())) }) }
     if d.copied > 0 { all.push(into(tn("Copied {n} file to {folder}", "Copied {n} files to {folder}", d.copied))) }
-    if d.copied > 0 && doing == Doing::PasteCut { all.push(t("They also stay where they were, on the other disk").into()) }
+    if d.copied > 0 && doing == Doing::PasteCut { all.push(tn("The {n} copied file also stays where it was, on the other disk", "The {n} copied files also stay where they were, on the other disk", d.copied)) }
     if d.skipped > 0 { all.push(if doing.pastes() { tn("Left {n} file where it was", "Left {n} files where they were", d.skipped) } else { tn("Left {n} file here", "Left {n} files here", d.skipped) }) }
     if d.stopped { all.push(t("Stopped before the rest").into()) }
     if let Some(p) = d.problems.first() {

@@ -2887,8 +2887,8 @@ Yapıştır
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} dosya taşınmaya hazır. Başka bir klasöre yapıştırana kadar burada kalır | {n} dosya taşınmaya hazır. Başka bir klasöre yapıştırana kadar burada kalır
 
-They also stay where they were, on the other disk
-Öteki diskte, oldukları yerde de duruyorlar
+The {n} copied files also stay where they were, on the other disk
+Kopyalanan {n} dosya öteki diskte, olduğu yerde de duruyor | Kopyalanan {n} dosya öteki diskte, oldukları yerde de duruyor
 
 Leave that one where it is
 Bunu olduğu yerde bırak

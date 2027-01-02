@@ -2887,8 +2887,8 @@ Paste
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} ໄຟລພ້ອມຍ້າຍແລ້ວ. ໄຟລຈະຢູ່ບ່ອນນີ້ຈົນກວ່າທ່ານຈະວາງໃນໂຟນເດີອື່ນ
 
-They also stay where they were, on the other disk
-ໄຟລຍັງຢູ່ບ່ອນເດີມນຳ, ໃນດິສກ໌ອື່ນ
+The {n} copied files also stay where they were, on the other disk
+{n} ໄຟລທີ່ສຳເນົາແລ້ວຍັງຢູ່ບ່ອນເດີມນຳ, ໃນດິສກ໌ອື່ນ
 
 Leave that one where it is
 ປະໄຟລນັ້ນໄວ້ບ່ອນເດີມ

@@ -2888,8 +2888,8 @@ Paste
 {n} files ready to be moved. They stay here until you paste them in another folder
 파일 {n}개를 옮길 준비가 됐어요. 다른 폴더에 붙여넣을 때까지 여기에 있어요
 
-They also stay where they were, on the other disk
-다른 디스크의 원래 자리에도 남아 있어요
+The {n} copied files also stay where they were, on the other disk
+복사한 파일 {n}개는 다른 디스크의 원래 자리에도 남아 있어요
 
 Leave that one where it is
 그건 있던 자리에 두기

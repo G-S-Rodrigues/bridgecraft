@@ -2887,8 +2887,8 @@ Dán
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} tệp đã sẵn sàng để chuyển. Tệp vẫn ở đây cho đến khi bạn dán vào thư mục khác
 
-They also stay where they were, on the other disk
-Các tệp cũng vẫn ở chỗ cũ, trên ổ đĩa kia
+The {n} copied files also stay where they were, on the other disk
+{n} tệp đã sao chép cũng vẫn ở chỗ cũ, trên ổ đĩa kia
 
 Leave that one where it is
 Để tệp đó ở chỗ cũ

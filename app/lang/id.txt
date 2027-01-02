@@ -2887,8 +2887,8 @@ Tempel
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} berkas siap dipindahkan. Tetap di sini sampai Anda menempelkannya di folder lain
 
-They also stay where they were, on the other disk
-Berkas itu juga tetap di tempatnya, di disk yang lain
+The {n} copied files also stay where they were, on the other disk
+{n} berkas yang disalin juga tetap di tempatnya, di disk yang lain
 
 Leave that one where it is
 Biarkan yang itu di tempatnya

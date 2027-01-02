@@ -984,7 +984,7 @@ fn a_cut_to_another_disk_can_be_taken_back() {
     go(&mut w, &mut b, &other, &[]);
     w.tap(&mut b, Key::V, CTRL);
     listed(&mut w, &mut b, &["b.png"]);
-    assert_eq!(b.message, format!("Copied 1 file to {name}. They also stay where they were, on the other disk. Couldn't move b.png: it was copied, and also stays where it was: no Bin here"));
+    assert_eq!(b.message, format!("Copied 1 file to {name}. The 1 copied file also stays where it was, on the other disk. Couldn't move b.png: it was copied, and also stays where it was: no Bin here"));
     assert!(!Command::Undo.enabled(&b));
     w.tap(&mut b, Key::Z, CTRL);
     done(&mut b);

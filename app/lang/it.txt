@@ -2887,8 +2887,8 @@ Incolla
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} file pronto per essere spostato. Resta qui finché non lo incolli in un’altra cartella | {n} file pronti per essere spostati. Restano qui finché non li incolli in un’altra cartella
 
-They also stay where they were, on the other disk
-Restano anche dov’erano, sull’altro disco
+The {n} copied files also stay where they were, on the other disk
+Il {n} file copiato resta anche dov’era, sull’altro disco | I {n} file copiati restano anche dov’erano, sull’altro disco
 
 Leave that one where it is
 Lascia quello dov’è

@@ -2888,8 +2888,8 @@ Paste
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} 個のファイルを移動する準備ができました。別のフォルダに貼り付けるまで、ここに残ります
 
-They also stay where they were, on the other disk
-別のディスクの元の場所にも残っています
+The {n} copied files also stay where they were, on the other disk
+コピーした {n} 個のファイルは、別のディスクの元の場所にも残っています
 
 Leave that one where it is
 それは元の場所に残す

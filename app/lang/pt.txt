@@ -2887,8 +2887,8 @@ Colar
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} arquivo pronto para ser movido. Ele fica aqui até você colá-lo em outra pasta | {n} arquivos prontos para serem movidos. Eles ficam aqui até você colá-los em outra pasta
 
-They also stay where they were, on the other disk
-Eles também ficam onde estavam, no outro disco
+The {n} copied files also stay where they were, on the other disk
+O {n} arquivo copiado também fica onde estava, no outro disco | Os {n} arquivos copiados também ficam onde estavam, no outro disco
 
 Leave that one where it is
 Deixar esse onde está

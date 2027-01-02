@@ -2888,8 +2888,8 @@ Paste
 {n} files ready to be moved. They stay here until you paste them in another folder
 {n} 个文件可以移动了。粘贴到另一个文件夹之前，它们仍留在这里
 
-They also stay where they were, on the other disk
-它们也还留在另一个磁盘上原来的位置
+The {n} copied files also stay where they were, on the other disk
+拷贝过去的 {n} 个文件也还留在另一个磁盘上原来的位置
 
 Leave that one where it is
 这个留在原处
