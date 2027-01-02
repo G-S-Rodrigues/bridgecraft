@@ -22,16 +22,23 @@ use subsetter::GlyphRemapper;
 pub const PAGE: [f32; 2] = [842.0, 595.0];
 const COLUMNS: usize = 3;
 const PER_PAGE: usize = 9;
-const CELL: [f32; 2] = [280.0, 198.0];
-const CAPTION: f32 = 20.0;
+// The layout, measured on a contact sheet that Bridge made for the owner.
+const CELL: [f32; 2] = [PAGE[0] / 3.0, 589.0 / 3.0];
+/// The room above the first row.
+const TOP: f32 = 6.0;
+/// The photo's box, at the top of its cell and in its middle across. Below it the name.
+const BOX: [f32; 2] = [272.0, 165.74];
+/// How far the line the name stands on is above the cell's lower edge.
+const BASELINE: f32 = 9.33;
 
 /// Where one photo goes: each is x, y, width and height, from the top left.
 pub struct Place { pub page: usize, pub cell: [f32; 4], pub picture: [f32; 4], pub caption: [f32; 4] }
 
 fn place(n: usize) -> Place {
     let [w, h] = CELL;
-    let (x, y) = ((n % COLUMNS) as f32 * w, (n % PER_PAGE / COLUMNS) as f32 * h);
-    Place { page: n / PER_PAGE, cell: [x, y, w, h], picture: [x, y, w, h - CAPTION], caption: [x, y + h - CAPTION, w, CAPTION] }
+    let (x, y) = ((n % COLUMNS) as f32 * w, TOP + (n % PER_PAGE / COLUMNS) as f32 * h);
+    let [wide, high] = BOX;
+    Place { page: n / PER_PAGE, cell: [x, y, w, h], picture: [x + (w - wide) / 2.0, y, wide, high], caption: [x, y + high, w, h - high] }
 }
 
 pub fn places(count: usize) -> Vec<Place> { (0..count).map(place).collect() }
@@ -77,12 +84,6 @@ impl Letters {
 
     /// How wide the text is on the page, in points. A letter that can't be written is an empty box.
     fn wide(&self, text: &str) -> f32 { text.chars().map(|c| self.thousandths(self.glyph(c).unwrap_or(0))).sum::<f32>() * SIZE / 1000.0 }
-
-    /// How far its letters go up and down, as parts of the letter size.
-    fn height(&self) -> (f32, f32) {
-        let m = self.read().metrics(Size::unscaled(), LocationRef::default());
-        (m.ascent / m.units_per_em as f32, -m.descent / m.units_per_em as f32)
-    }
 
     /// Whether the name has a letter that will be an empty box.
     pub fn lacks(&self, name: &str) -> bool { name.chars().any(|c| !fsutil::unseen(c) && self.glyph(c).is_none()) }
@@ -154,7 +155,6 @@ impl Sheet {
     fn write_page(&mut self) {
         let (id, content_id) = (self.next.bump(), self.next.bump());
         let photos = std::mem::take(&mut self.page);
-        let (ascent, descent) = self.letters.height();
         let mut content = Content::new();
         for (n, (_, size, name)) in photos.iter().enumerate() {
             let Place { picture, caption, .. } = place(n);
@@ -164,10 +164,9 @@ impl Sheet {
             content.x_object(Name(format!("P{n}").as_bytes()));
             content.restore_state();
             let glyphs: Vec<u8> = name.chars().flat_map(|c| self.glyph(c).to_be_bytes()).collect();
-            let below_top = (caption[3] - (ascent + descent) * SIZE) / 2.0 + ascent * SIZE;
             content.begin_text();
             content.set_font(NAMES, SIZE);
-            content.next_line(caption[0] + (caption[2] - self.letters.wide(name)) / 2.0, PAGE[1] - caption[1] - below_top);
+            content.next_line(caption[0] + (caption[2] - self.letters.wide(name)) / 2.0, PAGE[1] - caption[1] - caption[3] + BASELINE);
             content.show(Str(&glyphs));
             content.end_text();
         }
@@ -365,8 +364,26 @@ mod tests {
             let [x, y, w, h] = a.cell;
             assert!(x >= 0. && y >= 0. && x + w <= PAGE[0] && y + h <= PAGE[1]);
             assert!(all[..i].iter().all(|b| !overlap(a.cell, b.cell)));
-            assert_eq!((a.picture[2], a.picture[3], a.caption[3]), (280., 178., 20.));
+            assert_eq!((a.picture[2], a.picture[3]), (272., 165.74));
             assert_eq!(a.caption[1], a.picture[1] + a.picture[3]);
+        }
+    }
+
+    /// The first, a middle and the last cell, measured on the owner's own contact sheet.
+    #[test]
+    fn the_places_are_those_of_the_owners_sheet() {
+        let close = |a: &[f32], b: &[f32]| assert!(a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.1), "{a:?} for {b:?}");
+        let all = places(9);
+        for (n, x, y) in [(0, 0.0, 6.0), (4, 280.667, 202.333), (8, 561.333, 398.667)] {
+            let Place { cell, picture, caption, .. } = &all[n];
+            close(cell, &[x, y, 280.667, 196.333]);
+            close(picture, &[x + 4.333, y, 272.0, 165.74]);
+            close(caption, &[x, y + 165.74, 280.667, 30.593]);
+            // A 3:2 photo, lying and standing.
+            for (size, wide) in [([1200, 800], 248.61), ([800, 1200], 110.49)] {
+                let [left, top, w, h] = fitted(size, [picture[2], picture[3]]);
+                close(&[picture[0] + left, picture[1] + top, w, h], &[x + (280.667 - wide) / 2.0, y, wide, 165.74]);
+            }
         }
     }
 

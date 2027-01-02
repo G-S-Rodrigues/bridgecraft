@@ -186,6 +186,35 @@ fn names_stand_below_their_photos() {
     assert_eq!(read, wanted);
 }
 
+/// The photos and the names on the page, against the places measured on the owner's own contact
+/// sheet, which count from the page's bottom. A 3:2 photo keeps its true proportions.
+#[test]
+fn the_page_is_the_owners() {
+    let mut s = Sheet::new(letters(), 9).unwrap();
+    for n in 0..9 { s.add("", if n % 2 == 0 { [1200, 800] } else { [800, 1200] }, &jpeg(n)) }
+    let pdf = s.finish().unwrap();
+    let all = objects(&pdf);
+    let (mut photos, mut names) = (vec![], vec![]);
+    let content = all.values().find(|o| find(o, " Do\n").is_some()).expect("the page's content");
+    let words: Vec<String> = tokens(parts(content).1).into_iter().filter_map(|t| match t { Token::Word(w) => Some(w), Token::Text(_) => None }).collect();
+    let numbers = |end: usize, n: usize| words[end - n..end].iter().map(|w| w.parse::<f32>().unwrap()).collect::<Vec<_>>();
+    for (i, word) in words.iter().enumerate() {
+        match word.as_str() { "cm" => photos.push(numbers(i, 6)), "Td" => names.push(numbers(i, 2)), _ => {} }
+    }
+    assert_eq!((photos.len(), names.len()), (9, 9));
+    let close = |a: f32, b: f32| assert!((a - b).abs() < 0.1, "{a} for {b}");
+    for (n, column, row) in [(0, 0.0, 0.0), (4, 1.0, 1.0), (8, 2.0, 2.0), (1, 1.0, 0.0), (3, 0.0, 1.0)] {
+        let lower = 595.0 - 6.0 - (row + 1.0) * 196.333;
+        let middle = (column + 0.5) * 280.667;
+        let wide = if n % 2 == 0 { 248.61 } else { 110.49 };
+        let [w, _, _, h, x, y] = photos[n][..] else { panic!() };
+        for (a, b) in [(w, wide), (h, 165.74), (x, middle - wide / 2.0), (y, lower + 30.59)] { close(a, b) }
+        // A name with no letters starts in the exact middle.
+        close(names[n][0], middle);
+        close(names[n][1], lower + 9.33);
+    }
+}
+
 #[test]
 fn nothing_is_replaced() {
     let folder = tempfile::tempdir().unwrap();
