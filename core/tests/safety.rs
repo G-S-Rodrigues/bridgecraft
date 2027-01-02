@@ -111,7 +111,7 @@ fn a_damaged_library_is_an_error_and_a_missing_one_is_empty() {
     assert_eq!(Library::load(&file).unwrap(), library);
     fs::write(&file, "{\"favorites\": [").unwrap();
     assert!(Library::load(&file).unwrap_err().contains("damaged"));
-    // Files from other versions: unknown fields are ignored, missing ones are empty.
+    // Files from other versions: unknown fields are kept, missing ones are empty.
     fs::write(&file, "{\"later\": 1, \"favorites\": [\"/b\"]}").unwrap();
     assert_eq!(Library::load(&file).unwrap().favorites, [PathBuf::from("/b")]);
 }

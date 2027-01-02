@@ -31,6 +31,10 @@ pub struct Library {
     /// Favorites that are there from the start and that the person took off the list.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub taken_out: Vec<Place>,
+    /// What another version of BridgeCraft saved and this one doesn't know. Written back as it is.
+    /// Something new needs a name of its own: a list with a strange thing in it counts as damaged.
+    #[serde(flatten)]
+    pub later: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Library {
@@ -45,8 +49,14 @@ impl Library {
     }
     pub fn save(&self, file: &Path) -> Result<(), String> {
         make_home(file)?;
-        let b = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        let b = self.text(LARGEST)?;
         fsutil::replace_private(file, &b).map_err(|e| e.to_string())
+    }
+    /// What `save` writes. No more than `most` bytes, or the next start couldn't read it.
+    fn text(&self, most: u64) -> Result<Vec<u8>, String> {
+        let b = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        if b.len() as u64 > most { return Err(t("it is too large to read safely").into()) }
+        Ok(b)
     }
     /// Makes one change to the saved library and returns all of it. Another copy
     /// of BridgeCraft may have changed it since we last looked, so it is read
@@ -202,5 +212,69 @@ mod tests {
         assert_eq!((&old.droplets, &old.color_folder, &old.taken_out), (&vec![PathBuf::from("/d")], &Some(PathBuf::from("/e")), &vec![]));
         old.save(&file).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    }
+    #[test]
+    fn what_another_version_saved_is_kept() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("library.json");
+        let before = r#"{
+  "favorites": [
+    "/a"
+  ],
+  "recent": [
+    "/b"
+  ],
+  "collections": {
+    "Best": [
+      "/c"
+    ]
+  },
+  "droplets": [
+    "/d"
+  ],
+  "color_folder": "/e",
+  "taken_out": [
+    "computer",
+    {
+      "folder": "/f"
+    }
+  ],
+  "later_list": [
+    "one",
+    2
+  ],
+  "later_object": {
+    "count": 3,
+    "name": "two",
+    "nothing": null
+  }
+}"#;
+        std::fs::write(&file, before).unwrap();
+        Library::load(&file).unwrap().save(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+        Library::update(&file, |l| l.favorites.clear()).unwrap();
+        let cleared = before.replace("[\n    \"/a\"\n  ]", "[]");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), cleared);
+        Library::update(&file, |_| {}).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), cleared);
+    }
+    /// Skipped, it would be gone at the next save.
+    #[test]
+    fn a_strange_entry_never_costs_the_library() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("library.json");
+        let before = format!(r#"{{"favorites": ["/a"], "later": {}{}}}"#, "[".repeat(200), "]".repeat(200));
+        std::fs::write(&file, &before).unwrap();
+        let loaded = Library::load(&file);
+        assert!(loaded.as_ref().is_err_and(|e| e.contains("damaged")), "{loaded:?}");
+        assert!(Library::update(&file, |l| l.favorites.clear()).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    }
+    #[test]
+    fn no_more_is_saved_than_can_be_read() {
+        let library: Library = serde_json::from_str(r#"{"later": "entry"}"#).unwrap();
+        let refused = library.text(10);
+        assert!(refused.as_ref().is_err_and(|e| e.contains("too large")), "{refused:?}");
+        assert!(String::from_utf8(library.text(LARGEST).unwrap()).unwrap().contains("\"later\": \"entry\""));
     }
 }
