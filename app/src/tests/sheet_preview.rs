@@ -155,7 +155,8 @@ fn pages_turn() {
     for _ in 0..5 {
         s.frame(&mut b, vec![egui::Event::Key { key: Key::PageDown, physical_key: None, pressed: true, repeat: true, modifiers: Modifiers::NONE }]);
     }
-    let last: Vec<PathBuf> = b.sheet_photos()[45..54].iter().map(|e| e.path.clone()).collect();
+    // Page 7 may be asked for already, if page 6 was made between two frames.
+    let last: Vec<PathBuf> = b.sheet_photos()[45..].iter().map(|e| e.path.clone()).collect();
     let around: Vec<PathBuf> = b.sheet_photos()[36..].iter().map(|e| e.path.clone()).collect();
     let (asked, waiting) = b.thumbs.of_sheet();
     assert!(waiting.iter().all(|p| last.contains(p)), "{waiting:?}");
@@ -299,6 +300,9 @@ fn it_follows_the_files() {
     ask(&mut b);
     // Every frame that may bring a picture is looked at, so that its colour is known.
     wait(&s, &mut b, "the first page", |s, b| colours(s, b, &mut seen).len() == 9);
+    // The second page's pictures are on their way: a frame that brings one has to be looked at too.
+    let next: Vec<PathBuf> = b.sheet_photos()[9..].iter().map(|e| e.path.clone()).collect();
+    wait(&s, &mut b, "the next page", |s, b| { colours(s, b, &mut seen); next.iter().all(|p| b.thumbs.sheet_made(p)) });
     key(&s, &mut b, Key::PageDown);
     wait(&s, &mut b, "the second page", |s, b| colours(s, b, &mut seen).len() == 2);
     on_page(&s, &mut b, 2, 2);
@@ -340,7 +344,11 @@ fn it_costs_nothing_closed() {
     s.rest(&mut b);
     let of_the_sheet = |s: &Screen| s.ctx.tex_manager().read().allocated().filter(|(_, m)| m.resolution[0] == 778).count();
     let own_font = |s: &Screen| s.ctx.fonts(|f| f.definitions().font_data.contains_key("sheet"));
+    // The grid keeps no large photo by itself, and nothing would show if there were none to lose.
+    b.thumbs.keep_at_most(1 << 30);
+    b.thumbs.keep_one(d.join("kept"), egui::ColorImage::filled([64, 64], Color32::BLACK));
     let before = (b.thumbs.kept_photos(), b.thumbs.kept_bytes(), b.thumbs.requests());
+    assert!(before.0 > 0 && before.1 > 0);
     assert!(!own_font(&s));
     ask(&mut b);
     there(&s, &mut b, 2);
