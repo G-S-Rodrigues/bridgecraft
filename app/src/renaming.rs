@@ -24,11 +24,66 @@ type Plan = Result<Vec<Step>, String>;
 /// The field ends here, so that a number never has to be used a second time.
 const MOST: usize = 999_999_999;
 
-pub struct RenameBox { pub pattern: String, pub start: usize, /** Each photo's name is written into it first. */ pub keep: bool, /** The number as the library has it. A field that differs was typed in. */ known: usize, /** The number the last rename began with, and the one after it. */ began: Option<(usize, usize)>, preview: Option<Preview> }
-impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, keep: false, known: 1, began: None, preview: None } } }
+pub struct RenameBox { pub pattern: String, pub start: usize, /** Each photo's name is written into it first. */ pub keep: bool, /** The number as the library has it. A field that differs was typed in. */ known: usize, /** The number the last rename began with, and the one after it. */ began: Option<(usize, usize)>, /** The pattern as the rows of the window, read anew whenever it isn't what they say. */ pub rows: Vec<Piece>, preview: Option<Preview> }
+impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, keep: false, known: 1, began: None, rows: vec![], preview: None } } }
 
-/// What the buttons put at the end of the new name.
-pub fn pieces() -> [(&'static str, &'static str); 2] { [(t("Add number"), "{n:3}"), (t("Add current name"), "{name}")] }
+/// What a row can be besides text, by name and by what it puts in the pattern.
+pub fn pieces() -> [(&'static str, &'static str); 2] { [(t("Sequence number"), "{n:3}"), (t("Current name"), "{name}")] }
+
+/// How wide the buttons at the right are, and the menu of kinds in a row.
+const BUTTONS: f32 = 150.0;
+const KIND: f32 = 170.0;
+
+/// The rows of a pattern. One that can't be read is one row of text.
+fn rows_of(pattern: &str) -> Vec<Piece> {
+    match rename::pieces(pattern) {
+        Ok(rows) if !rows.is_empty() => rows,
+        _ => vec![Piece::Text(pattern.into())],
+    }
+}
+
+fn headed(ui: &mut Ui, words: &str) {
+    ui.horizontal(|ui| {
+        ui.strong(words);
+        ui.add(egui::Separator::default().horizontal());
+    });
+}
+
+/// The controls of one row: its kind, and what goes with that. One number serves all of them.
+fn row(ui: &mut Ui, row: &mut Piece, start: &mut usize) {
+    let text = matches!(row, Piece::Text(_));
+    let chosen = pieces().into_iter().find_map(|(what, code)| {
+        let kind = rename::pieces(code).ok()?.pop()?;
+        (std::mem::discriminant(&kind) == std::mem::discriminant(row)).then_some(what)
+    });
+    egui::ComboBox::from_id_salt("kind").width(KIND).selected_text(chosen.unwrap_or_else(|| t("Text"))).show_ui(ui, |ui| {
+        if ui.selectable_label(text, t("Text")).clicked() && !text { *row = Piece::Text(String::new()) }
+        for (what, code) in pieces() {
+            if ui.selectable_label(chosen == Some(what), what).clicked() && chosen != Some(what) {
+                if let Some(kind) = rename::pieces(code).ok().and_then(|mut all| all.pop()) { *row = kind }
+            }
+        }
+    });
+    match row {
+        // Plus and minus keep their room.
+        Piece::Text(s) => { ui.add(egui::TextEdit::singleline(s).hint_text(t("Text to add")).desired_width((ui.available_width() - 72.0).max(60.0))); }
+        Piece::Number(width) => {
+            ui.add(egui::DragValue::new(start).speed(0.0).range(0..=MOST));
+            // A number without a width is as wide as one digit.
+            let digits = width.unwrap_or(1).max(1);
+            egui::ComboBox::from_id_salt("digits").width(90.0).selected_text(tn("{n} digit", "{n} digits", digits)).show_ui(ui, |ui| {
+                for d in 1..=6 { if ui.selectable_label(*width == Some(d), tn("{n} digit", "{n} digits", d)).clicked() { *width = Some(d) } }
+            });
+        }
+        Piece::Name => {}
+    }
+}
+
+fn sign(ui: &mut Ui, enabled: bool, sign: &str, name: &'static str) -> bool {
+    let button = ui.add_enabled(enabled, egui::Button::new(sign).min_size(egui::vec2(24.0, 0.0)));
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
+    button.clicked()
+}
 
 /// Whether the names of this pattern use the number.
 fn numbered(pattern: &str) -> bool { rename::pieces(pattern).is_ok_and(|all| all.iter().any(|p| matches!(p, Piece::Number(_)))) }
@@ -312,13 +367,30 @@ impl Bridge {
 
     pub fn rename_box(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         self.take_number();
-        ui.horizontal(|ui| { ui.label(t("New name")); ui.text_edit_singleline(&mut self.forms.rename.pattern); });
-        ui.horizontal(|ui| { ui.label(t("Start at")); ui.add(egui::DragValue::new(&mut self.forms.rename.start).speed(0.0).range(0..=MOST)); });
-        ui.horizontal(|ui| for (what, code) in pieces() { if ui.button(what).clicked() { self.forms.rename.pattern.push_str(code) } });
-        ui.weak(t("{name} is the current name, {n} counts up, {n:3} counts 001, 002…"));
+        let r = &mut self.forms.rename;
+        if r.rows.is_empty() || rename::text(&r.rows) != r.pattern { r.rows = rows_of(&r.pattern) }
+        // The buttons take their width first, and the rest scrolls if the window is low.
+        let left = ui.available_width() - BUTTONS - ui.spacing().item_spacing.x;
+        let height = ui.ctx().content_rect().height() - 90.0;
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(left);
+                egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink([false, true]).show(ui, |ui| self.rename_sections(ui));
+            });
+            ui.vertical(|ui| {
+                ui.set_width(BUTTONS);
+                ui.vertical_centered_justified(|ui| self.rename_buttons(ui, acts));
+            });
+        });
+    }
+
+    fn rename_sections(&mut self, ui: &mut Ui) {
+        headed(ui, t("New names"));
+        self.rename_rows(ui);
+        headed(ui, t("Options"));
         ui.checkbox(&mut self.forms.rename.keep, t("Keep the original name in the photo"));
         ui.weak(t("Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs."));
-        ui.separator();
+        headed(ui, t("Preview"));
         let waits = self.reading_words();
         // Photos that the date order couldn't place are numbered all the same, so they are said here.
         let dates = if self.waits_for_dates() { String::new() } else { self.date_order_words() };
@@ -329,12 +401,31 @@ impl Bridge {
                 first_few(ui, s.iter().map(|x| tr!("{from}  to  {to}", from = file_name(&x.from), to = file_name(&x.to)).into()));
                 ui.add_space(6.0);
                 if let Some(dates) = dates.strip_prefix(". ") { ui.weak(dates); }
-                match waits {
-                    Some(why) => { ui.weak(why); }
-                    None => if ui.button(tn("Rename {n} file", "Rename {n} files", s.len())).clicked() { acts.push(Act::Rename) },
-                }
+                if let Some(why) = waits { ui.weak(why); }
             }
         }
+    }
+
+    fn rename_rows(&mut self, ui: &mut Ui) {
+        let RenameBox { rows, start, pattern, .. } = &mut self.forms.rename;
+        let (one, mut add, mut remove) = (rows.len() == 1, None, None);
+        for (i, piece) in rows.iter_mut().enumerate() {
+            ui.push_id(i, |ui| ui.horizontal(|ui| {
+                row(ui, piece, start);
+                if sign(ui, !one, "−", t("Remove this row")) { remove = Some(i) }
+                if sign(ui, true, "+", t("Add a row")) { add = Some(i + 1) }
+            }));
+        }
+        if let Some(i) = add { rows.insert(i, Piece::Text(String::new())) }
+        if let Some(i) = remove { rows.remove(i); }
+        *pattern = rename::text(rows);
+    }
+
+    /// The buttons at the right. The plan was made for the preview, which is drawn first.
+    fn rename_buttons(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        let files = match self.forms.rename.preview.as_ref().map(|p| &p.plan) { Some(Ok(steps)) => steps.len(), _ => 0 };
+        if files > 0 && self.reading_words().is_none() && ui.button(tn("Rename {n} file", "Rename {n} files", files)).clicked() { acts.push(Act::Rename) }
+        crate::dialogs::cancel(ui, acts);
     }
 }
 

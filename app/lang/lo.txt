@@ -1203,12 +1203,6 @@ New collection
 Starts with the files you have selected.
 ເລີ່ມດ້ວຍໄຟລທີ່ທ່ານເລືອກໄວ້
 
-Add number
-ເພີ່ມຕົວເລກ
-
-Add current name
-ເພີ່ມຊື່ປັດຈຸບັນ
-
 Restored {n} files
 ກູ້ຄືນ {n} ໄຟລແລ້ວ
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 ບັນທຶກລຳດັບຂອງທ່ານເອງບໍ່ໄດ້: {why}
-
-New name
-ຊື່ໃໝ່
-
-Start at
-ເລີ່ມທີ່
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} ແມ່ນຊື່ປັດຈຸບັນ {n} ນັບຂຶ້ນໄປ {n:3} ນັບເປັນ 001, 002…
 
 Select some files first.
 ເລືອກໄຟລກ່ອນ
@@ -2811,3 +2796,30 @@ Saved {photos} on {pages} in “{name}”
 
 Save without them
 ບັນທຶກໂດຍບໍ່ລວມຮູບເຫຼົ່ານັ້ນ
+
+New names
+ຊື່ໃໝ່
+
+Text
+ຂໍ້ຄວາມ
+
+Sequence number
+ເລກລຳດັບ
+
+Current name
+ຊື່ປັດຈຸບັນ
+
+{n} digits
+{n} ຕົວເລກ
+
+Options
+ຕົວເລືອກ
+
+Text to add
+ຂໍ້ຄວາມທີ່ຈະເພີ່ມ
+
+Add a row
+ເພີ່ມແຖວ
+
+Remove this row
+ເອົາແຖວນີ້ອອກ

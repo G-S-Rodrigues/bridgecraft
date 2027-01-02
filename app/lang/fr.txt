@@ -1203,12 +1203,6 @@ Nouvelle collection
 Starts with the files you have selected.
 Commence avec les fichiers que vous avez sélectionnés.
 
-Add number
-Ajouter un numéro
-
-Add current name
-Ajouter le nom actuel
-
 Restored {n} files
 {n} fichier restauré | {n} fichiers restaurés
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 Votre ordre n'a pas pu être enregistré : {why}
-
-New name
-Nouveau nom
-
-Start at
-Commencer à
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} est le nom actuel, {n} compte en montant, {n:3} compte 001, 002…
 
 Select some files first.
 Sélectionnez d'abord des fichiers.
@@ -2811,3 +2796,30 @@ Impossible d'afficher {n} photo | Impossible d'afficher {n} photos
 
 Save without them
 Enregistrer sans elles
+
+New names
+Nouveaux noms
+
+Text
+Texte
+
+Sequence number
+Numéro de séquence
+
+Current name
+Nom actuel
+
+{n} digits
+{n} chiffre | {n} chiffres
+
+Options
+Options
+
+Text to add
+Texte à ajouter
+
+Add a row
+Ajouter une ligne
+
+Remove this row
+Retirer cette ligne

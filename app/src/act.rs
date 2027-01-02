@@ -188,7 +188,11 @@ impl Bridge {
         self.forms.dialog = d;
         if d == Dialog::NewFolder { self.forms.new_folder.clear() }
         // Changes nothing, but reads the saved library again: another open copy may have counted on.
-        if d == Dialog::Rename { self.change_library(|_| {}) }
+        if d == Dialog::Rename {
+            self.change_library(|_| {});
+            // Read from the pattern anew, so that a number typed as a code gets its own row.
+            self.forms.rename.rows.clear();
+        }
     }
 
     fn set_review(&mut self, on: bool) {

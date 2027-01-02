@@ -1203,12 +1203,6 @@ Bộ sưu tập mới
 Starts with the files you have selected.
 Bắt đầu với các tệp bạn đã chọn.
 
-Add number
-Thêm số
-
-Add current name
-Thêm tên hiện tại
-
 Restored {n} files
 Đã khôi phục {n} tệp
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 Không thể lưu thứ tự riêng của bạn: {why}
-
-New name
-Tên mới
-
-Start at
-Bắt đầu từ
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} là tên hiện tại, {n} đếm tăng dần, {n:3} đếm 001, 002…
 
 Select some files first.
 Hãy chọn vài tệp trước.
@@ -2811,3 +2796,30 @@ Không thể hiển thị {n} ảnh
 
 Save without them
 Lưu mà không có những ảnh đó
+
+New names
+Tên mới
+
+Text
+Văn bản
+
+Sequence number
+Số thứ tự
+
+Current name
+Tên hiện tại
+
+{n} digits
+{n} chữ số
+
+Options
+Tùy chọn
+
+Text to add
+Văn bản cần thêm
+
+Add a row
+Thêm hàng
+
+Remove this row
+Bỏ hàng này

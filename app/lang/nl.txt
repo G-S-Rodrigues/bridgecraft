@@ -1203,12 +1203,6 @@ Nieuwe verzameling
 Starts with the files you have selected.
 Begint met de bestanden die je hebt geselecteerd.
 
-Add number
-Nummer toevoegen
-
-Add current name
-Huidige naam toevoegen
-
 Restored {n} files
 {n} bestand hersteld | {n} bestanden hersteld
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 Je eigen volgorde kon niet worden opgeslagen: {why}
-
-New name
-Nieuwe naam
-
-Start at
-Beginnen bij
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} is de huidige naam, {n} telt op, {n:3} telt 001, 002…
 
 Select some files first.
 Selecteer eerst een paar bestanden.
@@ -2811,3 +2796,30 @@ Saved {photos} on {pages} in “{name}”
 
 Save without them
 Opslaan zonder deze
+
+New names
+Nieuwe namen
+
+Text
+Tekst
+
+Sequence number
+Volgnummer
+
+Current name
+Huidige naam
+
+{n} digits
+{n} cijfer | {n} cijfers
+
+Options
+Opties
+
+Text to add
+Toe te voegen tekst
+
+Add a row
+Rij toevoegen
+
+Remove this row
+Deze rij verwijderen

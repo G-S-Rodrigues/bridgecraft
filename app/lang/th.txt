@@ -1203,12 +1203,6 @@ New collection
 Starts with the files you have selected.
 เริ่มด้วยไฟล์ที่คุณเลือกไว้
 
-Add number
-เพิ่มตัวเลข
-
-Add current name
-เพิ่มชื่อปัจจุบัน
-
 Restored {n} files
 กู้คืน {n} ไฟล์แล้ว
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 บันทึกลำดับของคุณเองไม่ได้: {why}
-
-New name
-ชื่อใหม่
-
-Start at
-เริ่มที่
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} คือชื่อปัจจุบัน {n} นับขึ้นไป {n:3} นับเป็น 001, 002…
 
 Select some files first.
 เลือกไฟล์ก่อน
@@ -2811,3 +2796,30 @@ Saved {photos} on {pages} in “{name}”
 
 Save without them
 บันทึกโดยไม่รวมภาพเหล่านั้น
+
+New names
+ชื่อใหม่
+
+Text
+ข้อความ
+
+Sequence number
+ลำดับเลข
+
+Current name
+ชื่อปัจจุบัน
+
+{n} digits
+{n} หลัก
+
+Options
+ตัวเลือก
+
+Text to add
+ข้อความที่จะเพิ่ม
+
+Add a row
+เพิ่มแถว
+
+Remove this row
+ลบแถวนี้

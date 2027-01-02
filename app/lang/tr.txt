@@ -1203,12 +1203,6 @@ Yeni koleksiyon
 Starts with the files you have selected.
 Seçtiğiniz dosyalarla başlar.
 
-Add number
-Numara ekle
-
-Add current name
-Geçerli adı ekle
-
 Restored {n} files
 {n} dosya geri yüklendi | {n} dosya geri yüklendi
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 Kendi sıralamanız kaydedilemedi: {why}
-
-New name
-Yeni ad
-
-Start at
-Başlangıç
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} geçerli ad, {n} sayar, {n:3} şöyle sayar: 001, 002…
 
 Select some files first.
 Önce birkaç dosya seçin.
@@ -2811,3 +2796,30 @@ Saved {photos} on {pages} in “{name}”
 
 Save without them
 Onlar olmadan kaydet
+
+New names
+Yeni adlar
+
+Text
+Metin
+
+Sequence number
+Sıra numarası
+
+Current name
+Geçerli ad
+
+{n} digits
+{n} basamak | {n} basamak
+
+Options
+Seçenekler
+
+Text to add
+Eklenecek metin
+
+Add a row
+Satır ekle
+
+Remove this row
+Bu satırı kaldır

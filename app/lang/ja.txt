@@ -1203,12 +1203,6 @@ New collection
 Starts with the files you have selected.
 選択中のファイルから始めます。
 
-Add number
-番号を追加
-
-Add current name
-現在の名前を追加
-
 Restored {n} files
 {n} 個のファイルを元に戻しました
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 並び順を保存できませんでした: {why}
-
-New name
-新しい名前
-
-Start at
-開始番号
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} は現在の名前、{n} は番号が増えていき、{n:3} は 001、002…
 
 Select some files first.
 先にファイルを選択してください。
@@ -2812,3 +2797,30 @@ Saved {photos} on {pages} in “{name}”
 
 Save without them
 それらを除いて保存
+
+New names
+新しい名前
+
+Text
+テキスト
+
+Sequence number
+番号
+
+Current name
+現在の名前
+
+{n} digits
+{n} けた
+
+Options
+オプション
+
+Text to add
+追加するテキスト
+
+Add a row
+行を追加
+
+Remove this row
+この行を削除

@@ -1203,12 +1203,6 @@ Nowa kolekcja
 Starts with the files you have selected.
 Zaczyna się od zaznaczonych plików.
 
-Add number
-Dodaj numer
-
-Add current name
-Dodaj bieżącą nazwę
-
 Restored {n} files
 Przywrócono {n} plik | Przywrócono {n} pliki | Przywrócono {n} plików
 
@@ -1217,15 +1211,6 @@ Zmieniono nazwę {n} pliku | Zmieniono nazwy {n} plików | Zmieniono nazwy {n} p
 
 Your own order couldn't be saved: {why}
 Nie udało się zapisać Twojej kolejności: {why}
-
-New name
-Nowa nazwa
-
-Start at
-Zacznij od
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} to bieżąca nazwa, {n} liczy w górę, {n:3} liczy 001, 002…
 
 Select some files first.
 Najpierw zaznacz kilka plików.
@@ -2811,3 +2796,30 @@ Nie można pokazać {n} zdjęcia | Nie można pokazać {n} zdjęć | Nie można 
 
 Save without them
 Zapisz bez nich
+
+New names
+Nowe nazwy
+
+Text
+Tekst
+
+Sequence number
+Numer kolejny
+
+Current name
+Bieżąca nazwa
+
+{n} digits
+{n} cyfra | {n} cyfry | {n} cyfr
+
+Options
+Opcje
+
+Text to add
+Tekst do dodania
+
+Add a row
+Dodaj wiersz
+
+Remove this row
+Usuń ten wiersz

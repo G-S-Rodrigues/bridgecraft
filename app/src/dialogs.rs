@@ -42,7 +42,12 @@ impl Bridge {
         };
         let mut open = true;
         egui::Window::new(title).id(egui::Id::unique(("dialog", std::mem::discriminant(&self.forms.dialog)))).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.set_width(if self.forms.dialog == Dialog::Duplicates && self.duplicates.is_wide() { crate::duplicates::WIDE } else { 430.0 });
+            ui.set_width(match self.forms.dialog {
+                Dialog::Duplicates if self.duplicates.is_wide() => crate::duplicates::WIDE,
+                // No wider than there is room for, which is less with everything larger.
+                Dialog::Rename => (ctx.content_rect().width() - 48.0).min(680.0),
+                _ => 430.0,
+            });
             match self.forms.dialog {
                 Dialog::Rename => self.rename_box(ui, acts),
                 Dialog::PutBack => self.put_back_box(ui, acts),
