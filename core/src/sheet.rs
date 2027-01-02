@@ -1,5 +1,5 @@
 //! The contact sheet: a PDF of the photos, nine to a page, with their names.
-use crate::{disk, entry, fsutil, pictures, tr};
+use crate::{disk, embedded, entry, fsutil, pictures, tr};
 use crate::icons::Session;
 use crate::entry::{ext_of, Stamp};
 use crate::files;
@@ -21,7 +21,7 @@ use subsetter::GlyphRemapper;
 /// A4, lying down, in points.
 pub const PAGE: [f32; 2] = [842.0, 595.0];
 const COLUMNS: usize = 3;
-const PER_PAGE: usize = 9;
+pub const PER_PAGE: usize = 9;
 // The layout, measured on a contact sheet that Bridge made for the owner.
 const CELL: [f32; 2] = [PAGE[0] / 3.0, 589.0 / 3.0];
 /// The room above the first row.
@@ -53,7 +53,7 @@ pub fn fitted(photo: [u32; 2], cell: [f32; 2]) -> [f32; 4] {
 }
 
 /// The size of a name's letters, which is never made smaller.
-const SIZE: f32 = 16.0;
+pub const SIZE: f32 = 16.0;
 
 /// The font the names are written with.
 pub struct Letters { font: Vec<u8> }
@@ -87,6 +87,18 @@ impl Letters {
 
     /// Whether the name has a letter that will be an empty box.
     pub fn lacks(&self, name: &str) -> bool { name.chars().any(|c| !fsutil::unseen(c) && self.glyph(c).is_none()) }
+
+    /// The font itself, for who draws the names elsewhere.
+    pub fn font(&self) -> &[u8] { &self.font }
+
+    /// The name below the n-th photo as it is written, and where its line starts: from the page's top left.
+    pub fn line(&self, n: usize, name: &str) -> (String, [f32; 2]) {
+        let Place { caption, .. } = place(n);
+        // Less than the cell, so that two long names side by side don't read as one.
+        let name = self.cut(name, CELL[0] - 8.0);
+        let start = [caption[0] + (caption[2] - self.wide(&name)) / 2.0, caption[1] + caption[3] - BASELINE];
+        (name, start)
+    }
 
     /// The name as it is written: its middle becomes "…" until it is no wider than `wide`.
     /// The end stays, which is what tells files apart.
@@ -153,9 +165,7 @@ impl Sheet {
         image.width(size[0] as i32).height(size[1] as i32).bits_per_component(8);
         image.color_space().icc_based(PROFILE);
         image.finish();
-        // Less than the cell, so that two long names side by side don't read as one.
-        let name = self.letters.cut(name, CELL[0] - 8.0);
-        self.page.push((picture, size, name));
+        self.page.push((picture, size, name.into()));
         if self.page.len() == PER_PAGE { self.write_page() }
     }
 
@@ -164,7 +174,8 @@ impl Sheet {
         let photos = std::mem::take(&mut self.page);
         let mut content = Content::new();
         for (n, (_, size, name)) in photos.iter().enumerate() {
-            let Place { picture, caption, .. } = place(n);
+            let Place { picture, .. } = place(n);
+            let (name, start) = self.letters.line(n, name);
             let [x, y, w, h] = fitted(*size, [picture[2], picture[3]]);
             content.save_state();
             content.transform([w, 0.0, 0.0, h, picture[0] + x, PAGE[1] - picture[1] - y - h]);
@@ -173,7 +184,7 @@ impl Sheet {
             let glyphs: Vec<u8> = name.chars().flat_map(|c| self.glyph(c).to_be_bytes()).collect();
             content.begin_text();
             content.set_font(NAMES, SIZE);
-            content.next_line(caption[0] + (caption[2] - self.letters.wide(name)) / 2.0, PAGE[1] - caption[1] - caption[3] + BASELINE);
+            content.next_line(start[0], PAGE[1] - start[1]);
             content.show(Str(&glyphs));
             content.end_text();
         }
@@ -299,12 +310,22 @@ fn try_folder(folder: &Path) -> io::Result<()> {
     done
 }
 
+/// The photo as the sheet shows it, at most `SIDE` long: for the PDF, and for the preview of it.
+pub fn shown(path: &Path) -> pictures::Ours {
+    let jpg = matches!(ext_of(path).as_str(), "jpg" | "jpeg");
+    // The picture that the camera put behind a JPG, where there can be no doubt about it.
+    if let Some(o) = jpg.then(|| embedded::of_jpg(path, SIDE)).flatten() { return pictures::Ours::Done(Some(pictures::finished(o, SIDE))) }
+    match pictures::decode_ourselves(path, SIDE) {
+        // Windows may answer for a JPG with the small picture inside it, which must never be exported.
+        pictures::Ours::AskSystem if jpg => pictures::Ours::Done(None),
+        other => other,
+    }
+}
+
 /// The photo as a JPEG and its size in pixels. None if it can't be shown.
 fn picture(session: &Session, path: &Path) -> Option<([u32; 2], Vec<u8>)> {
-    let img = match pictures::decode_ourselves(path, SIDE) {
+    let img = match shown(path) {
         pictures::Ours::Done(img) => img?,
-        // Windows may answer for a JPG with the small picture inside it, which must never be exported.
-        pictures::Ours::AskSystem if matches!(ext_of(path).as_str(), "jpg" | "jpeg") => return None,
         pictures::Ours::AskSystem => pictures::decode_by_system(session, path, SIDE)?,
     };
     Some(([img.width(), img.height()], pictures::flat_jpeg(&img, QUALITY).ok()?))

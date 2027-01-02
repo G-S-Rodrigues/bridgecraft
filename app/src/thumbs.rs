@@ -7,6 +7,7 @@ use crate::ahead::{self, Ahead, Watch};
 use bridgecraft_core::clock::Instant;
 use bridgecraft_core::kept::Kept;
 use bridgecraft_core::meta::turn;
+use bridgecraft_core::sheet::{self, SIDE};
 use bridgecraft_core::rename::Step;
 use bridgecraft_core::pictures::{self, can_show, Ours};
 use eframe::egui::{self, ColorImage, Rect, TextureFilter, TextureHandle, TextureOptions};
@@ -645,6 +646,35 @@ impl Thumbs {
     #[cfg(test)]
     pub fn decoded(&self) -> Vec<(PathBuf, u32)> { self.queue.0.lock().unwrap().decoded.clone() }
 
+    /// Lets go of the sheet's pictures of all photos but these, ready or waiting.
+    pub fn keep_sheet(&mut self, keep: &[PathBuf]) {
+        let gone = |key: &Key| key.1 == Want::Picture(SIDE) && !keep.contains(&key.0);
+        let mut queue = self.queue.0.lock().unwrap();
+        let Jobs { new, system, bar, ahead, .. } = &mut *queue;
+        for line in [new, system, bar, ahead] { line.retain(|job| !gone(&job.key)) }
+        drop(queue);
+        self.slots.retain(|key, _| !gone(key));
+    }
+
+    /// The photos whose sheet picture is ready or asked for, and those of them that still wait in line.
+    #[cfg(test)]
+    pub fn of_sheet(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let of = |key: &Key| (key.1 == Want::Picture(SIDE)).then(|| key.0.clone());
+        (self.slots.keys().filter_map(of).collect(), self.queue.0.lock().unwrap().new.iter().filter_map(|j| of(&j.key)).collect())
+    }
+
+    /// Whether this photo's sheet picture has arrived, or can't be made.
+    pub fn sheet_made(&self, path: &Path) -> bool {
+        self.slots.get(&(path.to_path_buf(), Want::Picture(SIDE))).is_some_and(|s| !matches!(s.pic, Pic::Loading))
+    }
+
+    /// The small or large picture of this photo that is a texture already. Asks for nothing, makes none
+    /// and doesn't count as use.
+    pub fn ready(&self, path: &Path) -> Option<&TextureHandle> {
+        let (_, key) = self.first_ready(path, [SHARP, THUMB, PREVIEW])?;
+        if let Pic::Ready(t) = &self.slots.get(&key)?.pic { Some(t) } else { None }
+    }
+
     /// A picture that was made before. Asks for nothing.
     pub fn had(&mut self, path: &Path) -> Option<&TextureHandle> {
         let clock = self.clock;
@@ -887,8 +917,9 @@ impl Thumbs {
             let beside_large = matches!(key.1, Want::Picture(side) if Some(side) == self.small) && (only || self.ahead.large(&key.0).is_some()
                 || self.slots.get(&(key.0.clone(), Want::Picture(PREVIEW))).is_some_and(|s| s.request == request));
             let Some(slot) = self.slots.get(&key).filter(|s| s.request == request) else { continue };
-            // A picture that can't be made again is better old than missing.
-            if img.is_none() && matches!(slot.pic, Pic::Ready(_) | Pic::Pieces(..)) { continue }
+            // A picture that can't be made again is better old than missing. Not the sheet's: the PDF leaves
+            // such a photo out.
+            if img.is_none() && key.1 != Want::Picture(SIDE) && matches!(slot.pic, Pic::Ready(_) | Pic::Pieces(..)) { continue }
             // Icons are often drawn far smaller than they are; mipmaps keep them smooth.
             let how = if key.1 == Want::Icon { TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear)) } else { TextureOptions::LINEAR };
             let pic = match img {
@@ -1082,6 +1113,8 @@ fn work(worker: Worker, queue: &(Mutex<Jobs>, Condvar), results: &mpsc::Sender<M
         let done = std::panic::catch_unwind(|| match job.key.1 {
             Want::Icon => Ours::Done(session.icon(&job.from, ICON)),
             Want::Picture(side) if task == Task::AskSystem => Ours::Done(pictures::decode_by_system(&session, &job.from, side)),
+            // The contact sheet's own: what the PDF gets.
+            Want::Picture(SIDE) => sheet::shown(&job.from),
             Want::Picture(side) => pictures::decode_ourselves(&job.from, side),
         }).unwrap_or(Ours::Done(None));
         let slow = start.elapsed() > SLOW;
@@ -1161,6 +1194,87 @@ fn next(worker: Worker, queue: &(Mutex<Jobs>, Condvar), most: u64) -> (Job, Task
 mod tests {
     use super::*;
     use std::io::Write;
+
+    include!("../../core/tests/common/jpg_inside.rs");
+
+    #[test]
+    fn the_sheet_gets_its_own_picture() {
+        const OWN: [u8; 3] = [30, 160, 60];
+        const INSIDE: [u8; 3] = [200, 40, 40];
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.jpg");
+        std::fs::write(&p, with_inside(&plain(1200, 800, OWN), &[(0x01_0002, &plain(900, 600, INSIDE))]).0).unwrap();
+        let ctx = egui::Context::default();
+        let mut t = Thumbs::new(&ctx, None);
+        let mut pixels = HashMap::new();
+        let mut colour = |t: &mut Thumbs, side| {
+            let mut id = None;
+            wait_for("the picture", || {
+                t.update(&ctx);
+                if let Pic::Ready(texture) = t.get(&p, side) { id = Some(texture.id()) }
+                id.is_some()
+            });
+            let mut changes = ctx.tex_manager().write().take_delta();
+            for (id, deltas) in &changes.set {
+                for delta in deltas {
+                    let egui::ImageData::Color(img) = &delta.image;
+                    if let Some(middle) = img.pixels().get(img.pixels().len() / 2 + img.width() / 2) { pixels.insert(*id, *middle); }
+                }
+            }
+            changes.clear();
+            let c = pixels[&id.unwrap()];
+            [c.r(), c.g(), c.b()]
+        };
+        let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 6);
+        let (sheet, grid) = (colour(&mut t, SIDE), colour(&mut t, SHARP));
+        assert!(near(sheet, INSIDE), "the sheet's: {sheet:?}");
+        assert!(near(grid, OWN), "the grid's: {grid:?}");
+
+        // One that can't be made again isn't shown old: the PDF leaves such a photo out.
+        assert!(matches!(t.get(&p, SIDE), Pic::Ready(_)), "it is in sight");
+        std::fs::write(&p, "only some words").unwrap();
+        t.refresh(&p);
+        wait_for("the damage", || {
+            t.update(&ctx);
+            let all_done = t.queue.0.lock().unwrap().new.is_empty();
+            all_done && matches!(t.get(&p, SIDE), Pic::Failed)
+        });
+    }
+
+    #[test]
+    fn pages_gone_by_are_not_made() {
+        let mut t = without_workers();
+        let ctx = egui::Context::default();
+        let page = |from: u32| (from..from + 9).map(|n| PathBuf::from(format!("{n}.jpg"))).collect::<Vec<_>>();
+        t.get(Path::new("0.jpg"), SHARP);
+        for p in page(0) { t.get(&p, SIDE); }
+        let ready = Pic::Ready(ctx.load_texture("t", ColorImage::new([1, 1], vec![egui::Color32::BLACK]), TextureOptions::LINEAR));
+        t.slots.insert(("ready.jpg".into(), Want::Picture(SIDE)), Slot { pic: ready, used: 0, request: 0 });
+        t.get(Path::new("9.jpg"), SIDE);
+        let waiting = |t: &Thumbs| t.queue.0.lock().unwrap().new.iter().map(|j| j.key.clone()).collect::<Vec<_>>();
+        let grid = (PathBuf::from("0.jpg"), Want::Picture(SHARP));
+
+        t.keep_sheet(&page(9));
+        assert_eq!(waiting(&t), [grid.clone(), ("9.jpg".into(), Want::Picture(SIDE))]);
+        assert_eq!(t.slots.len(), 2, "nothing of the first page is remembered, ready or not");
+        t.keep_sheet(&[]);
+        assert_eq!(waiting(&t), std::slice::from_ref(&grid));
+        assert_eq!(t.slots.keys().collect::<Vec<_>>(), [&grid]);
+    }
+
+    #[test]
+    fn looking_asks_for_nothing() {
+        let mut t = without_workers();
+        let ctx = egui::Context::default();
+        let ready = Pic::Ready(ctx.load_texture("t", ColorImage::new([1, 1], vec![egui::Color32::BLACK]), TextureOptions::LINEAR));
+        for (name, side, pic) in [("a", SHARP, &ready), ("b", PREVIEW, &ready), ("c", THUMB, &ready), ("d", SIDE, &ready), ("e", SHARP, &Pic::Loading)] {
+            t.slots.insert((name.into(), Want::Picture(side)), Slot { pic: pic.clone(), used: 0, request: 0 });
+        }
+        t.clock = 5;
+        assert_eq!(["a", "b", "c", "d", "e", "f"].map(|n| t.ready(Path::new(n)).is_some()), [true, true, true, false, false, false]);
+        assert_eq!((t.requests, t.slots.len(), t.queue.0.lock().unwrap().new.len()), (0, 5, 0));
+        assert!(t.slots.values().all(|s| s.used == 0), "marked as used, so the grid's pictures would lose their places");
+    }
 
     #[test]
     fn a_photo_that_cannot_be_decoded_counts_as_shown() {

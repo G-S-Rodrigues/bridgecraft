@@ -13,7 +13,7 @@ fn hidden_file(p: &Path) {
     std::os::windows::fs::OpenOptionsExt::attributes(&mut o, 0x2);
     o.write(true).create(true).truncate(true).open(p).unwrap();
 }
-fn online(p: &Path) { hidden_file(&mark(p)) }
+pub(super) fn online(p: &Path) { hidden_file(&mark(p)) }
 
 /// a.jpg is here; b.jpg and c.jpg are online only, and so is the sidecar of d.heic.
 fn desk(view: View, size: egui::Vec2) -> (Scratch, Scratch, Screen, Bridge) {

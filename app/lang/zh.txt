@@ -2857,3 +2857,15 @@ No original name was found for {n} files. Their current name is used
 
 These files have this name already
 这些文件已经是这个名称了
+
+Page {n} of {all}
+第 {n} 页，共 {all} 页
+
+Previous page
+上一页
+
+Next page
+下一页
+
+Can't be shown. Photos after it move up
+无法显示。后面的照片会前移
