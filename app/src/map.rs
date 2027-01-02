@@ -477,8 +477,10 @@ impl Bridge {
         let resp = ui.interact(r, ui.scope_id().with(&e.path), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, told(&e)));
         if resp.gained_focus() { resp.scroll_to_me(None) }
+        let full = self.fade(ui, &e.path);
         ui.painter().rect_filled(r, 6.0, color::SURFACE);
         self.picture(ui, &e, THUMB, r.shrink(4.0));
+        ui.set_opacity(full);
         self.outline(ui, r, on, &resp);
         // Shift takes in the photos between, which are those in the strip and not all in the folder.
         let shift = resp.clicked() && ui.input(|i| i.modifiers.shift);

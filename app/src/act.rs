@@ -26,7 +26,7 @@ pub enum Act {
     /// The selected files to this folder, as copies if asked for.
     MoveFiles(PathBuf, bool),
     /// The selected files for a paste: to move them, or else to copy them.
-    Take(bool), Paste,
+    Take(bool), Paste, /** Of what was cut. */ LetGo,
     /// Some names are taken there: whether to leave those files, or else give them a number.
     MoveOn(bool), StopMoving, MakeSheet, SheetWithoutThem,
     /// Copies of the photos that were checked, without what they tell.
@@ -124,6 +124,7 @@ impl Bridge {
             Act::MoveFiles(to, copy) => self.move_files(to, copy),
             Act::Take(cut) => self.take(cut),
             Act::Paste => self.paste(),
+            Act::LetGo => self.clip.let_go(),
             Act::MoveOn(skip) => self.move_on(skip),
             Act::StopMoving => self.moving.stop(),
             Act::MakeSheet => self.make_sheet(),

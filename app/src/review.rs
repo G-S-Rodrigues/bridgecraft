@@ -107,6 +107,7 @@ impl Bridge {
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, told(&e)));
         if resp.clicked() { *picked = Some(at) }
         self.note_on_screen(&e);
+        let full = self.fade(ui, &e.path);
         let square = Rect::from_min_size(r.min, vec2(CELL.x, PICTURE));
         ui.painter().rect_filled(square, 6.0, color::SURFACE);
         let area = square.shrink(4.0);
@@ -123,6 +124,7 @@ impl Bridge {
         }
         let marks = Rect::from_min_size(pos2(r.min.x + 6.0, square.max.y), vec2(CELL.x - 12.0, r.max.y - square.max.y));
         rating_row(ui, &e, &tags, false, marks, &mut vec![]);
+        ui.set_opacity(full);
         self.outline(ui, square, on, &resp);
     }
 

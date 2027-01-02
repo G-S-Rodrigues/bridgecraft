@@ -192,7 +192,11 @@ impl Bridge {
         }
         if on_map { pan_keys(i, acts) }
         self.arrow_keys(i, acts);
-        if i.consume_key(Modifiers::NONE, Key::Escape) { acts.push(Act::Review(false)) }
+        if i.consume_key(Modifiers::NONE, Key::Escape) {
+            // In the large view Escape only leaves it.
+            if !self.review && self.clip.holds_cut() { acts.push(Act::LetGo) }
+            acts.push(Act::Review(false))
+        }
     }
 
     /// Stars and labels.

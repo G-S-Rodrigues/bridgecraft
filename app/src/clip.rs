@@ -14,24 +14,41 @@ pub use keys::HandOn;
 
 /// The files that Ctrl+C or Ctrl+X took. They stay where they are until they are pasted.
 #[derive(Default)]
-pub struct Clip { files: Vec<PathBuf>, cut: bool }
+pub struct Clip { files: Vec<PathBuf>, /** The same files when they are to move, to be looked up while drawing. */ cut: HashSet<PathBuf> }
 
 impl Clip {
+    fn of(files: Vec<PathBuf>, cut: bool) -> Clip {
+        let cut = if cut { files.iter().cloned().collect() } else { Default::default() };
+        Clip { files, cut }
+    }
     pub fn is_empty(&self) -> bool { self.files.is_empty() }
+    /// Whether something waits to be moved.
+    pub fn holds_cut(&self) -> bool { !self.cut.is_empty() }
     pub fn let_go(&mut self) { *self = Clip::default() }
     /// After a rename or a move, so that the same photos are pasted, also when two swapped names.
     pub fn follow(&mut self, steps: &[Step]) {
         let to: HashMap<&Path, &Path> = steps.iter().map(|s| (s.from.as_path(), s.to.as_path())).collect();
         for f in &mut self.files { if let Some(new) = to.get(f.as_path()) { *f = new.to_path_buf() } }
+        *self = Clip::of(std::mem::take(&mut self.files), self.holds_cut());
     }
     /// What went to the Recycle Bin, or another photo that gets its name later would be taken for it.
     pub fn forget(&mut self, gone: &[PathBuf]) {
         let gone: HashSet<&Path> = gone.iter().map(PathBuf::as_path).collect();
-        self.files.retain(|f| !f.ancestors().any(|a| gone.contains(a)));
+        let there = |f: &PathBuf| !f.ancestors().any(|a| gone.contains(a));
+        self.files.retain(there);
+        self.cut.retain(there);
     }
 }
 
 impl Bridge {
+    /// What was cut stays where it is, drawn faded, until it is pasted. Gives what to set afterwards.
+    pub fn fade(&self, ui: &mut eframe::egui::Ui, file: &Path) -> f32 {
+        const FADED: f32 = 0.45;
+        let was = ui.opacity();
+        if self.clip.cut.contains(file) { ui.multiply_opacity(FADED) }
+        was
+    }
+
     /// Takes the selected files, in place of what was taken before. Nothing happens to them yet.
     pub fn take(&mut self, cut: bool) {
         if self.still_saving() { return }
@@ -43,7 +60,7 @@ impl Bridge {
         } else {
             tn("{n} file ready to be copied. Paste it in another folder", "{n} files ready to be copied. Paste them in another folder", n)
         };
-        self.clip = Clip { files, cut };
+        self.clip = Clip::of(files, cut);
     }
 
     /// Into the open folder. Never in the large view, whose photo would jump away.
@@ -51,7 +68,7 @@ impl Bridge {
         let Place::Folder(to) = &self.history.place else { return };
         let to = to.clone();
         if self.review || !self.can_add_folder() || self.clip.is_empty() || self.still_saving() { return }
-        let doing = if self.clip.cut { Doing::PasteCut } else { Doing::PasteCopy };
+        let doing = if self.clip.holds_cut() { Doing::PasteCut } else { Doing::PasteCopy };
         self.send(self.clip.files.clone(), to, doing);
     }
 }

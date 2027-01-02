@@ -812,3 +812,141 @@ fn the_contact_sheet_preview_leaves_the_photos_alone() {
     listed(&mut w, &mut b, &["a.png"]);
     assert_eq!((on_disk(&two), on_disk(&dir).len()), (vec!["a.png".to_owned()], 3), "the cut made before it was still waiting");
 }
+
+/// `in` with two small photos that have a place, and an empty folder `two`.
+fn two_photos() -> (Scratch, Window, Bridge) {
+    let home = scratch();
+    for n in ["in", "two"] { fs::create_dir(home.join(n)).unwrap() }
+    for (n, lat) in [("a.jpg", 10.0), ("b.jpg", 20.0)] { super::map::photo_at(&home.join("in").join(n), lat, 40.0) }
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &home.join("in"), &home);
+    settle_files(&mut b);
+    until(&mut b, "every header read", |b| b.files.facts.len() == 2);
+    let mut w = Window::new(s);
+    w.settle(&mut b, vec![]);
+    (home, w, b)
+}
+/// How many pictures are drawn, and how many of them faded.
+fn inked(w: &mut Window, b: &mut Bridge) -> (usize, usize) {
+    let all: Vec<u8> = w.s.shapes(b, vec![]).into_iter().filter_map(|c| match c.shape {
+        egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => m.vertices.first().map(|v| v.color.a()),
+        egui::Shape::Rect(r) => r.brush.as_ref().filter(|p| p.fill_texture_id != egui::TextureId::default()).map(|_| r.fill.a()),
+        _ => None,
+    }).collect();
+    (all.len(), all.iter().filter(|a| **a < 200).count())
+}
+/// How many of the two names among the files are faded. The one at the right never is.
+fn faint_names(w: &mut Window, b: &mut Bridge) -> usize {
+    w.s.shapes(b, vec![]).into_iter().filter(|c| match &c.shape {
+        egui::Shape::Text(t) if ["a.jpg", "b.jpg"].contains(&t.galley.text()) && t.pos.x > 200.0 && t.pos.x < 960.0 => {
+            let ink = t.override_text_color.or_else(|| t.galley.rows[0].row.visuals.mesh.vertices.first().map(|v| v.color)).filter(|c| *c != egui::Color32::PLACEHOLDER).unwrap_or(t.fallback_color);
+            ink.a() < 200
+        }
+        _ => false,
+    }).count()
+}
+/// Draws until so many pictures and names are faded, and at least `full` pictures are not: they arrive
+/// one after another, so that nothing can be told from a single look.
+fn looks(w: &mut Window, b: &mut Bridge, faded: (usize, usize), full: usize, what: &str) {
+    let start = Instant::now();
+    loop {
+        b.thumbs.update(&w.s.ctx);
+        w.s.rest(b);
+        let ((all, faint), names) = (inked(w, b), faint_names(w, b));
+        if (faint, names) == faded && all - faint >= full { return }
+        assert!(start.elapsed() < WAIT, "{what}: {faint} of {all} pictures and {names} names are faded");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+fn framed(w: &mut Window, b: &mut Bridge) -> bool { w.s.blocks(b).iter().any(|k| k.edge == crate::theme::color::GOLD && k.at.width() > 60.0) }
+
+#[test]
+fn cut_photos_are_faded_in_every_view() {
+    let (_home, mut w, mut b) = two_photos();
+    let views = [View::Thumbnails, View::Details, View::List, View::Filmstrip, View::Map, View::Timeline];
+    // A List row has an icon and no picture, and the map, the timeline and the photo bar show no names.
+    let shows = [(1, 1), (1, 1), (0, 1), (1, 1), (1, 0), (1, 0), (1, 0)];
+    for ((view, bar), one) in views.into_iter().map(|v| (v, false)).chain([(View::Thumbnails, true)]).zip(shows) {
+        b.act(Act::Review(false));
+        b.act(Act::View(view));
+        pick(&mut b, &["a.jpg"]);
+        // The strip under the map has the photos of a hotspot once one is clicked.
+        if view == View::Map { let both = b.files.entries.iter().map(|e| e.path.clone()).collect(); b.act(Act::MapStrip(crate::map::Strip::Picked(both))) }
+        if bar { b.act(Act::Review(true)); b.act(Act::PhotoBar(true)) }
+        let what = format!("{view:?}, photo bar {bar}");
+        // The neighbour stays as it is, beside the preview or the large photo.
+        let full = if one.0 > 0 { 2 } else { 1 };
+        b.act(Act::Take(true));
+        looks(&mut w, &mut b, one, full, &what);
+        assert!(framed(&mut w, &mut b), "{what}: the selected one keeps its frame");
+        // Copied photos aren't marked, and all are still there.
+        b.act(Act::Take(false));
+        looks(&mut w, &mut b, (0, 0), full + one.0, &format!("{what}: after Ctrl+C"));
+        b.act(Act::Take(true));
+        looks(&mut w, &mut b, one, full, &what);
+        b.act(Act::Review(false));
+        w.tap(&mut b, Key::Escape, Modifiers::NONE);
+        if bar { b.act(Act::Review(true)) }
+        looks(&mut w, &mut b, (0, 0), full + one.0, &format!("{what}: after Esc"));
+    }
+}
+
+#[test]
+fn a_pasted_cut_is_no_longer_faded() {
+    let (home, mut w, mut b) = two_photos();
+    pick(&mut b, &["a.jpg"]);
+    w.tap(&mut b, Key::X, CTRL);
+    go(&mut w, &mut b, &home.join("two"), &[]);
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["a.jpg"]);
+    // Among the thumbnails and at the right.
+    looks(&mut w, &mut b, (0, 0), 2, "after the paste");
+}
+
+#[test]
+fn esc_lets_go_of_a_cut() {
+    let (home, mut w, mut b) = two_photos();
+    let cut = |w: &mut Window, b: &mut Bridge| {
+        pick(b, &["a.jpg"]);
+        w.tap(b, Key::X, CTRL);
+        assert!(pasting(b));
+    };
+    let esc = |w: &mut Window, b: &mut Bridge| { w.tap(b, Key::Escape, Modifiers::NONE); };
+    cut(&mut w, &mut b);
+    esc(&mut w, &mut b);
+    assert!(!pasting(&b));
+    assert_eq!(on_disk(&home.join("in")), ["a.jpg", "b.jpg"]);
+
+    cut(&mut w, &mut b);
+    b.act(Act::Review(true));
+    w.settle(&mut b, vec![]);
+    esc(&mut w, &mut b);
+    assert!(!b.review && pasting(&b), "the first Esc leaves the large view");
+    esc(&mut w, &mut b);
+    assert!(!pasting(&b));
+
+    cut(&mut w, &mut b);
+    b.act(Act::Ask(Dialog::Bin));
+    w.settle(&mut b, vec![]);
+    esc(&mut w, &mut b);
+    assert!(b.forms.dialog == Dialog::None && pasting(&b), "Esc closes only the question");
+
+    pick(&mut b, &["a.jpg"]);
+    w.tap(&mut b, Key::C, CTRL);
+    esc(&mut w, &mut b);
+    assert!(pasting(&b), "copied photos are still there to paste");
+}
+
+#[test]
+fn cut_photos_stay_when_the_program_closes() {
+    let (home, mut w, mut b) = two_photos();
+    pick(&mut b, &["a.jpg"]);
+    w.tap(&mut b, Key::X, CTRL);
+    eframe::App::on_exit(&mut b, None);
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &home.join("in"), &home);
+    settle_files(&mut b);
+    assert_eq!(on_disk(&home.join("in")), ["a.jpg", "b.jpg"]);
+    assert!(!pasting(&b));
+    looks(&mut Window::new(s), &mut b, (0, 0), 2, "the next start");
+}

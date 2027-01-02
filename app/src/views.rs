@@ -250,6 +250,7 @@ impl Bridge {
             if grid { ui.painter().rect_stroke(r.expand(GAP / 2.0), 0.0, line, StrokeKind::Middle); }
             else { ui.painter().hline(r.x_range(), r.max.y, line); }
         }
+        let full = self.fade(ui, &e.path);
         match self.look.view {
             View::Thumbnails | View::Filmstrip => self.cell_face(ui, &e, &tags, on, r, acts),
             View::Details => self.details_face(ui, &e, &tags, on, r, acts),
@@ -261,6 +262,7 @@ impl Bridge {
                 list_face(ui, &e, &tags, icon, r, folder.as_deref(), taken)
             }
         }
+        ui.set_opacity(full);
         self.outline(ui, if grid { picture_cell(r) } else { r }, on, &resp);
         if drag { self.dragging(ui, at, on, &e, r, &resp, acts) }
         self.item_events(ui, at, on, resp.on_hover_text(match &folder { Some(f) => format!("{}\n{}", told(&e), tr!("in {folder}", folder = f)), None => told(&e) }), acts);
