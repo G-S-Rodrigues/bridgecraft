@@ -58,6 +58,10 @@ impl Setup {
     }
 }
 
+/// The tabs of the lower block on the left, by number.
+pub const FILTER: usize = 0;
+pub const COLLECTIONS: usize = 1;
+
 /// How the files are shown, and which panels are open.
 pub struct Look {
     pub view: View,
@@ -94,7 +98,7 @@ impl Default for Look {
     fn default() -> Look {
         Look {
             view: View::Thumbnails, cell: 170.0, columns: 1, captions: true, grid_lines: false, thumb: SHARP, reveal: false, on_screen: vec![], drag: None, drag_to: None,
-            photo_bar: true, memory: crate::ahead::USUAL, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: 1, right_bottom: 0,
+            photo_bar: true, memory: crate::ahead::USUAL, hidden_files: false, left_open: true, right_open: true, left_top: 0, left_bottom: FILTER, right_bottom: 0,
         }
     }
 }
@@ -439,6 +443,8 @@ const CELL: &str = "thumbnail size";
 const SORT: &str = "sort";
 const DOWN: &str = ", descending";
 const BAR: &str = "photo bar";
+const LEFT: &str = "left panels";
+const RIGHT: &str = "right panels";
 const MEMORY: &str = "memory for photos";
 const PATTERN: &str = "rename pattern";
 const KEEP_NAME: &str = "keep original name";
@@ -452,6 +458,8 @@ impl Bridge {
         if let Some(c) = cell { self.look.cell = c.clamp(*crate::bars::CELLS.start(), *crate::bars::CELLS.end()) }
         // Shown unless it was switched off.
         if from.get_string(BAR).as_deref() == Some("off") { self.look.photo_bar = false }
+        if from.get_string(LEFT).as_deref() == Some("off") { self.look.left_open = false }
+        if from.get_string(RIGHT).as_deref() == Some("off") { self.look.right_open = false }
         // One of those that can be chosen, or the usual one: never more than was asked for.
         let memory = from.get_string(MEMORY).and_then(|m| m.parse().ok()).filter(|m| crate::ahead::CHOICES.contains(m));
         if let Some(gb) = memory { self.look.memory = gb }
@@ -483,6 +491,8 @@ impl eframe::App for Bridge {
     fn save(&mut self, to: &mut dyn eframe::Storage) { 
         to.set_string(CELL, self.look.cell.round().to_string());
         to.set_string(BAR, if self.look.photo_bar { "on" } else { "off" }.into());
+        to.set_string(LEFT, if self.look.left_open { "on" } else { "off" }.into());
+        to.set_string(RIGHT, if self.look.right_open { "on" } else { "off" }.into());
         to.set_string(MEMORY, self.look.memory.to_string());
         to.set_string(PATTERN, self.forms.rename.pattern.clone());
         to.set_string(KEEP_NAME, if self.forms.rename.keep { "on" } else { "off" }.into());

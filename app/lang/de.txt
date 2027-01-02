@@ -2724,3 +2724,21 @@ Zuerst wird jedes Foto neu geschrieben, das kann Minuten dauern. Ein früher beh
 
 Original name
 Ursprünglicher Name
+
+The folder itself stays where it is
+Der Ordner selbst bleibt, wo er ist
+
+To bring {name} back, right-click it under Folders
+Um {name} zurückzuholen, unter Ordner rechts anklicken
+
+Hide left panels
+Linke Bedienfelder ausblenden
+
+Show left panels
+Linke Bedienfelder einblenden
+
+Hide right panels
+Rechte Bedienfelder ausblenden
+
+Show right panels
+Rechte Bedienfelder einblenden

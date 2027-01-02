@@ -313,7 +313,7 @@ fn says(t: &[Text], what: &str) -> bool { t.iter().any(|t| t.text == what) }
 #[test]
 fn the_button_says_how_many_are_rejected() {
     let (home, mut s, mut b) = desk(&["a.png", "b.png", "c.png"]);
-    b.look.left_bottom = 1;
+    b.look.left_bottom = crate::app::FILTER;
     assert!(!s.rest(&mut b).iter().any(|t| t.text.contains("rejected to the")), "nothing is rejected");
     pick_all(&mut b, &["a.png", "b.png"]);
     b.act(Act::Reject);
@@ -394,7 +394,7 @@ fn clearing_waits_until_all_is_read_and_saved() {
 #[test]
 fn clearing_asks_first() {
     let (home, s, mut b) = desk_with(&["a.png", "b.png", "c.png"], |d| for n in ["a.png", "b.png"] { rate_outside(&d.join(n), -1) });
-    b.look.left_bottom = 1;
+    b.look.left_bottom = crate::app::FILTER;
     s.click_text(&mut b, &button_text("2"));
     assert_eq!(b.forms.dialog, Dialog::Rejects);
     let t = s.rest(&mut b);
@@ -425,7 +425,7 @@ fn every_reject_goes_with_its_sidecar() {
         rate_outside(&d.join("c.png"), 2);
         rate_outside(&d.join("2.jpg"), 3);
     });
-    b.look.left_bottom = 1;
+    b.look.left_bottom = crate::app::FILTER;
     b.files.filter.toggle(Facet::Rating, "3");
     b.files.refilter();
     assert_eq!(names(&b), ["2.jpg"], "the rejects are hidden");

@@ -2724,3 +2724,21 @@ Primeiro cada foto é gravada de novo, o que pode levar minutos. Um nome guardad
 
 Original name
 Nome original
+
+The folder itself stays where it is
+A pasta em si continua onde está
+
+To bring {name} back, right-click it under Folders
+Para trazer {name} de volta, clique com o botão direito no nome em Pastas
+
+Hide left panels
+Ocultar painéis da esquerda
+
+Show left panels
+Mostrar painéis da esquerda
+
+Hide right panels
+Ocultar painéis da direita
+
+Show right panels
+Mostrar painéis da direita

@@ -2724,3 +2724,21 @@ Prima ogni foto viene riscritta, il che può richiedere minuti. Un nome conserva
 
 Original name
 Nome originale
+
+The folder itself stays where it is
+La cartella stessa resta dov'è
+
+To bring {name} back, right-click it under Folders
+Per riavere {name}, fai clic destro sul suo nome in Cartelle
+
+Hide left panels
+Nascondi i pannelli a sinistra
+
+Show left panels
+Mostra i pannelli a sinistra
+
+Hide right panels
+Nascondi i pannelli a destra
+
+Show right panels
+Mostra i pannelli a destra

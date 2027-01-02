@@ -2724,3 +2724,21 @@ Every photo is written again first, which can take minutes. A name kept earlier 
 
 Original name
 Özgün ad
+
+The folder itself stays where it is
+Klasörün kendisi olduğu yerde kalır
+
+To bring {name} back, right-click it under Folders
+{name} öğesini geri getirmek için Klasörler altında adına sağ tıklayın
+
+Hide left panels
+Sol panelleri gizle
+
+Show left panels
+Sol panelleri göster
+
+Hide right panels
+Sağ panelleri gizle
+
+Show right panels
+Sağ panelleri göster

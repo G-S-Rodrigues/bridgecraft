@@ -15,13 +15,31 @@ fn panels_sit_where_people_look_for_them() {
     let find = |name: &str| t.iter().find(|t| t.text == name).unwrap_or_else(|| panic!("{name} is missing")).at.min;
     let folder = d.file_name().unwrap().to_str().unwrap();
     let header = t.iter().filter(|t| t.text == folder).map(|t| t.at.min).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
-    let (left, right) = (find("Collections"), find("Preview"));
+    let (left, right) = (find("Filter"), find("Preview"));
     assert!(find("File").y < find("Name").y && find("Name").y < header.y, "menus, then one row, then the folder's tab");
-    assert!(left.x < find("Filter").x && find("Favorites").y < left.y);
+    assert!(left.x < find("Collections").x && find("Favorites").y < left.y);
+    assert!(left.y < find("Ratings").y, "and its filters are open");
     assert!(left.x < header.x && header.x < right.x && right.y < find("Metadata").y);
     let count = find("3 items");
     assert!(count.x > left.x + 100.0 && count.x < right.x && count.y > 1000.0, "the item count belongs to the middle column");
     assert_eq!(b.look.columns, 4);
+}
+
+#[test]
+fn each_tab_opens_its_own() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.png"));
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &d, &home);
+    settle(&mut b);
+    let shows = |b: &mut Bridge| {
+        let t = s.rest(b);
+        ["New collection", "Ratings"].map(|name| t.iter().any(|t| t.text == name))
+    };
+    s.click_text(&mut b, "Collections");
+    assert_eq!(shows(&mut b), [true, false]);
+    s.click_text(&mut b, "Filter");
+    assert_eq!(shows(&mut b), [false, true]);
 }
 
 #[test]
@@ -139,6 +157,107 @@ fn buttons(s: &Screen, b: &mut Bridge) -> Vec<Rect> {
     s.rest(b);
     s.ctx.viewport(|v| v.prev_pass.widgets.layers().filter(|(l, _)| l.order == egui::Order::Background)
         .flat_map(|(_, w)| w.iter().filter(|w| w.enabled && w.sense.senses_click()).map(|w| w.interact_rect)).filter(|r| r.is_positive()).collect())
+}
+
+/// In both views. One window size to a test, so that neither comes near the time limit.
+fn columns_fold(size: egui::Vec2) {
+    let (d, home) = (scratch(), scratch());
+    for n in ["a.png", "b.png", "c.png"] { picture(&d.join(n)) }
+    // The buttons of the columns are the only ones of their size beside the upper blocks.
+    let folds = |s: &Screen, b: &mut Bridge| {
+        let mut all = buttons(s, b);
+        all.retain(|r| (r.width() - 26.0).abs() < 0.5 && (r.height() - 24.0).abs() < 0.5 && r.min.y > 62.0 && r.max.y < 120.0);
+        all.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+        all
+    };
+    for view in [View::Thumbnails, View::Filmstrip] {
+        let case = format!("{size:?} {view:?}");
+        let s = Screen::new(size);
+        let mut b = open(&s.ctx, &d, &home);
+        settle(&mut b);
+        b.act(Act::View(view));
+        b.act(Act::Pick(0));
+        if size.x < 1000.0 {
+            for code in ["en", "pt"] {
+                crate::lang::set(crate::lang::ALL.iter().find(|l| l.code == code).unwrap());
+                let t = s.rest(&mut b);
+                for name in ["Favorites", "Folders"].map(crate::lang::t) {
+                    let tab = t.iter().find(|t| t.text == name).unwrap_or_else(|| panic!("{name} is missing: {case}"));
+                    assert!(!tab.cut && tab.clip.expand(1.0).contains_rect(tab.at), "{name} is cut: {case}");
+                }
+            }
+            crate::lang::set(&crate::lang::ALL[0]);
+        }
+        let open = folds(&s, &mut b);
+        assert_eq!(open.len(), 2, "a button in each column: {case} {open:?}");
+        // In the corner nearest the photos.
+        let t = s.rest(&mut b);
+        let named = |name: &str| t.iter().find(|t| t.text == name).unwrap_or_else(|| panic!("{name} is missing: {case}")).at;
+        let corner = named(if view == View::Filmstrip { "Metadata" } else { "Preview" });
+        let beside = named("Folders");
+        assert!(open[0].min.x > beside.max.x && open[0].max.x < size.x / 2.0, "{:?} {beside:?} {case}", open[0]);
+        assert!(open[1].max.x < corner.min.x && open[1].min.x > size.x / 2.0, "{:?} {corner:?} {case}", open[1]);
+        let mut strips = vec![];
+        for (side, name) in [(0, "Favorites"), (1, "Metadata")] {
+            let is_open = |b: &Bridge| if side == 0 { b.look.left_open } else { b.look.right_open };
+            let shows = |b: &mut Bridge| s.rest(b).iter().any(|t| t.text == name);
+            s.click(&mut b, open[side].center());
+            assert!(!is_open(&b) && !shows(&mut b), "the menu's tick goes too: {case}");
+            let strip = folds(&s, &mut b)[side];
+            let edge = if side == 0 { strip.min.x } else { size.x - strip.max.x };
+            assert!(edge < 8.0 && (strip.min.y - open[side].min.y).abs() <= 1.0, "{strip:?} {:?} {case}", open[side]);
+            strips.push(strip);
+            s.click(&mut b, strip.center());
+            assert!(is_open(&b) && shows(&mut b), "{case}");
+            assert_eq!(folds(&s, &mut b), open, "as wide as before: {case}");
+        }
+        (b.look.left_open, b.look.right_open) = (false, false);
+        assert_eq!(folds(&s, &mut b), strips, "{case}");
+        b.act(Act::Review(true));
+        assert!(b.review);
+        let all = buttons(&s, &mut b);
+        let there = |at: &Rect| all.iter().any(|r| r.width() < 40.0 && r.contains(at.center()));
+        assert!(!strips.iter().any(there), "none over a photo in the large view: {case}");
+    }
+}
+
+#[test]
+fn a_button_hides_each_column_and_brings_it_back() { columns_fold(vec2(1360.0, 860.0)) }
+
+#[test]
+fn a_button_hides_each_column_of_the_smallest_window_and_brings_it_back() { columns_fold(vec2(820.0, 520.0)) }
+
+#[test]
+fn only_a_narrow_browser_window_has_no_strips() {
+    // As narrow as a phone, where the browser version starts without its columns: no strips there.
+    assert!(!crate::panels::has_strips(390.0, true));
+    assert!(crate::panels::has_strips(700.0, true) && crate::panels::has_strips(390.0, false));
+}
+
+/// Ctrl and + makes everything larger, so the smallest window counts as narrower than 700 points.
+#[test]
+fn the_strips_stay_when_everything_is_larger() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.png"));
+    // 820 by 520 on the screen, at a zoom of 1.2.
+    let s = Screen::new(vec2(820.0, 520.0) / 1.2);
+    s.ctx.set_zoom_factor(1.2);
+    let mut b = open(&s.ctx, &d, &home);
+    settle(&mut b);
+    (b.look.left_open, b.look.right_open) = (false, false);
+    let at_an_edge = |s: &Screen, b: &mut Bridge| {
+        let mut all = buttons(s, b);
+        all.retain(|r| (r.width() - 26.0).abs() < 0.5 && (r.height() - 24.0).abs() < 0.5 && r.min.y > 62.0 && r.max.y < 120.0 && (r.min.x < 8.0 || r.max.x > s.size.x - 8.0));
+        all.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+        all
+    };
+    let strips = at_an_edge(&s, &mut b);
+    assert_eq!(s.ctx.zoom_factor(), 1.2);
+    assert_eq!(strips.len(), 2, "a strip at each edge: {strips:?}");
+    s.click(&mut b, strips[0].center());
+    assert!(b.look.left_open && s.rest(&mut b).iter().any(|t| t.text == "Favorites"));
+    s.click(&mut b, strips[1].center());
+    assert!(b.look.right_open && s.rest(&mut b).iter().any(|t| t.text == "Metadata"));
 }
 
 #[test]

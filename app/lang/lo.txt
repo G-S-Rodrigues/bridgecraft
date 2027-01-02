@@ -2724,3 +2724,21 @@ Every photo is written again first, which can take minutes. A name kept earlier 
 
 Original name
 ຊື່ເດີມ
+
+The folder itself stays where it is
+ໂຟນເດີເອງຍັງຢູ່ບ່ອນເດີມ
+
+To bring {name} back, right-click it under Folders
+ເພື່ອເອົາ {name} ກັບມາ, ໃຫ້ຄລິກຂວາໃສ່ມັນໃນໂຟນເດີ
+
+Hide left panels
+ເຊື່ອງແຜງດ້ານຊ້າຍ
+
+Show left panels
+ສະແດງແຜງດ້ານຊ້າຍ
+
+Hide right panels
+ເຊື່ອງແຜງດ້ານຂວາ
+
+Show right panels
+ສະແດງແຜງດ້ານຂວາ

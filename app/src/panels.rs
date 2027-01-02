@@ -1,19 +1,26 @@
 //! The window's layout, and the panels on either side of the files.
 use crate::act::Act;
-use crate::app::{Bridge, View};
+use crate::app::{Bridge, View, COLLECTIONS, FILTER};
 use crate::commands::Command;
 use crate::draw::Icon;
 use crate::lang::t;
 use crate::tr;
 use crate::text::{computer_name, file_name, keys_text, trash_name, type_words};
 use crate::theme::color;
-use crate::widgets::{block, bordered, tab, tabs, tinted_row, typed, wide_row};
+use crate::widgets::{block, bordered, fold_button, tab, tabs, tabs_and_fold, tinted_row, typed, wide_row, Side};
 use bridgecraft_core::entry::Kind;
 use bridgecraft_core::library::Place;
 use eframe::egui::{self, Align, Button, Frame, Layout, Margin, Panel, Ui};
 use std::path::Path;
 
 const PAD: Margin = Margin::same(8);
+/// How wide the strip of a hidden column is.
+const STRIP: f32 = 32.0;
+/// The browser version starts without its columns in a window narrower than this, and has no room for their strips there.
+const NARROW: f32 = 700.0;
+
+/// Whether a hidden column leaves its strip. The program's window counts as narrow too, once Ctrl and + has made everything larger.
+pub(crate) fn has_strips(wide: f32, web: bool) -> bool { !web || wide >= NARROW }
 
 /// How narrow and how wide the left and right columns may be made.
 fn side_limits(wide: f32, left_open: bool) -> [std::ops::RangeInclusive<f32>; 2] {
@@ -23,9 +30,11 @@ fn side_limits(wide: f32, left_open: bool) -> [std::ops::RangeInclusive<f32>; 2]
     const RIGHT: f32 = 230.0;
     /// What the left column takes at its narrowest, with its edges.
     const LEFT_IN_ALL: f32 = LEFT + 25.0;
-    let left = if left_open { LEFT_IN_ALL } else { 0.0 };
+    let left = if left_open { LEFT_IN_ALL } else { STRIP };
     [LEFT..=(wide - CENTER - RIGHT).clamp(LEFT, 420.0), RIGHT..=(wide - CENTER - left).clamp(RIGHT, 900.0)]
 }
+
+fn favorite_words(kept: bool) -> &'static str { if kept { t("Remove from Favorites") } else { t("Add to Favorites") } }
 
 /// Scrolls up and down, and fills the space it has.
 fn rolling(id: impl egui::AsIdSalt) -> egui::ScrollArea { egui::ScrollArea::vertical().id_salt(id).min_scrolled_height(0.0).auto_shrink(false) }
@@ -39,18 +48,28 @@ impl Bridge {
         bar("menus").show(ui, |ui| self.menu_bar(ui, acts));
         bar("path").show(ui, |ui| self.path_row(ui, acts));
         let [left, right] = side_limits(wide, self.look.left_open);
+        // What is left of a hidden column: a strip with the button that brings it back, as high up
+        // as the one that hid it.
+        let strip = |ui: &mut Ui, p: Panel, side: Side| {
+            let mut clicked = false;
+            if has_strips(wide, crate::WEB) {
+                let frame = block(Margin { left: 1, right: 1, top: 8, bottom: 8 });
+                p.frame(frame).show_separator_line(false).resizable(false).exact_size(STRIP).show(ui, |ui| clicked = fold_button(ui, side, false));
+            }
+            clicked
+        };
         if self.look.left_open {
             side(Panel::left("left")).default_size((wide * 0.1).max(200.0)).size_range(left).show(ui, |ui| self.left_column(ui, acts));
-        }
+        } else if strip(ui, Panel::left("left_strip"), Side::Left) { self.look.left_open = true }
         if self.look.right_open {
             side(Panel::right("right")).default_size(wide * 0.28).size_range(right).show(ui, |ui| self.right_column(ui, acts));
-        }
+        } else if strip(ui, Panel::right("right_strip"), Side::Right) { self.look.right_open = true }
         egui::CentralPanel::default().frame(Frame::NONE).show(ui, |ui| self.middle_column(ui, acts));
     }
 
     fn left_column(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         self.upper_block(ui, "left_top", 0.52, |b, ui| {
-            tabs(ui, &[t("Favorites"), t("Folders")], &mut b.look.left_top);
+            if tabs_and_fold(ui, &[t("Favorites"), t("Folders")], &mut b.look.left_top, Side::Left) { b.look.left_open = false }
             egui::ScrollArea::both().id_salt(("places", b.look.left_top)).auto_shrink(false).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 if b.look.left_top == 0 { b.favorites(ui, acts) }
@@ -60,11 +79,18 @@ impl Bridge {
             });
         });
         egui::CentralPanel::default().frame(block(PAD)).show(ui, |ui| {
-            tabs(ui, &[t("Collections"), t("Filter")], &mut self.look.left_bottom);
-            let filter = self.look.left_bottom == 1;
-            if filter { Panel::bottom("filter_bar").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| self.filter_bar(ui)); }
-            let frame = if filter { bordered() } else { Frame::NONE };
-            frame.show(ui, |ui| rolling(("filter", filter)).show(ui, |ui| if filter { self.filters(ui, acts) } else { self.collections(ui, acts) }));
+            // In the order of their numbers.
+            tabs(ui, &[t("Filter"), t("Collections")], &mut self.look.left_bottom);
+            let tab = self.look.left_bottom;
+            let frame = match tab {
+                FILTER => { Panel::bottom("filter_bar").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| self.filter_bar(ui)); bordered() }
+                _ => Frame::NONE,
+            };
+            frame.show(ui, |ui| rolling(("lower", tab)).show(ui, |ui| match tab {
+                FILTER => self.filters(ui, acts),
+                COLLECTIONS => self.collections(ui, acts),
+                _ => {}
+            }));
         });
     }
 
@@ -74,7 +100,10 @@ impl Bridge {
         // The filmstrip has it larger.
         if self.look.view != View::Filmstrip { self.upper_block(ui, "right_top", 0.55, |b, ui| b.preview(ui, acts)) }
         egui::CentralPanel::default().frame(block(PAD)).show(ui, |ui| {
-            tabs(ui, &[t("Metadata"), t("Keywords")], &mut self.look.right_bottom);
+            let names = [t("Metadata"), t("Keywords")];
+            // In the Filmstrip view there is no Preview above, so this is the top of the column.
+            if self.look.view != View::Filmstrip { tabs(ui, &names, &mut self.look.right_bottom) }
+            else if tabs_and_fold(ui, &names, &mut self.look.right_bottom, Side::Right) { self.look.right_open = false }
             let metadata = self.look.right_bottom == 0;
             if metadata && ui.available_height() > ROOMY { return self.metadata(ui, acts, true) }
             rolling(("info", metadata)).show(ui, |ui| if metadata { self.metadata(ui, acts, false) } else { self.keywords(ui, acts) });
@@ -113,12 +142,17 @@ impl Bridge {
     }
 
     fn favorites(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        self.computer_row(ui, acts);
-        for (icon, p) in self.sidebar.standard.clone() { self.place_row(ui, icon, &p, false, acts) }
-        if !self.library.favorites.is_empty() { ui.separator(); }
+        // Left out only here: `sidebar.standard` stays whole.
+        let mut built_in = self.sidebar.standard.clone();
+        built_in.retain(|(_, p)| !self.library.taken_out.contains(&Place::Folder(p.clone())));
+        let computer = self.is_favorite(&Place::Computer);
+        if computer { self.computer_row(ui, acts) }
+        let above = computer || !built_in.is_empty();
+        for (icon, p) in built_in { self.place_row(ui, icon, &p, false, acts) }
+        if above && !self.library.favorites.is_empty() { ui.separator(); }
         for p in self.library.favorites.clone() { self.place_row(ui, Icon::Folder, &p, false, acts) }
         if let Place::Folder(p) = &self.history.place {
-            if !self.sidebar.standard.iter().any(|s| s.1 == *p) && !self.library.favorites.contains(p) {
+            if !self.is_favorite(&self.history.place) {
                 ui.add_space(6.0);
                 if ui.button(t("Add this folder")).clicked() { acts.push(Act::Favorite(p.clone())) }
             }
@@ -126,7 +160,10 @@ impl Bridge {
     }
 
     fn computer_row(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        if wide_row(ui, (Icon::Computer, None), computer_name(), "", self.at_computer()).clicked() { acts.push(Act::Go(Place::Computer)) }
+        let r = wide_row(ui, (Icon::Computer, None), computer_name(), "", self.at_computer());
+        if r.clicked() { acts.push(Act::Go(Place::Computer)) }
+        let kept = self.is_favorite(&Place::Computer);
+        r.context_menu(|ui| if ui.button(favorite_words(kept)).clicked() { acts.push(Act::FavoriteComputer); ui.close() });
     }
 
     /// The tree: the computer with its drives, and then the person's own folder.
@@ -154,14 +191,14 @@ impl Bridge {
         if self.sidebar.drives.get(p).is_none_or(|d| !d.is_away()) { self.drop_here(ui, &r, p) }
         let r = r.on_hover_text(p.display().to_string());
         if r.clicked() { acts.push(Act::Go(Place::Folder(p.to_path_buf()))) }
-        let kept = self.library.favorites.iter().any(|f| f == p);
+        let kept = self.is_favorite(&Place::Folder(p.to_path_buf()));
         let can_go = in_tree && self.can_bin_folder(p);
         // The row has the keyboard after Tab, and then the usual key is about this folder.
         if can_go && r.has_focus() && Command::Bin.shortcut().is_some_and(|k| ui.input_mut(|i| i.consume_shortcut(&k))) { acts.push(Act::AskBinFolder(p.to_path_buf())) }
-        let can_keep = kept || !self.sidebar.standard.iter().any(|s| s.1 == p);
-        if !can_keep && !can_go { return }
         r.context_menu(|ui| {
-            if can_keep && ui.button(if kept { t("Remove from Favorites") } else { t("Add to Favorites") }).clicked() { acts.push(Act::Favorite(p.to_path_buf())); ui.close() }
+            if ui.button(favorite_words(kept)).clicked() { acts.push(Act::Favorite(p.to_path_buf())); ui.close() }
+            // Among the favorites it could be read as doing something to the folder.
+            if !in_tree { ui.weak(t("The folder itself stays where it is")); }
             if can_go {
                 ui.separator();
                 if ui.button(tr!("Move folder to {trash}…", trash = trash_name())).clicked() { acts.push(Act::AskBinFolder(p.to_path_buf())); ui.close() }

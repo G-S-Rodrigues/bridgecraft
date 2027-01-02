@@ -1,5 +1,6 @@
 //! What can be done with a folder in the sidebar.
 use super::*;
+use crate::text::computer_name;
 use bridgecraft_core::discard;
 
 /// Instead of the real trash.
@@ -16,7 +17,7 @@ fn desk() -> (Scratch, Screen, Bridge) {
 }
 fn place(b: &Bridge) -> &Path { match &b.history.place { Place::Folder(p) => p, p => panic!("{p:?}") } }
 fn menu(s: &Screen, b: &mut Bridge, row: &str) -> Vec<String> {
-    let at = s.rest(b).iter().find(|t| t.text == row && t.at.max.x < 300.0).unwrap_or_else(|| panic!("{row} is not in the sidebar")).at.center();
+    let at = s.rest(b).iter().find(|t| t.text == row && t.at.max.x < 300.0 && t.at.min.y > 62.0).unwrap_or_else(|| panic!("{row} is not in the sidebar")).at.center();
     let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Default::default() };
     s.frame(b, vec![egui::Event::PointerMoved(at)]);
     s.frame(b, vec![button(true)]);
@@ -174,4 +175,100 @@ fn a_folder_that_is_needed_stays_when_selected_among_the_files() {
     b.act(Act::Pick(other));
     b.discard();
     assert!(home.join("config").exists() && !home.join("other").exists());
+}
+
+/// A row of the column on the left: the path above also says Computer, and the title over the photos the open folder's name.
+fn row(s: &Screen, b: &mut Bridge, name: &str) -> Option<Rect> { s.rest(b).iter().find(|t| t.text == name && t.at.max.x < 205.0 && t.at.min.y > 62.0).map(|t| t.at) }
+fn take_off(s: &Screen, b: &mut Bridge, name: &str) {
+    assert!(has(&menu(s, b, name), "Remove from Favorites"), "{name}");
+    s.click_text(b, "Remove from Favorites");
+}
+const STAYS: &str = "The folder itself stays where it is";
+
+#[test]
+fn a_built_in_favorite_can_be_taken_off() {
+    let home = scratch();
+    let movies = if cfg!(target_os = "macos") { "Movies" } else { "Videos" };
+    let built_in: Vec<PathBuf> = ["", "Desktop", "Documents", "Downloads", movies, "Pictures"].iter().map(|n| if n.is_empty() { home.to_path_buf() } else { home.join(n) }).collect();
+    for p in &built_in { fs::create_dir_all(p).unwrap() }
+    let pictures = home.join("Pictures");
+    picture(&pictures.join("p.png"));
+    fs::create_dir_all(home.join("trips/rome")).unwrap();
+    let again = || {
+        let s = Screen::new(vec2(1360.0, 860.0));
+        let mut b = open(&s.ctx, &home.join("trips/rome"), &home);
+        b.to_bin = away;
+        (s, b)
+    };
+    let (s, mut b) = again();
+    let all = menu(&s, &mut b, "Pictures");
+    assert!(has(&all, "Remove from Favorites") && has(&all, STAYS) && !has(&all, "Move folder to"), "{all:?}");
+    s.click_text(&mut b, "Remove from Favorites");
+    assert!(row(&s, &mut b, "Pictures").is_none());
+    assert!(pictures.join("p.png").exists());
+    assert_eq!(b.message, "To bring Pictures back, right-click it under Folders");
+    drop(b);
+    let (s, mut b) = again();
+    assert!(row(&s, &mut b, "Pictures").is_none() && row(&s, &mut b, "Documents").is_some());
+    // An assistant can have added one of them to the person's own.
+    let documents = home.join("Documents");
+    let added = documents.clone();
+    b.change_library(move |l| l.favorites.push(added.clone()));
+    for p in &built_in[..5] { b.act(Act::Favorite(p.clone())) }
+    b.act(Act::FavoriteComputer);
+    assert_eq!((b.library.taken_out.len(), &b.library.favorites), (7, &vec![]));
+    assert!(row(&s, &mut b, "Documents").is_none() && row(&s, &mut b, computer_name()).is_none());
+    for p in &built_in { assert!(!b.can_bin_folder(p), "{}", p.display()) }
+    drop(b);
+    let (_s, mut b) = again();
+    for p in &built_in { assert!(!b.can_bin_folder(p), "after a restart: {}", p.display()) }
+    b.act(Act::Go(Place::Folder(home.to_path_buf())));
+    settle_files(&mut b);
+    let at = b.files.position(&pictures).unwrap();
+    b.act(Act::Pick(at));
+    b.discard();
+    assert!(pictures.join("p.png").exists() && b.message.starts_with("Pictures stays"), "{}", b.message);
+}
+
+#[test]
+fn it_comes_back_to_its_old_place() {
+    let (home, s, mut b) = desk();
+    let pictures = home.join("Pictures");
+    b.act(Act::Favorite(home.join("work")));
+    b.look.left_top = 0;
+    take_off(&s, &mut b, "Pictures");
+    let is_back = |s: &Screen, b: &mut Bridge| {
+        let (it, work) = (row(s, b, "Pictures").expect("its row"), row(s, b, "work").unwrap());
+        assert!(it.min.y < work.min.y, "above the person's own");
+        assert_eq!(b.library.favorites, [home.join("work")]);
+        assert!(b.library.taken_out.is_empty());
+    };
+    b.look.left_top = 1;
+    assert!(has(&menu(&s, &mut b, "Pictures"), "Add to Favorites"));
+    s.click_text(&mut b, "Add to Favorites");
+    b.look.left_top = 0;
+    is_back(&s, &mut b);
+    take_off(&s, &mut b, "Pictures");
+    b.act(Act::Go(Place::Folder(pictures)));
+    s.click_text(&mut b, "Add this folder");
+    is_back(&s, &mut b);
+}
+
+#[test]
+fn the_computer_can_go_too() {
+    let (_home, s, mut b) = desk();
+    let computer = computer_name();
+    b.look.left_top = 0;
+    let all = menu(&s, &mut b, computer);
+    assert!(has(&all, "Remove from Favorites") && !has(&all, STAYS), "{all:?}");
+    s.click_text(&mut b, "Remove from Favorites");
+    assert!(row(&s, &mut b, computer).is_none());
+    assert_eq!(b.message, format!("To bring {computer} back, right-click it under Folders"));
+    b.look.left_top = 1;
+    let top = row(&s, &mut b, computer).expect("still on top of the tree");
+    assert!(top.min.y < row(&s, &mut b, "Pictures").unwrap().min.y);
+    assert!(has(&menu(&s, &mut b, computer), "Add to Favorites"));
+    s.click_text(&mut b, "Add to Favorites");
+    b.look.left_top = 0;
+    assert!(row(&s, &mut b, computer).is_some());
 }

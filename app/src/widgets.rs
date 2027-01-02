@@ -1,8 +1,8 @@
 //! Small pieces that several parts of the window share.
 use crate::draw::{self, Icon};
-use crate::lang::tn;
+use crate::lang::{t, tn};
 use crate::theme::color;
-use eframe::egui::{self, pos2, vec2, Align2, Button, Color32, FontId, Frame, Label, Margin, Rect, Response, RichText, Sense, Stroke, Ui};
+use eframe::egui::{self, pos2, vec2, Align, Align2, Button, Color32, FontId, Frame, Label, Layout, Margin, Rect, Response, RichText, Sense, Stroke, Ui};
 
 /// All of a texture.
 pub const WHOLE: Rect = Rect { min: pos2(0.0, 0.0), max: pos2(1.0, 1.0) };
@@ -23,8 +23,49 @@ pub fn tab(ui: &mut Ui, name: &str, on: bool) -> Response {
 }
 
 pub fn tabs(ui: &mut Ui, names: &[&str], at: &mut usize) {
-    ui.horizontal(|ui| for (i, n) in names.iter().enumerate() { if tab(ui, n, *at == i).clicked() { *at = i } });
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        for (i, n) in names.iter().enumerate() { if tab(ui, n, *at == i).clicked() { *at = i } }
+    });
     ui.add_space(6.0);
+}
+
+/// A side column of the window.
+#[derive(Clone, Copy)]
+pub enum Side { Left, Right }
+
+/// The button that hides a column while it is `open`, or else brings it back. True when clicked.
+pub fn fold_button(ui: &mut Ui, side: Side, open: bool) -> bool {
+    let (icon, name) = match (side, open) {
+        (Side::Left, true) => (Icon::HideLeft, t("Hide left panels")),
+        (Side::Left, false) => (Icon::ShowLeft, t("Show left panels")),
+        (Side::Right, true) => (Icon::HideRight, t("Hide right panels")),
+        (Side::Right, false) => (Icon::ShowRight, t("Show right panels")),
+    };
+    draw::icon_button(ui, icon, false, name).clicked()
+}
+
+/// The tabs at the top of a column, with its button in the corner nearest the photos. True when
+/// that was clicked.
+pub fn tabs_and_fold(ui: &mut Ui, names: &[&str], at: &mut usize, side: Side) -> bool {
+    let clicked = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        match side {
+            Side::Left => ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let clicked = fold_button(ui, side, true);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| tabs(ui, names, at));
+                clicked
+            }).inner,
+            Side::Right => {
+                let clicked = fold_button(ui, side, true);
+                tabs(ui, names, at);
+                clicked
+            }
+        }
+    }).inner;
+    // The space below the tabs went sideways, inside the row.
+    ui.add_space(6.0);
+    clicked
 }
 
 /// A thin line around a group of things.

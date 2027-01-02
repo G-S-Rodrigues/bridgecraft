@@ -2724,3 +2724,21 @@ Najpierw każde zdjęcie jest zapisywane od nowa, co może potrwać kilka minut.
 
 Original name
 Pierwotna nazwa
+
+The folder itself stays where it is
+Sam folder zostaje tam, gdzie jest
+
+To bring {name} back, right-click it under Folders
+Aby przywrócić {name}, kliknij prawym przyciskiem jego nazwę w sekcji Foldery
+
+Hide left panels
+Ukryj panele po lewej
+
+Show left panels
+Pokaż panele po lewej
+
+Hide right panels
+Ukryj panele po prawej
+
+Show right panels
+Pokaż panele po prawej

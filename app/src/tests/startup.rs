@@ -105,6 +105,27 @@ fn the_photo_bar_is_remembered() {
 }
 
 #[test]
+fn hidden_columns_are_remembered() {
+    let (home, mut kept) = (scratch(), Kept::default());
+    let recalled = |kept: &Kept| {
+        let mut b = start(&home, None);
+        b.recall_look(kept);
+        b
+    };
+    let open = |b: Bridge| (b.look.left_open, b.look.right_open);
+    let mut b = recalled(&kept);
+    assert_eq!((b.look.left_open, b.look.right_open), (true, true), "the first time");
+    for hidden in [(false, true), (true, false), (true, true)] {
+        (b.look.left_open, b.look.right_open) = hidden;
+        eframe::App::save(&mut b, &mut kept);
+        b = recalled(&kept);
+        assert_eq!((b.look.left_open, b.look.right_open), hidden);
+    }
+    for v in kept.0.values_mut() { *v = "strange".into() }
+    assert_eq!(open(recalled(&kept)), (true, true));
+}
+
+#[test]
 fn the_memory_setting_is_remembered() {
     let (home, mut kept) = (scratch(), Kept::default());
     let recalled = |kept: &Kept| {
