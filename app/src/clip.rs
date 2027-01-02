@@ -64,7 +64,8 @@ mod keys {
                 finding |= key == Key::F && modifiers.command;
                 let Some(means) = means(key, modifiers, windows) else { raw.events.push(e); continue };
                 // Right after Ctrl+F they are meant for the search field, which gets the keyboard a frame or two later.
-                if self.forms.find || finding { continue }
+                // The large view has no search box, so there `find` only waits for it to be left.
+                if self.forms.find && !self.review || finding { continue }
                 // Shift+Delete does nothing outside text, as ever. The others become the three keys.
                 let as_key = |wanted: Key| (key != Key::Delete).then(|| if key == wanted { e.clone() } else { press(wanted, Modifiers::COMMAND) });
                 match means {

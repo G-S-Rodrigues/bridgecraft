@@ -305,3 +305,16 @@ fn what_is_typed_after_a_paste_stays_after_it() {
     w.frame(&mut b, both);
     assert!(b.forms.find && !v(&w.handed(&mut b, tapped(Key::V, CTRL))), "and in the next one");
 }
+
+/// The large view has no search box, so what Ctrl+F asked for there waits until it is left.
+#[test]
+fn after_ctrl_f_in_the_large_view_the_keys_still_arrive() {
+    let (_d, _home, mut w, mut b) = desk();
+    b.act(Act::Review(true));
+    w.settle(&mut b, vec![]);
+    w.tap(&mut b, Key::F, CTRL);
+    assert!(b.review && b.forms.find, "nothing has taken it");
+    for key in [Key::C, Key::X] {
+        assert!(w.handed(&mut b, tapped(key, CTRL)).contains(&tapped(key, CTRL)[0]), "{key:?}");
+    }
+}
