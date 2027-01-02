@@ -42,6 +42,7 @@ mod registry;
 pub mod rename;
 pub mod shared_colors;
 pub mod sharing;
+pub mod sheet;
 pub mod timeline;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod two_cards;
