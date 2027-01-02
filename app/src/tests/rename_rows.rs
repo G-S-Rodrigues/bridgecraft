@@ -1,6 +1,7 @@
 //! The rename window with one row for each part of the new name.
 use super::*;
 use crate::lang::{self, t, tn};
+use crate::renaming::name_all;
 use crate::tr;
 use bridgecraft_core::library::Preset;
 use bridgecraft_core::xmp::Change;
@@ -437,4 +438,68 @@ fn the_box_and_the_original_name_go_together() {
     until(&mut b, "renamed or refused", |b| !b.moving.is_busy());
     assert_eq!((b.message.as_str(), on_disk(&d)), ("Renamed 2 files", vec!["CAM1_1.jpg".to_owned(), "b_2.jpg".into()]));
     assert_eq!((kept(&d, "CAM1_1.jpg"), kept(&d, "b_2.jpg")), (Some("CAM1.JPG".into()), Some("b.jpg".into())));
+}
+
+/// The job of a press with the box ticked, one half at a time. `meanwhile` comes before the
+/// writing, or else between it and the rename.
+fn job(d: &Path, home: &Path, pattern: &str, before: bool, meanwhile: impl FnOnce()) -> Bridge {
+    let (_s, mut b) = rename_window(d, home, pattern);
+    b.forms.rename.keep = true;
+    let steps = b.rename_plan().unwrap();
+    let photos: Vec<PathBuf> = steps.iter().map(|s| s.from.clone()).collect();
+    let (pressed, from) = (b.pressed(), (b.history.place.clone(), 1));
+    let mut meanwhile = Some(meanwhile);
+    if before { meanwhile.take().unwrap()() }
+    let named = name_all(&photos, steps, from, pressed, None, &Default::default(), &Default::default());
+    if let Some(m) = meanwhile { m() }
+    b.after_names(named, false);
+    b
+}
+fn all_of(d: &Path) -> Vec<(String, Vec<u8>)> { on_disk(d).into_iter().map(|n| { let bytes = fs::read(d.join(&n)).unwrap(); (n, bytes) }).collect() }
+
+/// Two photos that hold their names, and `changed`, which another program swaps after the press.
+fn swapped_in_the_job(d: &Path, home: &Path, changed: [&str; 2], before: bool) {
+    let mut after = vec![];
+    let b = job(d, home, "{original}_{n}", before, || { swap(&d.join(changed[0]), &d.join(changed[1])); after = all_of(d) });
+    let first = on_disk(d).remove(0);
+    assert_eq!((b.message.clone(), on_disk(d)), (format!("Nothing was renamed: {first} was changed or given another name meanwhile"), after.iter().map(|f| f.0.clone()).collect()));
+    assert!(all_of(d) == after, "a file was written to");
+    assert_eq!(b.library.next_number, None);
+}
+
+#[test]
+fn a_swap_while_the_job_looks_at_the_photos_is_refused() {
+    let (d, home) = (scratch(), scratch());
+    as_bridge_keeps(&d.join("a.jpg"), 24, "FIRST.JPG");
+    as_bridge_keeps(&d.join("b.jpg"), 48, "SECOND-ONE.JPG");
+    swapped_in_the_job(&d, &home, ["a.jpg", "b.jpg"], true);
+}
+
+fn two_raws(d: &Path) {
+    for (n, stored) in [("a", "FIRST.ARW"), ("b", "SECOND-ONE.ARW")] {
+        fs::write(d.join(format!("{n}.arw")), "a RAW photo").unwrap();
+        fs::write(d.join(format!("{n}.xmp")), as_xmp(stored)).unwrap();
+    }
+}
+
+#[test]
+fn a_swap_of_tag_files_while_the_job_looks_at_the_photos_is_refused() {
+    let (d, home) = (scratch(), scratch());
+    two_raws(&d);
+    swapped_in_the_job(&d, &home, ["a.xmp", "b.xmp"], true);
+}
+
+#[test]
+fn a_swap_of_tag_files_while_the_names_are_written_is_refused() {
+    let (d, home) = (scratch(), scratch());
+    two_raws(&d);
+    swapped_in_the_job(&d, &home, ["a.xmp", "b.xmp"], false);
+}
+
+#[test]
+fn a_tag_file_that_the_job_writes_for_two_photos_is_no_change() {
+    let (d, home) = (scratch(), scratch());
+    for n in ["a.arw", "a.nef"] { fs::write(d.join(n), "a RAW photo").unwrap() }
+    let b = job(&d, &home, "x_{original}", true, || {});
+    assert_eq!((b.message.as_str(), on_disk(&d)), ("Renamed 2 files", vec!["x_a.arw".to_owned(), "x_a.nef".into(), "x_a.xmp".into()]));
 }

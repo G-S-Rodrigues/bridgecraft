@@ -114,7 +114,12 @@ pub(crate) struct Named {
     pub noted: Option<Noted>,
 }
 /// The photos as they were after the writing, and what the rename was planned from.
-pub(crate) struct Noted { all: Vec<Looked>, how: Naming, start: usize }
+pub(crate) struct Noted { all: Vec<Looked>, pressed: Pressed, start: usize }
+/// The names of a press, and how each file they were read from was then, with its `.xmp`.
+pub(crate) struct Pressed { how: Naming, files: Vec<(PathBuf, Stamp, Option<Stamp>)> }
+/// A pattern alone reads nothing from the files.
+impl From<&str> for Pressed { fn from(pattern: &str) -> Self { Pressed { how: pattern.into(), files: vec![] } } }
+
 pub(crate) enum Problem { Said(String), /** The thread ended without saying. */ Lost }
 
 /// A photo, and how its file was when it was last looked at.
@@ -167,17 +172,29 @@ pub(crate) fn still_as_noted(all: &[Looked], steps: &[Step], how: impl Into<Nami
     Err(steps.first().map_or_else(String::new, |s| changed(&s.from)))
 }
 
+/// Whether each of these files is still as it was at the press, and its `.xmp` too, since the
+/// names were read from those. Once the names are `written`, only the files that already held
+/// theirs: our own writing changed others.
+fn as_pressed(pressed: &Pressed, written: bool) -> Result<(), String> {
+    let held = |p: &PathBuf| pressed.how.originals.as_ref().is_some_and(|all| all.contains_key(p));
+    let other = pressed.files.iter().filter(|f| !written || held(&f.0)).find(|(p, stamp, xmp)| {
+        entry::load(p).is_none_or(|now| (now.stamp(), now.sidecar) != (*stamp, *xmp))
+    });
+    match other { Some((p, ..)) => Err(changed(p)), None => Ok(()) }
+}
+
 /// What the thread does: looks at the photos, writes their names, and looks again.
-pub(crate) fn name_all(photos: &[PathBuf], steps: Vec<Step>, from: (Place, usize), how: impl Into<Naming>, kept: Option<&Kept>, count: &AtomicUsize, stop: &AtomicBool) -> Named {
-    let (start, how) = (from.1, how.into());
+pub(crate) fn name_all(photos: &[PathBuf], steps: Vec<Step>, from: (Place, usize), pressed: impl Into<Pressed>, kept: Option<&Kept>, count: &AtomicUsize, stop: &AtomicBool) -> Named {
+    let (start, pressed) = (from.1, pressed.into());
     let mut named = Named { steps, from: Some(from), ..Default::default() };
     match look_at(photos, stop) {
         Err(why) => named.problem = Some(Problem::Said(why)),
         Ok(mut all) => {
-            let why = write_into(&mut all, kept, &mut named.written, count, stop)
-                .err().or_else(|| if stop.load(SeqCst) { None } else { still_as_noted(&all, &named.steps, how.clone(), start).err() });
+            let why = as_pressed(&pressed, false)
+                .and_then(|()| write_into(&mut all, kept, &mut named.written, count, stop))
+                .err().or_else(|| if stop.load(SeqCst) { None } else { still_as_noted(&all, &named.steps, pressed.how.clone(), start).err() });
             named.problem = why.map(Problem::Said);
-            named.noted = Some(Noted { all, how, start });
+            named.noted = Some(Noted { all, pressed, start });
         }
     }
     named.stopped = stop.load(SeqCst);
@@ -318,30 +335,38 @@ impl Bridge {
         self.take_number();
     }
 
+    /// What a press leaves to the job.
+    pub(crate) fn pressed(&self) -> Pressed {
+        let how = self.naming();
+        let read = self.files.selection().filter(|e| how.originals.is_some() && e.kind != Kind::Folder);
+        let files = read.map(|e| (e.path.clone(), e.stamp(), e.sidecar)).collect();
+        Pressed { how, files }
+    }
+
     /// Writes each photo's name into it in the background, and renames when all of them have it.
     fn write_names(&mut self, steps: Vec<Step>, from: (Place, usize)) {
         let photos = written_into(&steps);
         // The names of the press are kept through the job.
-        let how = self.naming();
+        let pressed = self.pressed();
         let kept = self.thumbs.kept.clone();
         self.forms.dialog = Dialog::None;
         // Or each photo that gets its name would be taken for a change from outside.
         self.watcher.rest();
-        self.set_off(PathBuf::new(), photos.len(), Doing::Names, move |count, stop| Answer::Named(name_all(&photos, steps, from, how, kept.as_deref(), count, stop)));
+        self.set_off(PathBuf::new(), photos.len(), Doing::Names, move |count, stop| Answer::Named(name_all(&photos, steps, from, pressed, kept.as_deref(), count, stop)));
     }
 
     /// The names are written: now the files can be renamed. Not if they aren't all written, or if
     /// Stop was pressed or the window is closing, also after the last one.
     pub(crate) fn after_names(&mut self, named: Named, stopping: bool) {
         let Named { steps, written, problem, stopped, from, noted } = named;
-        let numbered = noted.as_ref().is_some_and(|n| numbered(&n.how.pattern));
+        let numbered = noted.as_ref().is_some_and(|n| numbered(&n.pressed.how.pattern));
         let why = match problem {
             // Also after Stop: the write that failed can have left a photo under a hidden name.
             Some(Problem::Said(why)) => Some(tr!("Nothing was renamed: {why}", why)),
             _ if stopped || stopping => Some(t("Stopped. Nothing was renamed").into()),
             Some(Problem::Lost) => Some(t("Nothing was renamed").into()),
             // The answer can have waited for hours, with the window closed to the tray.
-            None => noted.and_then(|n| still_as_noted(&n.all, &steps, n.how, n.start).err()).map(|why| tr!("Nothing was renamed: {why}", why)),
+            None => noted.and_then(|n| as_pressed(&n.pressed, true).and_then(|()| still_as_noted(&n.all, &steps, n.pressed.how, n.start)).err()).map(|why| tr!("Nothing was renamed: {why}", why)),
         };
         match why {
             Some(why) => {
