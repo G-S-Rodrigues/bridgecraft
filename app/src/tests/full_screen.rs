@@ -71,8 +71,10 @@ fn pick(b: &mut Bridge, name: &str) {
 fn the_large_view_fills_the_screen() {
     let (home, s, mut b) = desk(&["a.png", "b.png", "c.png"]);
     // On a Mac the program leaves this order out: there it would end a full screen the system set up.
-    let first = if cfg!(target_os = "macos") { vec![] } else { vec![false] };
-    assert_eq!(screens(&pass(&s, &mut b, vec![], SHOWN)), first, "the first frame gives the window back");
+    #[cfg(not(target_os = "macos"))]
+    assert_eq!(screens(&pass(&s, &mut b, vec![], SHOWN)), [false], "the first frame gives the window back");
+    #[cfg(target_os = "macos")]
+    assert_eq!(screens(&pass(&s, &mut b, vec![], SHOWN)), Vec::<bool>::new(), "on a Mac the first frame gives no order");
     assert_eq!(quiet(&s, &mut b, SHOWN), Vec::<bool>::new());
     pick(&mut b, "a.png");
     assert_eq!(says(&s, &mut b, Key::Space, SHOWN), once(true), "in the frame of the key press");
