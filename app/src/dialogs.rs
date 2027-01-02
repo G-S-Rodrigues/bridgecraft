@@ -16,6 +16,8 @@ use eframe::egui::{self, Align2, Ui};
 
 impl Bridge {
     pub fn dialogs(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        // A number typed in the rename window is saved once the window is gone.
+        if self.forms.dialog != Dialog::Rename { self.keep_number() }
         let title = match self.forms.dialog {
             Dialog::None => return,
             Dialog::Rename => t("Rename files").into(),

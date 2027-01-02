@@ -13,7 +13,7 @@ use crate::widgets::first_few;
 use bridgecraft_core::arranged::{self, Left};
 use bridgecraft_core::entry::{stamp, Kind, Stamp};
 use bridgecraft_core::kept::Kept;
-use bridgecraft_core::rename::{self, CutOff, Step};
+use bridgecraft_core::rename::{self, CutOff, Piece, Step};
 use bridgecraft_core::{disk, fsutil::name_of, meta};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use eframe::egui::{self, Ui};
@@ -21,12 +21,17 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 type Plan = Result<Vec<Step>, String>;
+/// The field ends here, so that a number never has to be used a second time.
+const MOST: usize = 999_999_999;
 
-pub struct RenameBox { pub pattern: String, pub start: usize, /** Each photo's name is written into it first. */ pub keep: bool, /** Where the last rename was, and the number it began with. */ began: Option<(Place, usize)>, preview: Option<Preview> }
-impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, keep: false, began: None, preview: None } } }
+pub struct RenameBox { pub pattern: String, pub start: usize, /** Each photo's name is written into it first. */ pub keep: bool, /** The number as the library has it. A field that differs was typed in. */ known: usize, /** The number the last rename began with, and the one after it. */ began: Option<(usize, usize)>, preview: Option<Preview> }
+impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, keep: false, known: 1, began: None, preview: None } } }
 
 /// What the buttons put at the end of the new name.
 pub fn pieces() -> [(&'static str, &'static str); 2] { [(t("Add number"), "{n:3}"), (t("Add current name"), "{name}")] }
+
+/// Whether the names of this pattern use the number.
+fn numbered(pattern: &str) -> bool { rename::pieces(pattern).is_ok_and(|all| all.iter().any(|p| matches!(p, Piece::Number(_)))) }
 
 /// The photos a rename writes into: those that get another name. Not links: the name in the file
 /// they lead to isn't theirs.
@@ -174,22 +179,53 @@ impl Bridge {
     /// Renames the selected files, if nothing in the folder is in the way by now.
     pub fn rename_selected(&mut self) {
         self.forms.rename.preview = None;
+        self.keep_number();
         if self.still_saving() || self.still_reading() { return }
         let steps = match self.rename_plan() { Ok(s) => s, Err(e) => { self.message = e; return } };
         let (from, n) = ((self.history.place.clone(), self.forms.rename.start), steps.len());
         if !self.forms.rename.keep {
-            if self.rename_with(steps, false, None) { self.count_on(from, n) }
+            let numbered = numbered(&self.forms.rename.pattern);
+            if self.rename_with(steps, false, None) { self.count_on(from.1, n, numbered) }
             return
         }
         if let Err(why) = rename::in_the_way(&steps, &self.config) { self.message = tr!("Nothing was renamed: {why}", why); return }
         self.write_names(steps, from)
     }
 
-    /// The next rename there goes on from this one. Elsewhere it starts at 1, as `enter` sees to.
-    /// A number that was typed meanwhile stays.
-    fn count_on(&mut self, (place, start): (Place, usize), files: usize) {
-        if self.history.place == place && self.forms.rename.start == start { self.forms.rename.start = start + files }
-        self.forms.rename.began = Some((place, start));
+    /// The library's number, unless someone typed another one here.
+    pub fn take_number(&mut self) {
+        let saved = self.library.next_number.unwrap_or(1).min(MOST);
+        let r = &mut self.forms.rename;
+        if r.start == r.known { r.start = saved }
+        r.known = saved;
+    }
+
+    /// Saves a number that was typed.
+    pub fn keep_number(&mut self) {
+        let RenameBox { start, known, .. } = self.forms.rename;
+        if start == known { return }
+        self.forms.rename.known = start;
+        self.change_library(move |l| l.next_number = Some(start));
+    }
+
+    /// The next rename goes on from this one, wherever it is. The larger number stays if another
+    /// open copy has counted further. A number that was typed meanwhile stays too.
+    fn count_on(&mut self, start: usize, files: usize, numbered: bool) {
+        if !numbered { return }
+        let end = start + files;
+        self.forms.rename.began = Some((start, end));
+        // Nobody typed since the press, so the field takes what the library says next.
+        if self.forms.rename.start == start { self.forms.rename.known = start }
+        self.change_library(move |l| l.next_number = Some(l.next_number.unwrap_or(1).max(end)));
+        self.take_number();
+    }
+
+    /// The number the undone rename began with is offered again, unless another one came since.
+    fn give_back(&mut self) {
+        let Some((start, end)) = self.forms.rename.began.take() else { return };
+        if self.forms.rename.start == end { self.forms.rename.known = end }
+        self.change_library(move |l| if l.next_number == Some(end) { l.next_number = Some(start) });
+        self.take_number();
     }
 
     /// Writes each photo's name into it in the background, and renames when all of them have it.
@@ -207,6 +243,7 @@ impl Bridge {
     /// Stop was pressed or the window is closing, also after the last one.
     pub(crate) fn after_names(&mut self, named: Named, stopping: bool) {
         let Named { steps, written, problem, stopped, from, noted } = named;
+        let numbered = noted.as_ref().is_some_and(|n| numbered(&n.pattern));
         let why = match problem {
             // Also after Stop: the write that failed can have left a photo under a hidden name.
             Some(Problem::Said(why)) => Some(tr!("Nothing was renamed: {why}", why)),
@@ -223,7 +260,7 @@ impl Bridge {
             }
             None => {
                 let n = steps.len();
-                if let (true, Some(from)) = (self.rename_with(steps, false, Some(&written)), from) { self.count_on(from, n) }
+                if let (true, Some(from)) = (self.rename_with(steps, false, Some(&written)), from) { self.count_on(from.1, n, numbered) }
             }
         }
     }
@@ -260,8 +297,8 @@ impl Bridge {
         // A rename has no places to give back: it stays in its folder, and the order follows it.
         self.taking_back.remember(if undoing { vec![] } else { rename::undo(&steps) }, vec![]);
         self.change_library(move |l| l.follow(&steps));
-        // The number that rename began with is offered again.
-        if undoing { if let Some((_, start)) = self.forms.rename.began.take().filter(|b| b.0 == self.history.place) { self.forms.rename.start = start } }
+        // The start of an earlier rename must not come back with the undo of a later one.
+        if undoing { self.give_back() } else { self.forms.rename.began = None }
         if written.is_none() { self.forms.dialog = Dialog::None }
         self.load_again();
         self.say_order(lost);
@@ -274,8 +311,9 @@ impl Bridge {
     }
 
     pub fn rename_box(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        self.take_number();
         ui.horizontal(|ui| { ui.label(t("New name")); ui.text_edit_singleline(&mut self.forms.rename.pattern); });
-        ui.horizontal(|ui| { ui.label(t("Start at")); ui.add(egui::DragValue::new(&mut self.forms.rename.start).range(0..=999_999)); });
+        ui.horizontal(|ui| { ui.label(t("Start at")); ui.add(egui::DragValue::new(&mut self.forms.rename.start).speed(0.0).range(0..=MOST)); });
         ui.horizontal(|ui| for (what, code) in pieces() { if ui.button(what).clicked() { self.forms.rename.pattern.push_str(code) } });
         ui.weak(t("{name} is the current name, {n} counts up, {n:3} counts 001, 002…"));
         ui.checkbox(&mut self.forms.rename.keep, t("Keep the original name in the photo"));

@@ -37,6 +37,7 @@ mod photo_bar;
 mod place;
 mod rejects;
 mod remote;
+mod rename_number;
 mod review;
 mod saved;
 mod selection;

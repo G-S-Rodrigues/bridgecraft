@@ -187,6 +187,8 @@ impl Bridge {
         self.leave_gaps();
         self.forms.dialog = d;
         if d == Dialog::NewFolder { self.forms.new_folder.clear() }
+        // Changes nothing, but reads the saved library again: another open copy may have counted on.
+        if d == Dialog::Rename { self.change_library(|_| {}) }
     }
 
     fn set_review(&mut self, on: bool) {
