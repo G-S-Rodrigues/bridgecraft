@@ -665,7 +665,8 @@ fn copy_cut_and_paste_wait() {
             assert_eq!(b.message, why, "{n}");
         }
         w.settle(b, vec![]);
-        assert_eq!(on_disk(&dir).len(), 4, "{why}");
+        // Marks that are being saved can have a file of their own beside the photo for a moment.
+        assert_eq!(on_disk(&dir).iter().filter(|n| !n.ends_with(".tmp")).count(), 4, "{why}");
     };
     // Marks are being saved. Nothing takes them in until a frame comes.
     b.act(Act::Tag(Edit::Rating(3)));
