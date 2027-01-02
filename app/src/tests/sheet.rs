@@ -194,10 +194,13 @@ fn over(b: &mut Bridge) { until(b, "the sheet is over", |b| !b.moving.is_busy())
 fn hold(b: &mut Bridge) -> std::sync::mpsc::Sender<()> {
     let (go, gate) = std::sync::mpsc::channel();
     let gate = std::sync::Mutex::new(gate);
+    let (asked, first) = std::sync::mpsc::channel();
     b.patience.files = Duration::ZERO;
     // Once the test drops its end, all go.
-    b.make_sheet_with(move |_| { let _ = gate.lock().unwrap().recv(); 0 }, 1);
+    b.make_sheet_with(move |_| { let _ = asked.send(()); let _ = gate.lock().unwrap().recv(); 0 }, 1);
     assert!(b.moving.is_busy(), "{}", b.message);
+    // The folder is tried with a file of its own first, which must be gone before a test lists it.
+    first.recv_timeout(WAIT).expect("the sheet never came to its first photo");
     go
 }
 /// Two photos that can be turned, and a folder to move them to.
