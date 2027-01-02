@@ -148,7 +148,7 @@ impl Bridge {
     pub fn after_sheet(&mut self, folder: PathBuf, ended: Result<Sheet, String>) {
         match ended {
             Ok(Sheet::Saved { path, photos }) => {
-                let (pages, name) = (photos.div_ceil(9), file_name(&path));
+                let (pages, name) = (photos.div_ceil(PER_PAGE), file_name(&path));
                 self.message = tr!("Saved {photos} on {pages} in “{name}”", photos = tn_spaced("{n} photo", "{n} photos", photos), pages = tn_spaced("{n} page", "{n} pages", pages), name);
             }
             Ok(Sheet::Asks(made)) => {
@@ -327,7 +327,7 @@ impl Bridge {
             self.sheet.lacking = self.sheet.letters.as_ref().map_or(0, |l| photos.iter().filter(|p| l.lacks(&name(p))).count());
             self.sheet.counted.clone_from(&photos);
         }
-        let pages = n.div_ceil(9);
+        let pages = n.div_ceil(PER_PAGE);
         ui.label(tr!("{photos} on {pages}", photos = tn_spaced("{n} photo", "{n} photos", n), pages = tn_spaced("{n} page", "{n} pages", pages)));
         let here = self.files.entries.iter().filter(|e| e.kind.is_photo()).count();
         if here > n { ui.label(tn_spaced("This place has {n} photo. The others aren't selected or aren't shown.", "This place has {n} photos. The others aren't selected or aren't shown.", here)); }
