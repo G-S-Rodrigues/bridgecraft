@@ -16,6 +16,7 @@ use crate::widgets::{first_few, wide_row};
 use bridgecraft_core::moving::{self, Done, Plan};
 use bridgecraft_core::{background, disk, fsutil::name_of, rename};
 use eframe::egui::{self, Align2, FontId, Id, LayerId, Order, Response, RichText, Stroke, StrokeKind, Ui};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -31,13 +32,13 @@ impl Doing {
     fn copies(self) -> bool { matches!(self, Doing::Copy | Doing::PasteCopy) }
     fn pastes(self) -> bool { matches!(self, Doing::PasteCopy | Doing::PasteCut) }
 }
-struct Going { to: PathBuf, total: usize, doing: Doing, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** Someone tried to close the window since it began. */ was_closing: bool }
+struct Going { to: PathBuf, total: usize, doing: Doing, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** What was selected when it was asked for. */ chosen: HashSet<PathBuf>, /** Someone tried to close the window since it began. */ was_closing: bool }
 
 #[derive(Default)]
 pub struct Moving {
     going: Option<Going>,
     /// Waits for an answer about names that are taken: where to, and what was being done.
-    asked: Option<(Plan, PathBuf, Doing)>,
+    asked: Option<(Plan, PathBuf, Doing, HashSet<PathBuf>)>,
     /// The next thread waits until this is dropped, so that a test can act while it runs.
     #[cfg(test)]
     pub(crate) gate: Option<Receiver<()>>,
@@ -102,11 +103,13 @@ impl Bridge {
     }
 
     pub fn move_on(&mut self, skip: bool) {
-        let Some((plan, to, doing)) = self.moving.asked.take() else { return };
+        let Some((plan, to, doing, chosen)) = self.moving.asked.take() else { return };
         self.forms.dialog = Dialog::None;
         if self.still_saving() { return }
         let to_bin = self.to_bin;
         self.set_off(to, plan.files(), doing, move |count, stop| Answer::Did(carry(plan, doing, skip, to_bin, count, stop)));
+        // The one of the key press, not of the answer about the names.
+        if let Some(g) = &mut self.moving.going { g.chosen = chosen }
     }
 
     pub fn move_back(&mut self) {
@@ -128,7 +131,7 @@ impl Bridge {
             if let Some(g) = gate { let _ = g.recv(); }
             work(&n, &halt)
         });
-        self.moving.going = Some(Going { to, total, doing, count, stop, answer, was_closing: false });
+        self.moving.going = Some(Going { to, total, doing, count, stop, answer, chosen: self.files.selected.clone(), was_closing: false });
         self.take_moved(self.patience.files);
     }
 
@@ -155,7 +158,7 @@ impl Bridge {
         };
         let Some(g) = self.moving.going.take() else { return };
         match answer {
-            Answer::Asks(plan) => { self.moving.asked = Some((plan, g.to, g.doing)); self.forms.dialog = Dialog::Taken }
+            Answer::Asks(plan) => { self.moving.asked = Some((plan, g.to, g.doing, g.chosen)); self.forms.dialog = Dialog::Taken }
             Answer::Did(done) => self.after_moving(&g, done),
             Answer::Cleared(done) => self.after_clearing_rejects(done),
             Answer::Named(named) => self.after_names(named, g.stop.load(SeqCst)),
@@ -180,8 +183,10 @@ impl Bridge {
             self.change_library(move |l| l.follow(&steps));
         }
         // Those that came back are what one wants to see.
-        if g.doing == Doing::Back { self.files.selected = done.moved.iter().map(|s| s.to.clone()).collect() }
-        if g.doing.pastes() { self.after_pasting(&g.to, g.doing, &done) }
+        if g.doing == Doing::Back && self.may_select(g) && !matches!(&self.history.place, Place::Folder(p) if *p != g.to) {
+            self.files.selected = done.moved.iter().map(|s| s.to.clone()).collect()
+        }
+        if g.doing.pastes() { self.after_pasting(g, &done) }
         self.load_again();
         self.sidebar.wilt();
         self.message = said(&name_of(&g.to), g.doing, &done);
@@ -190,14 +195,17 @@ impl Bridge {
         self.keep_reviewing();
     }
 
-    fn after_pasting(&mut self, to: &Path, doing: Doing, done: &Done) {
+    /// A paste or an undo can take minutes. What was chosen meanwhile stays, and a question that is
+    /// open by then goes by what is selected.
+    fn may_select(&self, g: &Going) -> bool { self.files.selected == g.chosen && self.forms.dialog == Dialog::None && !self.review }
+
+    fn after_pasting(&mut self, g: &Going, done: &Done) {
         if done.moved.is_empty() && done.copies.is_empty() { return }
         // Nothing to take back, and Ctrl+Z mustn't take back something from long before.
         if done.moved.is_empty() { self.taking_back.remember(vec![], vec![]) }
         // A cut is pasted once. What didn't go stays where it is.
-        if doing == Doing::PasteCut { self.clip.let_go() }
-        // A paste can take minutes, and a question that is open by now goes by what is selected.
-        if !matches!(&self.history.place, Place::Folder(p) if p == to) || self.forms.dialog != Dialog::None || self.review { return }
+        if g.doing == Doing::PasteCut { self.clip.let_go() }
+        if !matches!(&self.history.place, Place::Folder(p) if *p == g.to) || !self.may_select(g) { return }
         self.files.selected = done.moved.iter().map(|s| &s.to).chain(&done.copies).cloned().collect();
     }
 
@@ -256,7 +264,7 @@ impl Bridge {
     }
 
     pub fn taken_box(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        let Some((plan, to, doing)) = &self.moving.asked else { return };
+        let Some((plan, to, doing, _)) = &self.moving.asked else { return };
         let taken = plan.taken();
         let others = plan.files() - taken.len();
         let one = taken.len() == 1;

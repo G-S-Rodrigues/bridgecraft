@@ -990,3 +990,40 @@ fn a_cut_to_another_disk_can_be_taken_back() {
     done(&mut b);
     assert_eq!((on_disk(&dir), on_disk(&other)), (["b.png", "new.png", "raw.cr3", "raw.xmp"].map(String::from).into(), vec!["b.png".to_owned()]));
 }
+
+/// An undo between two disks takes minutes, and a question that is open by then goes by what is selected.
+#[test]
+fn an_undo_leaves_the_selection_alone_while_a_question_is_open() {
+    for question in [Dialog::Bin, Dialog::Rename] {
+        let (home, mut w, mut b) = photos();
+        pick(&mut b, &["b.png"]);
+        b.act(Act::MoveFiles(home.join("two"), false));
+        listed(&mut w, &mut b, &["a.png", "raw.cr3"]);
+        let held = gate(&mut b);
+        b.act(Act::UndoRename);
+        pick(&mut b, &["a.png"]);
+        b.act(Act::Ask(question));
+        drop(held);
+        listed(&mut w, &mut b, &ALL);
+        assert_eq!((b.forms.dialog, picked(&b)), (question, vec!["a.png"]));
+    }
+}
+
+#[test]
+fn a_paste_leaves_what_was_chosen_while_it_ran() {
+    let (home, mut w, mut b) = photos();
+    let two = home.join("two");
+    picture(&two.join("c.png"));
+    pick(&mut b, &["a.png"]);
+    w.tap(&mut b, Key::C, CTRL);
+    go(&mut w, &mut b, &two, &["c.png"]);
+    let held = gate(&mut b);
+    w.tap(&mut b, Key::V, CTRL);
+    pick(&mut b, &["c.png"]);
+    drop(held);
+    listed(&mut w, &mut b, &["a.png", "c.png"]);
+    assert_eq!(picked(&b), ["c.png"]);
+    b.act(Act::Tag(Edit::Rating(5)));
+    settle_files(&mut b);
+    assert_eq!(["a.png", "c.png"].map(|n| b.files.tags_of(&two.join(n)).rating), [0, 5]);
+}
