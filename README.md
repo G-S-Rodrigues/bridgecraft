@@ -72,6 +72,9 @@ collection without moving them. Or drag them onto a folder in the sidebar to mov
 **See a whole tree at once.** View, then "Show files of subfolders", puts the files of all folders inside the open one in
 one view.
 
+**Make a contact sheet.** Tools, then "Contact sheet", saves a PDF of the selected photos, or of all that are
+shown: nine to a page, each with its name.
+
 **Check before you share.** See what your photos tell besides the picture, such as where they were taken or your
 camera's serial number, and save clean copies of JPEG and PNG files.
 
