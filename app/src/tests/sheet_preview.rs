@@ -1,5 +1,6 @@
 //! Tools > Contact sheet: the preview, page by page.
 use super::*;
+#[cfg(debug_assertions)]
 use super::online::online;
 use super::work::handed;
 use crate::lang::{self, t};
@@ -215,6 +216,8 @@ fn nothing_is_marked_or_deleted() {
     assert!(page(&s, &mut b).is_some());
 }
 
+// The stand-in for an online-only file is in debug builds only.
+#[cfg(debug_assertions)]
 #[test]
 fn a_photo_that_cannot_be_shown_says_so() {
     let (d, home) = (scratch(), scratch());
