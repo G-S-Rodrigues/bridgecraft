@@ -2875,3 +2875,27 @@ Next page
 
 Can't be shown. Photos after it move up
 表示できません。後の写真は前に移動します
+
+Cut
+切り取り
+
+Paste
+貼り付け
+
+{n} files ready to be copied. Paste them in another folder
+{n} 個のファイルをコピーする準備ができました。別のフォルダに貼り付けてください
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} 個のファイルを移動する準備ができました。別のフォルダに貼り付けるまで、ここに残ります
+
+They also stay where they were, on the other disk
+別のディスクの元の場所にも残っています
+
+Leave that one where it is
+それは元の場所に残す
+
+Leave those where they are
+それらは元の場所に残す
+
+Left {n} files where they were
+{n} 個のファイルを元の場所に残しました

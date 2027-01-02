@@ -400,7 +400,8 @@ impl Bridge {
         let kept = self.thumbs.kept.clone();
         let _renaming = kept.as_ref().map(|k| k.renaming());
         // Names may have changed halfway, and which ones isn't known, so no picture stays.
-        if let Err(e) = rename::apply(&steps, &self.config) { self.load(); self.message = e; return false }
+        if let Err(e) = rename::apply(&steps, &self.config) { self.clip.let_go(); self.load(); self.message = e; return false }
+        self.clip.follow(&steps);
         self.files.follow(&steps);
         self.thumbs.follow(&steps);
         // Those that got their names are the same pictures as before.

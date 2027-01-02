@@ -2874,3 +2874,27 @@ Halaman berikutnya
 
 Can't be shown. Photos after it move up
 Tidak dapat ditampilkan. Foto setelahnya maju
+
+Cut
+Potong
+
+Paste
+Tempel
+
+{n} files ready to be copied. Paste them in another folder
+{n} berkas siap disalin. Tempel di folder lain
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} berkas siap dipindahkan. Tetap di sini sampai Anda menempelkannya di folder lain
+
+They also stay where they were, on the other disk
+Berkas itu juga tetap di tempatnya, di disk yang lain
+
+Leave that one where it is
+Biarkan yang itu di tempatnya
+
+Leave those where they are
+Biarkan berkas-berkas itu di tempatnya
+
+Left {n} files where they were
+{n} berkas dibiarkan di tempatnya

@@ -369,9 +369,10 @@ impl Bridge {
             ui.add_enabled_ui(self.files.has_files(), |ui| {
                 ui.menu_button(t("Open in"), |ui| self.open_menu(ui, acts));
                 for c in [Command::TurnLeft, Command::TurnRight] { self.row(ui, acts, c) }
-                for c in [Command::Rename, Command::MoveFiles] { self.row(ui, acts, c) }
+                for c in [Command::Rename, Command::MoveFiles, Command::CutFiles, Command::CopyFiles] { self.row(ui, acts, c) }
                 ui.menu_button(t("Add to collection"), |ui| self.collection_menu(ui, acts));
             });
+            self.row(ui, acts, Command::PasteFiles);
             if matches!(self.history.place, Place::Collection(_)) { self.row(ui, acts, Command::TakeOut) }
             ui.separator();
             self.row(ui, acts, Command::Bin);

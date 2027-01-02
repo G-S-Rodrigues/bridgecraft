@@ -2874,3 +2874,27 @@ Trang sau
 
 Can't be shown. Photos after it move up
 Không thể hiển thị. Các ảnh phía sau sẽ dồn lên
+
+Cut
+Cắt
+
+Paste
+Dán
+
+{n} files ready to be copied. Paste them in another folder
+{n} tệp đã sẵn sàng để sao chép. Hãy dán vào thư mục khác
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} tệp đã sẵn sàng để chuyển. Tệp vẫn ở đây cho đến khi bạn dán vào thư mục khác
+
+They also stay where they were, on the other disk
+Các tệp cũng vẫn ở chỗ cũ, trên ổ đĩa kia
+
+Leave that one where it is
+Để tệp đó ở chỗ cũ
+
+Leave those where they are
+Để các tệp đó ở chỗ cũ
+
+Left {n} files where they were
+Đã để {n} tệp ở chỗ cũ

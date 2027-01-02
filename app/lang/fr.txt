@@ -2874,3 +2874,27 @@ Page suivante
 
 Can't be shown. Photos after it move up
 Impossible à afficher. Les photos suivantes remontent
+
+Cut
+Couper
+
+Paste
+Coller
+
+{n} files ready to be copied. Paste them in another folder
+{n} fichier prêt à être copié. Collez-le dans un autre dossier | {n} fichiers prêts à être copiés. Collez-les dans un autre dossier
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} fichier prêt à être déplacé. Il reste ici jusqu’à ce que vous le colliez dans un autre dossier | {n} fichiers prêts à être déplacés. Ils restent ici jusqu’à ce que vous les colliez dans un autre dossier
+
+They also stay where they were, on the other disk
+Ils restent aussi là où ils étaient, sur l’autre disque
+
+Leave that one where it is
+Laisser celui-là où il est
+
+Leave those where they are
+Laisser ceux-là où ils sont
+
+Left {n} files where they were
+{n} fichier laissé où il était | {n} fichiers laissés où ils étaient

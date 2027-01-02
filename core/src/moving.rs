@@ -33,6 +33,8 @@ pub struct Plan { groups: Vec<Group>, problems: Vec<String> }
 pub struct Done {
     pub moved: Vec<Step>,
     pub copied: usize,
+    /// Where those copies are.
+    pub copies: Vec<PathBuf>,
     /// Their name was taken.
     pub skipped: usize,
     pub problems: Vec<String>,
@@ -154,7 +156,10 @@ pub fn carry_out(plan: Plan, copy: bool, skip_taken: bool, count: &AtomicUsize, 
         if skip_taken && g.taken { done.skipped += g.files.len(); continue }
         let mut copying = copy;
         match one(g, &mut copying, count) {
-            Ok(()) if copying => done.copied += g.files.len(),
+            Ok(()) if copying => {
+                done.copied += g.files.len();
+                done.copies.extend(g.files.iter().map(|s| s.to.clone()));
+            }
             Ok(()) => done.moved.append(&mut g.files),
             Err(e) => done.problems.push(e),
         }

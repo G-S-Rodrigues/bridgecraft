@@ -2874,3 +2874,27 @@ Sonraki sayfa
 
 Can't be shown. Photos after it move up
 Gösterilemiyor. Sonraki fotoğraflar öne kayar
+
+Cut
+Kes
+
+Paste
+Yapıştır
+
+{n} files ready to be copied. Paste them in another folder
+{n} dosya kopyalanmaya hazır. Başka bir klasöre yapıştırın | {n} dosya kopyalanmaya hazır. Başka bir klasöre yapıştırın
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} dosya taşınmaya hazır. Başka bir klasöre yapıştırana kadar burada kalır | {n} dosya taşınmaya hazır. Başka bir klasöre yapıştırana kadar burada kalır
+
+They also stay where they were, on the other disk
+Öteki diskte, oldukları yerde de duruyorlar
+
+Leave that one where it is
+Bunu olduğu yerde bırak
+
+Leave those where they are
+Bunları olduğu yerde bırak
+
+Left {n} files where they were
+{n} dosya olduğu yerde bırakıldı | {n} dosya olduğu yerde bırakıldı

@@ -109,6 +109,7 @@ impl Bridge {
 
     /// Photos that left their place: nothing of ours still names or shows them there.
     pub fn forget(&mut self, gone: &[PathBuf]) -> std::io::Result<Vec<arranged::Left>> {
+        self.clip.forget(gone);
         if let Some(k) = &self.thumbs.kept { k.forget(gone) }
         // Also in memory, and before a slow list is there: another photo can take such a name meanwhile.
         self.thumbs.gone_all(&gone.iter().map(PathBuf::as_path).collect());

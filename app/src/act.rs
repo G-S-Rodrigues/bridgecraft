@@ -25,6 +25,8 @@ pub enum Act {
     Rename, UndoRename, PutBack, KeepNames, NewFolder(String), Bin, /** Ask whether the rejects of the folder may go, then move them. */ AskRejects, BinRejects, /** A folder of the tree: ask first, then do it. */ AskBinFolder(PathBuf), BinFolder,
     /// The selected files to this folder, as copies if asked for.
     MoveFiles(PathBuf, bool),
+    /// The selected files for a paste: to move them, or else to copy them.
+    Take(bool), Paste,
     /// Some names are taken there: whether to leave those files, or else give them a number.
     MoveOn(bool), StopMoving, MakeSheet, SheetWithoutThem,
     /// Copies of the photos that were checked, without what they tell.
@@ -120,6 +122,8 @@ impl Bridge {
             Act::AskBinFolder(p) => self.ask_bin_folder(p),
             Act::BinFolder => self.discard_folder(),
             Act::MoveFiles(to, copy) => self.move_files(to, copy),
+            Act::Take(cut) => self.take(cut),
+            Act::Paste => self.paste(),
             Act::MoveOn(skip) => self.move_on(skip),
             Act::StopMoving => self.moving.stop(),
             Act::MakeSheet => self.make_sheet(),

@@ -1,6 +1,11 @@
 //! Ctrl+C, Ctrl+X and Ctrl+V, as they reach the program.
 use super::*;
 use egui::{Event, Key, Modifiers, OutputCommand, ViewportCommand};
+use crate::app::Dialog;
+use crate::lang::t;
+use crate::moving::{Answer, Doing};
+use bridgecraft_core::rename;
+use std::io::Write;
 
 /// The window as eframe drives it: the input goes through the hook first, and text that was asked
 /// for from the clipboard arrives two frames later.
@@ -317,4 +322,493 @@ fn after_ctrl_f_in_the_large_view_the_keys_still_arrive() {
     for key in [Key::C, Key::X] {
         assert!(w.handed(&mut b, tapped(key, CTRL)).contains(&tapped(key, CTRL)[0]), "{key:?}");
     }
+}
+
+// Copy, cut and paste of the photos themselves.
+
+const COPIED: &str = "1 file ready to be copied. Paste it in another folder";
+
+/// `in` with two pictures that differ and a RAW that has marks, and the empty folders `two` and `three`.
+fn photos() -> (Scratch, Window, Bridge) {
+    let home = scratch();
+    for n in ["in", "two", "three"] { fs::create_dir(home.join(n)).unwrap() }
+    for n in ["a.png", "b.png"] { picture(&home.join("in").join(n)) }
+    // What follows a picture doesn't change it, and tells the two apart.
+    fs::OpenOptions::new().append(true).open(home.join("in/b.png")).unwrap().write_all(b"b").unwrap();
+    fs::write(home.join("in/raw.cr3"), "raw").unwrap();
+    meta::edit(&home.join("in/raw.cr3"), &[Edit::Rating(4)]).unwrap();
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &home.join("in"), &home);
+    settle_files(&mut b);
+    let mut w = Window::new(s);
+    w.settle(&mut b, vec![]);
+    (home, w, b)
+}
+const ALL: [&str; 3] = ["a.png", "b.png", "raw.cr3"];
+const ON_DISK: [&str; 4] = ["a.png", "b.png", "raw.cr3", "raw.xmp"];
+
+/// Opens a folder and waits for its list and for what the files say.
+fn go(w: &mut Window, b: &mut Bridge, dir: &Path, files: &[&str]) {
+    b.act(Act::Go(Place::Folder(dir.into())));
+    listed(w, b, files);
+}
+fn listed(w: &mut Window, b: &mut Bridge, files: &[&str]) {
+    until(b, "the list", |b| !b.moving.is_busy() && names(b) == files);
+    settle_files(b);
+    w.settle(b, vec![]);
+}
+fn pick(b: &mut Bridge, all: &[&str]) {
+    let i: Vec<usize> = all.iter().map(|n| names(b).iter().position(|x| x == n).unwrap()).collect();
+    b.act(Act::PickAll(i.clone(), i[0]))
+}
+fn done(b: &mut Bridge) { until(b, "the paste", |b| !b.moving.is_busy() && b.open.opening.is_none()) }
+/// The next job waits until what this gives is dropped.
+fn gate(b: &mut Bridge) -> std::sync::mpsc::Sender<()> {
+    let (open, shut) = std::sync::mpsc::channel();
+    b.moving.gate = Some(shut);
+    b.patience.files = Duration::ZERO;
+    open
+}
+fn pasting(b: &Bridge) -> bool { Command::PasteFiles.enabled(b) }
+/// A Recycle Bin of our own.
+fn bin(b: &mut Bridge) {
+    b.to_bin = |all| {
+        for p in all {
+            let _ = fs::remove_file(p.with_extension("xmp"));
+            fs::remove_file(p).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    };
+}
+fn click(w: &mut Window, b: &mut Bridge, what: &str) {
+    w.s.click_text(b, what);
+    done(b);
+}
+
+#[test]
+fn copied_photos_are_pasted_in_another_folder() {
+    let (home, mut w, mut b) = photos();
+    let long_ago = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    fs::File::options().write(true).open(home.join("in/a.png")).unwrap().set_modified(long_ago).unwrap();
+    go(&mut w, &mut b, &home.join("two"), &[]);
+    go(&mut w, &mut b, &home.join("in"), &ALL);
+    pick(&mut b, &["a.png", "raw.cr3"]);
+    w.tap(&mut b, Key::C, CTRL);
+    assert_eq!(b.message, "2 files ready to be copied. Paste them in another folder");
+    for (to, said) in [("two", "Copied 2 files to two"), ("three", "Copied 2 files to three")] {
+        go(&mut w, &mut b, &home.join(to), &[]);
+        w.tap(&mut b, Key::V, CTRL);
+        listed(&mut w, &mut b, &["a.png", "raw.cr3"]);
+        assert_eq!((picked(&b), b.message.as_str()), (vec!["a.png", "raw.cr3"], said));
+        for d in ["in", to] {
+            for n in ["a.png", "raw.cr3", "raw.xmp"] { assert!(home.join(d).join(n).exists(), "{d}/{n}") }
+        }
+        for n in ["a.png", "raw.cr3", "raw.xmp"] { assert_eq!(fs::read(home.join(to).join(n)).unwrap(), fs::read(home.join("in").join(n)).unwrap(), "{n}") }
+        assert_eq!(fs::metadata(home.join(to).join("a.png")).unwrap().modified().unwrap(), long_ago);
+    }
+}
+
+#[test]
+fn cut_photos_move_when_they_are_pasted_and_come_back() {
+    let (home, mut w, mut b) = photos();
+    pick(&mut b, &["b.png", "raw.cr3"]);
+    b.act(Act::NewCollection("Best".into()));
+    w.tap(&mut b, Key::X, CTRL);
+    assert_eq!(b.message, "2 files ready to be moved. They stay here until you paste them in another folder");
+    assert_eq!(on_disk(&home.join("in")), ON_DISK, "nothing moves yet");
+    go(&mut w, &mut b, &home.join("two"), &[]);
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["b.png", "raw.cr3"]);
+    assert_eq!((on_disk(&home.join("in")), on_disk(&home.join("two"))), (vec!["a.png".to_owned()], ["b.png", "raw.cr3", "raw.xmp"].map(String::from).into()));
+    assert_eq!((picked(&b), b.message.as_str()), (vec!["b.png", "raw.cr3"], "Moved 2 files to two"));
+    assert!(b.library.collections["Best"].contains(&home.join("two/raw.cr3")) && !pasting(&b), "a cut is pasted once");
+    w.tap(&mut b, Key::Z, CTRL);
+    done(&mut b);
+    assert_eq!((on_disk(&home.join("in")), on_disk(&home.join("two"))), (ON_DISK.map(String::from).into(), vec![]));
+}
+
+/// Another photo of that name.
+fn theirs_at(p: &Path) {
+    picture(p);
+    fs::OpenOptions::new().append(true).open(p).unwrap().write_all(b"theirs").unwrap();
+}
+
+#[test]
+fn a_taken_name_is_asked_about_when_pasting() {
+    for cut in [false, true] {
+        let (home, mut w, mut b) = photos();
+        let two = home.join("two");
+        for n in ["a.png", "b.png"] { theirs_at(&two.join(n)) }
+        let theirs = |n: &str| fs::read(two.join(n)).is_ok_and(|t| t.ends_with(b"theirs"));
+        b.act(Act::SelectAll);
+        w.tap(&mut b, if cut { Key::X } else { Key::C }, CTRL);
+        go(&mut w, &mut b, &two, &["a.png", "b.png"]);
+        w.tap(&mut b, Key::V, CTRL);
+        click(&mut w, &mut b, "Cancel");
+        assert_eq!((b.forms.dialog, on_disk(&two).len(), on_disk(&home.join("in")).len()), (Dialog::None, 2, 4), "cut {cut}");
+        assert!(pasting(&b), "cut {cut}: still waiting");
+        w.tap(&mut b, Key::V, CTRL);
+        click(&mut w, &mut b, "Leave those where they are");
+        listed(&mut w, &mut b, &["a.png", "b.png", "raw.cr3"]);
+        assert!(b.message.ends_with("Left 2 files where they were"), "{}", b.message);
+        assert!(theirs("a.png") && theirs("b.png"));
+        assert_eq!(pasting(&b), !cut, "what went of a cut is let go with the rest");
+        if cut { continue }
+        w.tap(&mut b, Key::V, CTRL);
+        click(&mut w, &mut b, "Keep both");
+        listed(&mut w, &mut b, &["a 2.png", "a.png", "b 2.png", "b.png", "raw 2.cr3", "raw.cr3"]);
+        assert!(theirs("a.png") && theirs("b.png"));
+    }
+    // One of two: the words for one.
+    let (home, mut w, mut b) = photos();
+    theirs_at(&home.join("two/a.png"));
+    pick(&mut b, &["a.png", "b.png"]);
+    w.tap(&mut b, Key::X, CTRL);
+    go(&mut w, &mut b, &home.join("two"), &["a.png"]);
+    w.tap(&mut b, Key::V, CTRL);
+    click(&mut w, &mut b, "Leave that one where it is");
+    listed(&mut w, &mut b, &["a.png", "b.png"]);
+    assert_eq!(b.message, "Moved 1 file to two. Left 1 file where it was");
+    assert!(home.join("in/a.png").exists());
+}
+
+#[test]
+fn pasting_into_the_same_folder_does_nothing_and_says_so() {
+    let (home, mut w, mut b) = photos();
+    for key in [Key::C, Key::X] {
+        b.act(Act::SelectAll);
+        w.tap(&mut b, key, CTRL);
+        w.tap(&mut b, Key::V, CTRL);
+        done(&mut b);
+        assert_eq!((b.message.as_str(), on_disk(&home.join("in"))), ("These files are in that folder already", ON_DISK.map(String::from).into()));
+        assert!(pasting(&b), "{key:?}: still there to paste");
+    }
+}
+
+#[test]
+fn what_is_gone_is_named_and_the_others_arrive() {
+    let (home, mut w, mut b) = photos();
+    b.act(Act::SelectAll);
+    w.tap(&mut b, Key::C, CTRL);
+    go(&mut w, &mut b, &home.join("two"), &[]);
+    fs::remove_file(home.join("in/b.png")).unwrap();
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["a.png", "raw.cr3"]);
+    assert_eq!(b.message, "Copied 2 files to two. Couldn't move b.png: it isn't there any more");
+    go(&mut w, &mut b, &home.join("three"), &[]);
+    fs::remove_dir(home.join("three")).unwrap();
+    b.act(Act::Paste);
+    done(&mut b);
+    assert_eq!(b.message, "Couldn't move three: that folder isn't there");
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn a_copy_that_fails_leaves_nothing_half_made() {
+    let (home, mut w, mut b) = photos();
+    b.act(Act::SelectAll);
+    w.tap(&mut b, Key::C, CTRL);
+    go(&mut w, &mut b, &home.join("two"), &[]);
+    super::online::online(&home.join("in/b.png"));
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["a.png", "raw.cr3"]);
+    assert_eq!(on_disk(&home.join("two")), ["a.png", "raw.cr3", "raw.xmp"]);
+    assert!(home.join("in/b.png").exists() && b.message.contains("Couldn't move b.png"), "{}", b.message);
+}
+
+#[test]
+fn stopping_leaves_each_photo_whole() {
+    let (home, mut w, mut b) = photos();
+    b.act(Act::SelectAll);
+    w.tap(&mut b, Key::X, CTRL);
+    go(&mut w, &mut b, &home.join("two"), &[]);
+    let held = gate(&mut b);
+    w.tap(&mut b, Key::V, CTRL);
+    assert_eq!(b.moving.text().as_deref(), Some("Moving 1 of 3…"));
+    b.act(Act::StopMoving);
+    drop(held);
+    done(&mut b);
+    assert_eq!(b.message, "Stopped before the rest");
+    assert_eq!((on_disk(&home.join("in")), on_disk(&home.join("two"))), (ON_DISK.map(String::from).into(), vec![]));
+    assert!(pasting(&b), "nothing went, so the cut still waits");
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &ALL);
+    assert_eq!((on_disk(&home.join("in")), on_disk(&home.join("two"))), (vec![], ON_DISK.map(String::from).into()));
+}
+
+#[test]
+fn the_photos_are_followed_through_a_rename() {
+    let (home, mut w, mut b) = photos();
+    let (dir, two) = (home.join("in"), home.join("two"));
+    let bytes = fs::read(dir.join("a.png")).unwrap();
+    let step = |from: &str, to: &str| rename::Step { from: dir.join(from), to: dir.join(to) };
+    pick(&mut b, &["a.png"]);
+    w.tap(&mut b, Key::C, CTRL);
+    b.run_rename(vec![step("a.png", "x.png")], false);
+    // Two names swapped.
+    b.run_rename(vec![step("x.png", "b.png"), step("b.png", "x.png")], false);
+    assert_eq!(fs::read(dir.join("b.png")).unwrap(), bytes);
+    go(&mut w, &mut b, &two, &[]);
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["b.png"]);
+    assert_eq!(fs::read(two.join("b.png")).unwrap(), bytes);
+
+    // One that was cut goes to the Bin, and another takes its name.
+    go(&mut w, &mut b, &dir, &["b.png", "raw.cr3", "x.png"]);
+    pick(&mut b, &["b.png", "raw.cr3"]);
+    w.tap(&mut b, Key::X, CTRL);
+    pick(&mut b, &["b.png"]);
+    bin(&mut b);
+    b.act(Act::Bin);
+    listed(&mut w, &mut b, &["raw.cr3", "x.png"]);
+    let other = fs::read(dir.join("x.png")).unwrap();
+    b.run_rename(vec![step("x.png", "b.png")], false);
+    go(&mut w, &mut b, &home.join("three"), &[]);
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["raw.cr3"]);
+    assert_eq!(fs::read(dir.join("b.png")).unwrap(), other, "it stays");
+}
+
+#[test]
+fn ctrl_z_after_pasted_copies_takes_back_nothing_older() {
+    for older in ["rename", "move"] {
+        let (home, mut w, mut b) = photos();
+        let (dir, two, three) = (home.join("in"), home.join("two"), home.join("three"));
+        if older == "rename" {
+            b.run_rename(vec![rename::Step { from: dir.join("b.png"), to: dir.join("new.png") }], false);
+            listed(&mut w, &mut b, &["a.png", "new.png", "raw.cr3"]);
+        } else {
+            pick(&mut b, &["b.png"]);
+            b.act(Act::MoveFiles(three.clone(), false));
+            listed(&mut w, &mut b, &["a.png", "raw.cr3"]);
+        }
+        let was = (on_disk(&dir), on_disk(&three));
+        pick(&mut b, &["raw.cr3"]);
+        w.tap(&mut b, Key::C, CTRL);
+        // A paste that finds nothing to do leaves Undo as it was.
+        w.tap(&mut b, Key::V, CTRL);
+        done(&mut b);
+        assert!(Command::Undo.enabled(&b), "{older}");
+        go(&mut w, &mut b, &two, &[]);
+        w.tap(&mut b, Key::V, CTRL);
+        listed(&mut w, &mut b, &["raw.cr3"]);
+        assert!(!Command::Undo.enabled(&b), "{older}");
+        w.tap(&mut b, Key::Z, CTRL);
+        done(&mut b);
+        assert_eq!((on_disk(&dir), on_disk(&three), on_disk(&two)), (was.0, was.1, ["raw.cr3", "raw.xmp"].map(String::from).into()), "{older}");
+    }
+}
+
+#[test]
+fn what_is_chosen_meanwhile_stays_chosen() {
+    let (home, mut w, mut b) = photos();
+    let (two, three) = (home.join("two"), home.join("three"));
+    picture(&two.join("c.png"));
+    pick(&mut b, &["a.png"]);
+    w.tap(&mut b, Key::C, CTRL);
+    go(&mut w, &mut b, &two, &["c.png"]);
+
+    // The question about the Recycle Bin is open when the paste ends.
+    let held = gate(&mut b);
+    w.tap(&mut b, Key::V, CTRL);
+    pick(&mut b, &["c.png"]);
+    b.act(Act::Ask(Dialog::Bin));
+    drop(held);
+    listed(&mut w, &mut b, &["a.png", "c.png"]);
+    assert_eq!(picked(&b), ["c.png"]);
+    bin(&mut b);
+    b.act(Act::Bin);
+    listed(&mut w, &mut b, &["a.png"]);
+
+    // Another folder is open by then.
+    go(&mut w, &mut b, &three, &[]);
+    let held = gate(&mut b);
+    w.tap(&mut b, Key::V, CTRL);
+    go_while_busy(&mut b, &home.join("in"));
+    pick(&mut b, &["b.png"]);
+    drop(held);
+    listed(&mut w, &mut b, &ALL);
+    assert_eq!(picked(&b), ["b.png"]);
+
+    // The large view is open.
+    go(&mut w, &mut b, &two, &["a.png"]);
+    fs::remove_file(three.join("a.png")).unwrap();
+    picture(&three.join("c.png"));
+    go(&mut w, &mut b, &three, &["c.png"]);
+    pick(&mut b, &["c.png"]);
+    b.act(Act::Review(true));
+    let held = gate(&mut b);
+    b.act(Act::Review(false));
+    b.act(Act::Paste);
+    b.act(Act::Review(true));
+    drop(held);
+    done(&mut b);
+    until(&mut b, "both", |b| names(b) == ["a.png", "c.png"]);
+    assert_eq!((b.review, picked(&b)), (true, vec!["c.png"]));
+}
+fn go_while_busy(b: &mut Bridge, dir: &Path) {
+    b.act(Act::Go(Place::Folder(dir.into())));
+    until(b, "the list", |b| names(b) == ALL);
+}
+
+#[test]
+fn copy_cut_and_paste_wait() {
+    let (home, mut w, mut b) = photos();
+    let (dir, two) = (home.join("in"), home.join("two"));
+    pick(&mut b, &["a.png"]);
+    w.tap(&mut b, Key::C, CTRL);
+    let waits = |w: &mut Window, b: &mut Bridge, why: &str| {
+        // Not by keys, since a frame would take in what is waited for.
+        for (n, act) in [Act::Take(false), Act::Take(true), Act::Paste].into_iter().enumerate() {
+            b.message.clear();
+            b.act(act);
+            assert_eq!(b.message, why, "{n}");
+        }
+        w.settle(b, vec![]);
+        assert_eq!(on_disk(&dir).len(), 4, "{why}");
+    };
+    // Marks are being saved. Nothing takes them in until a frame comes.
+    b.act(Act::Tag(Edit::Rating(3)));
+    waits(&mut w, &mut b, "Still saving tags. Try again in a moment.");
+    settle_files(&mut b);
+    for (doing, why) in [(Doing::Move, "Files are still being moved. Try again in a moment."), (Doing::Sheet, "The contact sheet is still being made. Try again in a moment.")] {
+        let held = gate(&mut b);
+        b.set_off(two.clone(), 1, doing, |_, _| Answer::Did(Default::default()));
+        waits(&mut w, &mut b, why);
+        drop(held);
+        done(&mut b);
+    }
+    // Photos that are still being read need no wait.
+    b.patience.files = WAIT;
+    go(&mut w, &mut b, &two, &[]);
+    b.act(Act::Go(Place::Folder(dir.clone())));
+    assert!(!b.is_all_read());
+    b.act(Act::SelectAll);
+    b.act(Act::Take(true));
+    assert!(b.message.starts_with("3 files ready to be moved"), "{}", b.message);
+    b.act(Act::Go(Place::Folder(two.clone())));
+    b.act(Act::Paste);
+    listed(&mut w, &mut b, &ALL);
+    assert_eq!(on_disk(&two), ON_DISK);
+}
+
+#[test]
+fn a_held_key_pastes_once() {
+    let (home, mut w, mut b) = photos();
+    let (two, three) = (home.join("two"), home.join("three"));
+    pick(&mut b, &["raw.cr3"]);
+    w.tap(&mut b, Key::C, CTRL);
+    assert_eq!(b.message, COPIED);
+    go(&mut w, &mut b, &two, &[]);
+    let down = tapped(Key::V, CTRL)[0].clone();
+    for _ in 0..4 { w.frame(&mut b, vec![down.clone()]); done(&mut b); }
+    w.settle(&mut b, vec![tapped(Key::V, CTRL)[1].clone()]);
+    listed(&mut w, &mut b, &["raw.cr3"]);
+    assert_eq!(on_disk(&two), ["raw.cr3", "raw.xmp"]);
+
+    // A second press while the first paste runs.
+    go(&mut w, &mut b, &three, &[]);
+    let held = gate(&mut b);
+    w.tap(&mut b, Key::V, CTRL);
+    w.tap(&mut b, Key::V, CTRL);
+    assert_eq!(b.message, "Files are still being moved. Try again in a moment.");
+    drop(held);
+    listed(&mut w, &mut b, &["raw.cr3"]);
+    assert_eq!(on_disk(&three), ["raw.cr3", "raw.xmp"]);
+    w.tap(&mut b, Key::X, CTRL);
+    go(&mut w, &mut b, &two, &["raw.cr3"]);
+    fs::remove_file(two.join("raw.cr3")).unwrap();
+    fs::remove_file(two.join("raw.xmp")).unwrap();
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["raw.cr3"]);
+    assert!(!pasting(&b), "a cut is used up");
+}
+
+#[test]
+fn the_large_view_takes_all_selected_and_never_pastes() {
+    let (home, mut w, mut b) = photos();
+    let two = home.join("two");
+    b.act(Act::SelectAll);
+    b.act(Act::Review(true));
+    w.settle(&mut b, vec![]);
+    w.tap(&mut b, Key::C, CTRL);
+    assert!(b.message.starts_with("3 files ready to be copied"), "{}", b.message);
+    b.act(Act::Review(false));
+    picture(&two.join("c.png"));
+    go(&mut w, &mut b, &two, &["c.png"]);
+    pick(&mut b, &["c.png"]);
+    b.act(Act::Review(true));
+    assert!(!pasting(&b));
+    w.tap(&mut b, Key::V, CTRL);
+    done(&mut b);
+    assert_eq!(on_disk(&two), ["c.png"]);
+    b.act(Act::Review(false));
+    assert!(pasting(&b));
+
+    // In a collection copying works and there is nowhere to paste.
+    b.act(Act::NewCollection("Best".into()));
+    b.act(Act::Go(Place::Collection("Best".into())));
+    listed(&mut w, &mut b, &["c.png"]);
+    assert!(!pasting(&b));
+    pick(&mut b, &["c.png"]);
+    w.tap(&mut b, Key::C, CTRL);
+    assert_eq!(b.message, COPIED);
+}
+
+#[test]
+fn the_menus_offer_all_three() {
+    let (_home, mut w, mut b) = photos();
+    pick(&mut b, &["a.png"]);
+    w.tap(&mut b, Key::C, CTRL);
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), w.s.size);
+    let whole = |w: &Text| !w.cut && w.clip.expand(0.5).contains_rect(w.at) && screen.expand(0.5).contains_rect(w.at);
+    for l in crate::lang::ALL {
+        crate::lang::set(l);
+        crate::fonts::use_brought(&w.s.ctx, l.code);
+        let want = [t("Cut"), t("Copy"), t("Paste")];
+        let offered = |words: &[Text], menu: &str| {
+            for want in want {
+                let found = words.iter().find(|w| w.text == want).unwrap_or_else(|| panic!("{}: {menu} has no \"{want}\"", l.code));
+                assert!(whole(found), "{}: \"{want}\" is cut in {menu}", l.code);
+            }
+        };
+        w.s.click_text(&mut b, t("Edit"));
+        offered(&w.s.rest(&mut b), "Edit");
+        w.tap(&mut b, Key::Escape, Modifiers::NONE);
+        // The one among the thumbnails, not the name at the right.
+        let at = w.s.rest(&mut b).iter().find(|t| t.text == "a.png" && t.at.min.x > 200.0 && t.at.max.x < 960.0).unwrap().at.center();
+        let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE };
+        w.s.frame(&mut b, vec![Event::PointerMoved(at)]);
+        w.s.frame(&mut b, vec![button(true)]);
+        w.s.frame(&mut b, vec![button(false)]);
+        offered(&w.s.rest(&mut b), "a photo's menu");
+        w.tap(&mut b, Key::Escape, Modifiers::NONE);
+    }
+    crate::lang::set(&crate::lang::ALL[0]);
+}
+
+/// The preview of the contact sheet is a screen of its own, on which the three keys are for no photo.
+#[test]
+fn the_contact_sheet_preview_leaves_the_photos_alone() {
+    let (home, mut w, mut b) = photos();
+    let (dir, two) = (home.join("in"), home.join("two"));
+    pick(&mut b, &["a.png"]);
+    w.tap(&mut b, Key::X, CTRL);
+    pick(&mut b, &["b.png"]);
+    until(&mut b, "the sheet can be made", |b| b.sheet_waits().is_none());
+    b.act(Command::Sheet.act(&b));
+    w.settle(&mut b, vec![]);
+    assert_eq!(b.forms.dialog, Dialog::Sheet);
+    let said = b.message.clone();
+    for key in [Key::C, Key::X, Key::V] {
+        w.tap(&mut b, key, CTRL);
+        done(&mut b);
+        assert_eq!((b.forms.dialog, &b.message, on_disk(&dir).len()), (Dialog::Sheet, &said, 4), "{key:?}");
+    }
+    w.tap(&mut b, Key::Escape, Modifiers::NONE);
+    assert_eq!(b.forms.dialog, Dialog::None);
+    go(&mut w, &mut b, &two, &[]);
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["a.png"]);
+    assert_eq!((on_disk(&two), on_disk(&dir).len()), (vec!["a.png".to_owned()], 3), "the cut made before it was still waiting");
 }

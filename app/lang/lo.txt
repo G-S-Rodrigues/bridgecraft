@@ -2874,3 +2874,27 @@ Next page
 
 Can't be shown. Photos after it move up
 ບໍ່ສາມາດສະແດງໄດ້. ຮູບທີ່ຢູ່ຫຼັງຈະເລື່ອນຂຶ້ນມາ
+
+Cut
+ຕັດ
+
+Paste
+ວາງ
+
+{n} files ready to be copied. Paste them in another folder
+{n} ໄຟລພ້ອມສຳເນົາແລ້ວ. ໃຫ້ວາງໃນໂຟນເດີອື່ນ
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} ໄຟລພ້ອມຍ້າຍແລ້ວ. ໄຟລຈະຢູ່ບ່ອນນີ້ຈົນກວ່າທ່ານຈະວາງໃນໂຟນເດີອື່ນ
+
+They also stay where they were, on the other disk
+ໄຟລຍັງຢູ່ບ່ອນເດີມນຳ, ໃນດິສກ໌ອື່ນ
+
+Leave that one where it is
+ປະໄຟລນັ້ນໄວ້ບ່ອນເດີມ
+
+Leave those where they are
+ປະໄຟລເຫຼົ່ານັ້ນໄວ້ບ່ອນເດີມ
+
+Left {n} files where they were
+ປະ {n} ໄຟລໄວ້ບ່ອນເດີມ

@@ -9,6 +9,7 @@ use crate::sheet::Sheet;
 use crate::tr;
 use crate::opening::away;
 use crate::trash::Cleared;
+use bridgecraft_core::library::Place;
 use crate::text::file_name;
 use crate::theme::color;
 use crate::widgets::{first_few, wide_row};
@@ -25,14 +26,21 @@ use std::time::Duration;
 pub(crate) enum Answer { /** Names are taken: what now? */ Asks(Plan), Did(Done), /** The rejects of a folder are in the trash. */ Cleared(Cleared), /** Original names are written, or not all of them. */ Named(Named), /** How the contact sheet ended. */ Sheet(Result<Sheet, String>) }
 /// What the thread is at, for the words about it.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Doing { Move, Back, Copy, /** Writing the original names, before a rename. */ Names, /** A contact sheet, which moves nothing but reads every photo. */ Sheet }
+pub(crate) enum Doing { Move, Back, Copy, /** Ctrl+V of what was copied, or cut. */ PasteCopy, PasteCut, /** Writing the original names, before a rename. */ Names, /** A contact sheet, which moves nothing but reads every photo. */ Sheet }
+impl Doing {
+    fn copies(self) -> bool { matches!(self, Doing::Copy | Doing::PasteCopy) }
+    fn pastes(self) -> bool { matches!(self, Doing::PasteCopy | Doing::PasteCut) }
+}
 struct Going { to: PathBuf, total: usize, doing: Doing, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** Someone tried to close the window since it began. */ was_closing: bool }
 
 #[derive(Default)]
 pub struct Moving {
     going: Option<Going>,
-    /// Waits for an answer about names that are taken: where to, and whether to copy.
-    asked: Option<(Plan, PathBuf, bool)>,
+    /// Waits for an answer about names that are taken: where to, and what was being done.
+    asked: Option<(Plan, PathBuf, Doing)>,
+    /// The next thread waits until this is dropped, so that a test can act while it runs.
+    #[cfg(test)]
+    pub(crate) gate: Option<Receiver<()>>,
 }
 
 impl Moving {
@@ -68,9 +76,9 @@ impl Moving {
         if g.doing == Doing::Sheet { return Some(fill(&tn("Contact sheet: {done} of {n} photo", "Contact sheet: {done} of {n} photos", g.total), &[("done", &g.count.load(SeqCst).to_string())])) }
         let (done, all) = ((g.count.load(SeqCst) + 1).min(g.total), g.total);
         Some(match g.doing {
-            Doing::Copy => tr!("Copying {done} of {all}…", done, all),
+            Doing::Copy | Doing::PasteCopy => tr!("Copying {done} of {all}…", done, all),
             Doing::Names => tr!("Writing original names, {done} of {all}…", done, all),
-            Doing::Move | Doing::Back | Doing::Sheet => tr!("Moving {done} of {all}…", done, all),
+            Doing::Move | Doing::PasteCut | Doing::Back | Doing::Sheet => tr!("Moving {done} of {all}…", done, all),
         })
     }
 }
@@ -79,21 +87,24 @@ impl Bridge {
     pub fn move_files(&mut self, to: PathBuf, copy: bool) {
         let files = self.files.selected_files();
         if files.is_empty() || self.at_computer() || self.still_saving() { return }
+        self.send(files, to, if copy { Doing::Copy } else { Doing::Move });
+    }
+
+    /// Moves or copies these to `to`, and asks first about names that are taken.
+    pub(crate) fn send(&mut self, files: Vec<PathBuf>, to: PathBuf, doing: Doing) {
         self.forms.dialog = Dialog::None;
-        let doing = if copy { Doing::Copy } else { Doing::Move };
         self.set_off(to.clone(), files.len(), doing, move |count, stop| {
             if !disk::is_dir(&to) { return Answer::Did(Done { problems: vec![tr!("{name}: that folder isn't there", name = name_of(&to))], ..Default::default() }) }
             let plan = moving::plan(&files, &to);
-            if plan.taken().is_empty() { Answer::Did(moving::carry_out(plan, copy, false, count, stop)) } else { Answer::Asks(plan) }
+            if plan.taken().is_empty() { Answer::Did(moving::carry_out(plan, doing.copies(), false, count, stop)) } else { Answer::Asks(plan) }
         });
     }
 
     pub fn move_on(&mut self, skip: bool) {
-        let Some((plan, to, copy)) = self.moving.asked.take() else { return };
+        let Some((plan, to, doing)) = self.moving.asked.take() else { return };
         self.forms.dialog = Dialog::None;
         if self.still_saving() { return }
-        let doing = if copy { Doing::Copy } else { Doing::Move };
-        self.set_off(to, plan.files(), doing, move |count, stop| Answer::Did(moving::carry_out(plan, copy, skip, count, stop)));
+        self.set_off(to, plan.files(), doing, move |count, stop| Answer::Did(moving::carry_out(plan, doing.copies(), skip, count, stop)));
     }
 
     pub fn move_back(&mut self) {
@@ -107,7 +118,13 @@ impl Bridge {
         let (count, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
         let (n, halt) = (count.clone(), stop.clone());
         self.message.clear();
-        let answer = away(&self.ctx, move || work(&n, &halt));
+        #[cfg(test)]
+        let gate = self.moving.gate.take();
+        let answer = away(&self.ctx, move || {
+            #[cfg(test)]
+            if let Some(g) = gate { let _ = g.recv(); }
+            work(&n, &halt)
+        });
         self.moving.going = Some(Going { to, total, doing, count, stop, answer, was_closing: false });
         self.take_moved(self.patience.files);
     }
@@ -135,7 +152,7 @@ impl Bridge {
         };
         let Some(g) = self.moving.going.take() else { return };
         match answer {
-            Answer::Asks(plan) => { self.moving.asked = Some((plan, g.to, g.doing == Doing::Copy)); self.forms.dialog = Dialog::Taken }
+            Answer::Asks(plan) => { self.moving.asked = Some((plan, g.to, g.doing)); self.forms.dialog = Dialog::Taken }
             Answer::Did(done) => self.after_moving(&g, done),
             Answer::Cleared(done) => self.after_clearing_rejects(done),
             Answer::Named(named) => self.after_names(named, g.stop.load(SeqCst)),
@@ -154,18 +171,31 @@ impl Bridge {
         let mut order = None;
         if !done.moved.is_empty() {
             let steps = done.moved.clone();
+            self.clip.follow(&steps);
             let left = self.forget(&steps.iter().map(|s| s.from.clone()).collect::<Vec<_>>()).unwrap_or_else(|e| { order = Some(e); vec![] });
             if g.doing == Doing::Back { order = self.taking_back.came_back(&steps).err().or(order) } else { self.taking_back.remember(rename::undo(&steps), left) }
             self.change_library(move |l| l.follow(&steps));
         }
         // Those that came back are what one wants to see.
         if g.doing == Doing::Back { self.files.selected = done.moved.iter().map(|s| s.to.clone()).collect() }
+        if g.doing.pastes() { self.after_pasting(&g.to, g.doing, &done) }
         self.load_again();
         self.sidebar.wilt();
-        self.message = said(&name_of(&g.to), g.doing == Doing::Back, &done);
+        self.message = said(&name_of(&g.to), g.doing, &done);
         self.say_order(order);
         // While reviewing, carry on with the next picture, as after a Delete.
         self.keep_reviewing();
+    }
+
+    fn after_pasting(&mut self, to: &Path, doing: Doing, done: &Done) {
+        if done.moved.is_empty() && done.copies.is_empty() { return }
+        // Nothing to take back, and Ctrl+Z mustn't take back something from long before.
+        if done.moved.is_empty() { self.taking_back.remember(vec![], vec![]) }
+        // A cut is pasted once. What didn't go stays where it is.
+        if doing == Doing::PasteCut { self.clip.let_go() }
+        // A paste can take minutes, and a question that is open by now goes by what is selected.
+        if !matches!(&self.history.place, Place::Folder(p) if p == to) || self.forms.dialog != Dialog::None || self.review { return }
+        self.files.selected = done.moved.iter().map(|s| &s.to).chain(&done.copies).cloned().collect();
     }
 
     /// In the sidebar: marks the folder that files are held over.
@@ -223,7 +253,7 @@ impl Bridge {
     }
 
     pub fn taken_box(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        let Some((plan, to, _)) = &self.moving.asked else { return };
+        let Some((plan, to, doing)) = &self.moving.asked else { return };
         let taken = plan.taken();
         let others = plan.files() - taken.len();
         let one = taken.len() == 1;
@@ -233,7 +263,12 @@ impl Bridge {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button(t("Keep both")).clicked() { acts.push(Act::MoveOn(false)) }
-            if others > 0 && ui.button(if one { t("Leave that one here") } else { t("Leave those here") }).clicked() { acts.push(Act::MoveOn(true)) }
+            // Pasted files would arrive "here", so those that don't go stay where they are.
+            let leave = match (doing.pastes(), one) {
+                (false, true) => t("Leave that one here"), (false, false) => t("Leave those here"),
+                (true, true) => t("Leave that one where it is"), (true, false) => t("Leave those where they are"),
+            };
+            if others > 0 && ui.button(leave).clicked() { acts.push(Act::MoveOn(true)) }
             cancel(ui, acts);
         });
     }
@@ -247,12 +282,13 @@ fn typed_path(text: &str, home: &Path) -> Option<PathBuf> {
     p.is_absolute().then_some(p)
 }
 
-fn said(to: &str, back: bool, d: &Done) -> String {
-    let mut all = vec![];
+fn said(to: &str, doing: Doing, d: &Done) -> String {
+    let (back, mut all) = (doing == Doing::Back, vec![]);
     let into = |words: String| fill(&words, &[("folder", to)]);
     if !d.moved.is_empty() { all.push(if back { tn("Moved {n} file back", "Moved {n} files back", d.moved.len()) } else { into(tn("Moved {n} file to {folder}", "Moved {n} files to {folder}", d.moved.len())) }) }
     if d.copied > 0 { all.push(into(tn("Copied {n} file to {folder}", "Copied {n} files to {folder}", d.copied))) }
-    if d.skipped > 0 { all.push(tn("Left {n} file here", "Left {n} files here", d.skipped)) }
+    if d.copied > 0 && doing == Doing::PasteCut { all.push(t("They also stay where they were, on the other disk").into()) }
+    if d.skipped > 0 { all.push(if doing.pastes() { tn("Left {n} file where it was", "Left {n} files where they were", d.skipped) } else { tn("Left {n} file here", "Left {n} files here", d.skipped) }) }
     if d.stopped { all.push(t("Stopped before the rest").into()) }
     if let Some(p) = d.problems.first() {
         let more = d.problems.len() - 1;

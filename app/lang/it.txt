@@ -2874,3 +2874,27 @@ Pagina successiva
 
 Can't be shown. Photos after it move up
 Non si può mostrare. Le foto successive avanzano
+
+Cut
+Taglia
+
+Paste
+Incolla
+
+{n} files ready to be copied. Paste them in another folder
+{n} file pronto per essere copiato. Incollalo in un’altra cartella | {n} file pronti per essere copiati. Incollali in un’altra cartella
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} file pronto per essere spostato. Resta qui finché non lo incolli in un’altra cartella | {n} file pronti per essere spostati. Restano qui finché non li incolli in un’altra cartella
+
+They also stay where they were, on the other disk
+Restano anche dov’erano, sull’altro disco
+
+Leave that one where it is
+Lascia quello dov’è
+
+Leave those where they are
+Lascia quelli dove sono
+
+Left {n} files where they were
+{n} file lasciato dov’era | {n} file lasciati dov’erano

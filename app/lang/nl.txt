@@ -2874,3 +2874,27 @@ Volgende pagina
 
 Can't be shown. Photos after it move up
 Kan niet worden getoond. De foto's erna schuiven op
+
+Cut
+Knippen
+
+Paste
+Plakken
+
+{n} files ready to be copied. Paste them in another folder
+{n} bestand klaar om te kopiëren. Plak het in een andere map | {n} bestanden klaar om te kopiëren. Plak ze in een andere map
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} bestand klaar om te verplaatsen. Het blijft hier tot je het in een andere map plakt | {n} bestanden klaar om te verplaatsen. Ze blijven hier tot je ze in een andere map plakt
+
+They also stay where they were, on the other disk
+Ze blijven ook waar ze waren, op de andere schijf
+
+Leave that one where it is
+Die laten waar hij is
+
+Leave those where they are
+Die laten waar ze zijn
+
+Left {n} files where they were
+{n} bestand gelaten waar het was | {n} bestanden gelaten waar ze waren

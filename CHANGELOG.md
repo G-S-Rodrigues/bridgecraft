@@ -2,6 +2,10 @@
 
 What changes for people who use BridgeCraft, newest first.
 
+## Unreleased
+
+- Ctrl+C, Ctrl+X and Ctrl+V (Command on a Mac) copy, cut and paste photos from one folder to another, with their `.xmp` files. Cut photos stay where they are until you paste them, and nothing is replaced
+
 ## 0.2.0
 
 - Review with a friend: Tools > "Review with a friend…" opens a room where two people give stars to the same

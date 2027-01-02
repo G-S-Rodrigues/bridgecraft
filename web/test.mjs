@@ -171,6 +171,18 @@ try {
     const bytes = await readFile(await download.path());
     assert.match(bytes.toString('latin1'), /xmp:Rating/, 'the copy has its stars inside');
   });
+  await step('copies a photo and pastes it in another folder', async () => {
+    await press('ControlOrMeta+[');
+    await until('back', /^World trip/);
+    await click(300, 250);
+    await until('a selected photo', /1 selected/);
+    await press('ControlOrMeta+c');
+    await until('ready', /1 file ready to be copied/);
+    await press('ControlOrMeta+]');
+    await until('the other folder', /^Your pictures.* 5 items/);
+    await press('ControlOrMeta+v');
+    await until('one file more', /^Your pictures.*Copied 1 file to Your pictures.* 6 items/);
+  });
   await step('shows the filmstrip and the map', async () => {
     await press('ControlOrMeta+[');
     await until('back', /^World trip/);

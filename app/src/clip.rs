@@ -1,8 +1,60 @@
 //! Ctrl+C, Ctrl+X and Ctrl+V. eframe would turn the first two into events of their own and swallow
 //! the third when the clipboard holds no text, so that photos could never be pasted. Switched off in
 //! `main`, all three arrive as keys, and `hand_on` gives text what is meant for it.
+use crate::app::Bridge;
+use crate::lang::tn;
+use crate::moving::Doing;
+use bridgecraft_core::library::Place;
+use bridgecraft_core::rename::Step;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
 #[cfg(not(target_arch = "wasm32"))]
 pub use keys::HandOn;
+
+/// The files that Ctrl+C or Ctrl+X took. They stay where they are until they are pasted.
+#[derive(Default)]
+pub struct Clip { files: Vec<PathBuf>, cut: bool }
+
+impl Clip {
+    pub fn is_empty(&self) -> bool { self.files.is_empty() }
+    pub fn let_go(&mut self) { *self = Clip::default() }
+    /// After a rename or a move, so that the same photos are pasted, also when two swapped names.
+    pub fn follow(&mut self, steps: &[Step]) {
+        let to: HashMap<&Path, &Path> = steps.iter().map(|s| (s.from.as_path(), s.to.as_path())).collect();
+        for f in &mut self.files { if let Some(new) = to.get(f.as_path()) { *f = new.to_path_buf() } }
+    }
+    /// What went to the Recycle Bin, or another photo that gets its name later would be taken for it.
+    pub fn forget(&mut self, gone: &[PathBuf]) {
+        let gone: HashSet<&Path> = gone.iter().map(PathBuf::as_path).collect();
+        self.files.retain(|f| !f.ancestors().any(|a| gone.contains(a)));
+    }
+}
+
+impl Bridge {
+    /// Takes the selected files, in place of what was taken before. Nothing happens to them yet.
+    pub fn take(&mut self, cut: bool) {
+        if self.still_saving() { return }
+        let files = self.files.selected_files();
+        if files.is_empty() || self.at_computer() { return }
+        let n = files.len();
+        self.message = if cut {
+            tn("{n} file ready to be moved. It stays here until you paste it in another folder", "{n} files ready to be moved. They stay here until you paste them in another folder", n)
+        } else {
+            tn("{n} file ready to be copied. Paste it in another folder", "{n} files ready to be copied. Paste them in another folder", n)
+        };
+        self.clip = Clip { files, cut };
+    }
+
+    /// Into the open folder. Never in the large view, whose photo would jump away.
+    pub fn paste(&mut self) {
+        let Place::Folder(to) = &self.history.place else { return };
+        let to = to.clone();
+        if self.review || !self.can_add_folder() || self.clip.is_empty() || self.still_saving() { return }
+        let doing = if self.clip.cut { Doing::PasteCut } else { Doing::PasteCopy };
+        self.send(self.clip.files.clone(), to, doing);
+    }
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 mod keys {

@@ -2875,3 +2875,27 @@ Next page
 
 Can't be shown. Photos after it move up
 无法显示。后面的照片会前移
+
+Cut
+剪切
+
+Paste
+粘贴
+
+{n} files ready to be copied. Paste them in another folder
+{n} 个文件可以拷贝了。请粘贴到另一个文件夹
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} 个文件可以移动了。粘贴到另一个文件夹之前，它们仍留在这里
+
+They also stay where they were, on the other disk
+它们也还留在另一个磁盘上原来的位置
+
+Leave that one where it is
+这个留在原处
+
+Leave those where they are
+这些留在原处
+
+Left {n} files where they were
+有 {n} 个文件留在原处

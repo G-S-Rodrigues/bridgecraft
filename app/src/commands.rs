@@ -12,7 +12,7 @@ use eframe::egui::{self, Button, Key, KeyboardShortcut, Modifiers, Ui};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
-    Open, Review, Rename, Bin, NewFolder, Undo, SelectAll, SelectNone, Find, Up, Back, Forward, Refresh, TakeOut, Keys, Update, About,
+    Open, Review, Rename, Bin, NewFolder, Undo, CutFiles, CopyFiles, PasteFiles, SelectAll, SelectNone, Find, Up, Back, Forward, Refresh, TakeOut, Keys, Update, About,
     MapIn, MapOut, MapFit, Download, Duplicates, ZoomIn, ZoomOut, ZoomFull, PhotoBar, TurnLeft, TurnRight, Reject, ClearKept, Earlier, Later, Droplet, Together, MoveFiles, Sharing, Colors, Sheet,
 }
 use Command::*;
@@ -28,7 +28,7 @@ pub const DIGITS: [KeyboardShortcut; 10] = [digit(Key::Num0), digit(Key::Num1), 
 
 impl Command {
     /// In the order the shortcut window lists them.
-    pub const ALL: [Command; 38] = [Open, Review, ZoomFull, ZoomIn, ZoomOut, PhotoBar, TurnLeft, TurnRight, Reject, Earlier, Later, Download, Rename, MoveFiles, Bin, NewFolder, Undo, SelectAll, SelectNone, Find, Up, Back, Forward, Refresh, TakeOut, Duplicates, Sharing, Sheet, Colors, Droplet, ClearKept, Together, MapIn, MapOut, MapFit, Keys, Update, About];
+    pub const ALL: [Command; 41] = [Open, Review, ZoomFull, ZoomIn, ZoomOut, PhotoBar, TurnLeft, TurnRight, Reject, Earlier, Later, Download, Rename, MoveFiles, Bin, NewFolder, Undo, CutFiles, CopyFiles, PasteFiles, SelectAll, SelectNone, Find, Up, Back, Forward, Refresh, TakeOut, Duplicates, Sharing, Sheet, Colors, Droplet, ClearKept, Together, MapIn, MapOut, MapFit, Keys, Update, About];
     /// Only for the map.
     pub const MAP: [Command; 3] = [MapIn, MapOut, MapFit];
 
@@ -36,6 +36,7 @@ impl Command {
     pub fn name(self) -> String {
         match self {
             Open => t("Open"), Review => t("Review full size"), Rename => t("Rename…"), Bin => return tr!("Move to {trash}…", trash = trash_name()),
+            CutFiles => t("Cut"), CopyFiles => t("Copy"), PasteFiles => t("Paste"),
             NewFolder => t("New folder…"), Undo => t("Undo rename or move"), MoveFiles => t("Move or copy to folder…"), SelectAll => t("Select all"), SelectNone => t("Select none"), Find => t("Find in this view"),
             Up => t("Up one folder"), Back => t("Back"), Forward => t("Forward"), Refresh => t("Refresh"), TakeOut => t("Remove from collection"), Duplicates => t("Find duplicates…"), Sharing => t("Check before sharing…"), Sheet => t("Contact sheet…"), Colors => t("Shared color settings…"), Together => t("Review with a friend…"),
             Earlier => t("Move one place earlier"), Later => t("Move one place later"),
@@ -58,7 +59,7 @@ impl Command {
             Bin => if cfg!(target_os = "macos") { cmd(Key::Backspace) } else { plain(Key::Delete) },
             NewFolder => KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::N),
             MoveFiles => KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::M),
-            Undo => cmd(Key::Z), SelectAll => cmd(Key::A), Find => cmd(Key::F),
+            CutFiles => cmd(Key::X), CopyFiles => cmd(Key::C), PasteFiles => cmd(Key::V), Undo => cmd(Key::Z), SelectAll => cmd(Key::A), Find => cmd(Key::F),
             Up => cmd(Key::ArrowUp), Back => cmd(Key::OpenBracket), Forward => cmd(Key::CloseBracket), Refresh => cmd(Key::R),
             // Bridge uses these with Command, which here goes back and forward.
             TurnLeft => plain(Key::OpenBracket), TurnRight => plain(Key::CloseBracket),
@@ -75,6 +76,8 @@ impl Command {
             Open => b.files.current().is_some(),
             Review => b.review || b.can_review(),
             Rename | Sharing => b.files.has_files(),
+            CutFiles | CopyFiles => b.files.has_files() && !b.at_computer(),
+            PasteFiles => !b.clip.is_empty() && b.can_add_folder() && !b.review,
             MoveFiles => b.files.has_files() && !b.at_computer() && !b.moving.is_busy(),
             Download => b.fetching.is_none() && b.any_absent(),
             Bin => !b.files.selected.is_empty() && !b.at_computer(),
@@ -112,6 +115,7 @@ impl Command {
             PhotoBar => Act::PhotoBar(!b.look.photo_bar),
             ZoomFull => Act::Zoom(Zoom::Swap), ZoomIn => Act::Zoom(Zoom::In), ZoomOut => Act::Zoom(Zoom::Out),
             MapIn => Act::MapZoom(1.0), MapOut => Act::MapZoom(-1.0), MapFit => Act::MapFit,
+            CutFiles => Act::Take(true), CopyFiles => Act::Take(false), PasteFiles => Act::Paste,
             TakeOut => Act::TakeOut, Together => Act::Ask(Dialog::Together), Keys => Act::Ask(Dialog::Keys), Duplicates => Act::Ask(Dialog::Duplicates), Sharing => Act::Ask(Dialog::Sharing), Colors => Act::Ask(Dialog::Colors), Sheet => Act::Ask(Dialog::Sheet), Download => Act::Ask(Dialog::Download), Update => Act::LookForUpdates, About => Act::Ask(Dialog::About),
         }
     }
@@ -164,8 +168,9 @@ impl Bridge {
             let (mut left, mut had) = (vec![], vec![]);
             for e in std::mem::take(&mut i.events) {
                 let egui::Event::Key { key, pressed: true, repeat, .. } = e else { left.push(e); continue };
-                // A held key counts once a frame. A held R, B or Space doesn't count, or what it switches would go on and off.
-                if repeat && (key == Key::R || key == Key::B || key == Key::Space || had.contains(&key)) { left.push(e); continue }
+                // A held key counts once a frame. A held R, B or Space doesn't count, or what it switches would go on and off,
+                // nor a held C, X or V, which would paste again and again.
+                if repeat && (matches!(key, Key::R | Key::B | Key::Space | Key::C | Key::X | Key::V) || had.contains(&key)) { left.push(e); continue }
                 had.push(key);
                 i.events = vec![e];
                 self.key_press(i, on_map, acts);

@@ -2875,3 +2875,27 @@ Next page
 
 Can't be shown. Photos after it move up
 표시할 수 없습니다. 뒤의 사진이 앞으로 당겨집니다
+
+Cut
+잘라내기
+
+Paste
+붙여넣기
+
+{n} files ready to be copied. Paste them in another folder
+파일 {n}개를 복사할 준비가 됐어요. 다른 폴더에 붙여넣으세요
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+파일 {n}개를 옮길 준비가 됐어요. 다른 폴더에 붙여넣을 때까지 여기에 있어요
+
+They also stay where they were, on the other disk
+다른 디스크의 원래 자리에도 남아 있어요
+
+Leave that one where it is
+그건 있던 자리에 두기
+
+Leave those where they are
+그것들은 있던 자리에 두기
+
+Left {n} files where they were
+파일 {n}개를 있던 자리에 두었어요
