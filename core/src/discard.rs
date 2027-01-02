@@ -2,7 +2,7 @@
 use crate::tr;
 use crate::drives::{holds_a_drive, is_drive};
 use crate::fsutil::{is_taken, name_of};
-use crate::meta::{by_sidecar, sidecar};
+use crate::meta::{by_sidecar_for, sidecar};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -12,8 +12,9 @@ pub const NAME: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
 /// one: it goes with the last of them, and stays if any of them stays.
 pub fn with_sidecars(files: &[PathBuf]) -> Vec<(PathBuf, Option<PathBuf>)> {
     // Only where there is one: reading a large folder again for each of many files takes hours.
-    let folders: HashSet<_> = files.iter().filter(|f| is_taken(&sidecar(f))).filter_map(|f| f.parent()).collect();
-    with_sides(files, folders.into_iter().flat_map(by_sidecar))
+    let (with_one, wanted): (Vec<&PathBuf>, HashSet<PathBuf>) = files.iter().map(|f| (f, sidecar(f))).filter(|(_, side)| is_taken(side)).unzip();
+    let folders: HashSet<_> = with_one.into_iter().filter_map(|f| f.parent()).collect();
+    with_sides(files, folders.into_iter().flat_map(|d| by_sidecar_for(d, &wanted)))
 }
 
 fn with_sides(files: &[PathBuf], sides: impl Iterator<Item = (PathBuf, Vec<PathBuf>)>) -> Vec<(PathBuf, Option<PathBuf>)> {

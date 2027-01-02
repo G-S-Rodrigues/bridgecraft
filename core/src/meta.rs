@@ -35,17 +35,28 @@ pub fn by_sidecar(dir: &Path) -> HashMap<PathBuf, Vec<PathBuf>> { by_sidecar_of(
 pub fn all_in(dir: &Path) -> Vec<PathBuf> { fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect() }
 
 /// The same for a folder that was read already.
-pub fn by_sidecar_of(all: &[PathBuf]) -> HashMap<PathBuf, Vec<PathBuf>> {
+pub fn by_sidecar_of(all: &[PathBuf]) -> HashMap<PathBuf, Vec<PathBuf>> { users_of(all, None, |p| fs::there_is(p), |p| fs::is_file(p)) }
+
+/// `by_sidecar` for the wanted sidecars only, in any case of their letters. Nothing is asked of the
+/// disk about another file: in a large folder that takes most of the time.
+pub(crate) fn by_sidecar_for(dir: &Path, wanted: &HashSet<PathBuf>) -> HashMap<PathBuf, Vec<PathBuf>> {
+    users_of(&all_in(dir), Some(wanted), |p| fs::there_is(p), |p| fs::is_file(p))
+}
+
+/// The disk is only asked through `there_is` and `is_file`, so that a test can count the questions.
+fn users_of(all: &[PathBuf], wanted: Option<&HashSet<PathBuf>>, there_is: impl Fn(&Path) -> bool, is_file: impl Fn(&Path) -> bool) -> HashMap<PathBuf, Vec<PathBuf>> {
     let (sides, files): (Vec<_>, Vec<_>) = all.iter().partition(|p| ext_of(p) == "xmp");
     // Some disks ignore case, so `A.XMP` can belong to `a.dng`. If so, asking for the other spelling finds it.
     let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+    let wanted: Option<HashSet<String>> = wanted.map(|all| all.iter().map(|p| lower(p)).collect());
     let exact: HashSet<&PathBuf> = sides.iter().copied().collect();
     let loose: HashMap<String, &PathBuf> = sides.iter().map(|s| (lower(s), *s)).collect();
     let mut users: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
     for p in files {
         let side = sidecar(p);
-        let found = if exact.contains(&side) { Some(side) } else { loose.get(&lower(&side)).filter(|_| fs::there_is(&side)).map(|s| s.to_path_buf()) };
-        if let Some(s) = found.filter(|_| fs::is_file(p)) { users.entry(s).or_default().push(p.clone()) }
+        if wanted.as_ref().is_some_and(|w| !w.contains(&lower(&side))) { continue }
+        let found = if exact.contains(&side) { Some(side) } else { loose.get(&lower(&side)).filter(|_| there_is(&side)).map(|s| s.to_path_buf()) };
+        if let Some(s) = found.filter(|_| is_file(p)) { users.entry(s).or_default().push(p.clone()) }
     }
     users
 }
@@ -410,6 +421,51 @@ fn save(path: &Path, change: &Change, name: Option<&str>, was: Stamps) -> Result
 
 #[cfg(test)]
 mod tests {
+    /// With all that makes sidecars awkward.
+    fn awkward() -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        for n in ["x.cr3", "x.nef", "x.xmp", "a.dng", "A.XMP", "d.jpg.xmp", "m.xmp", "r.cr3", "r.jpg", "r.xmp", "r.jpg.xmp"] { std::fs::write(d.path().join(n), n).unwrap() }
+        std::fs::create_dir(d.path().join("d.jpg")).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_wanted_sidecars_come_out_as_among_all_of_them() {
+        let d = awkward();
+        let list = all_in(d.path());
+        let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+        let names = ["x.xmp", "a.xmp", "d.jpg.xmp", "m.xmp", "r.xmp", "r.jpg.xmp", "gone.xmp"];
+        // Also as on a disk that ignores case, where `a.xmp` is there when `A.XMP` is.
+        for ignores_case in [false, true] {
+            let there = |p: &Path| ignores_case || fs::there_is(p);
+            let all = users_of(&list, None, there, |p| fs::is_file(p));
+            assert_eq!(all.len(), if ignores_case || cfg!(windows) || cfg!(target_os = "macos") { 4 } else { 3 }, "{all:?}");
+            for picked in 0..1 << names.len() {
+                let wanted: HashSet<PathBuf> = names.iter().enumerate().filter(|(i, _)| picked & (1 << i) != 0).map(|(_, n)| d.path().join(n)).collect();
+                let asked: HashSet<String> = wanted.iter().map(|p| lower(p)).collect();
+                let mut of_them = all.clone();
+                of_them.retain(|side, _| asked.contains(&lower(side)));
+                assert_eq!(users_of(&list, Some(&wanted), there, |p| fs::is_file(p)), of_them, "{wanted:?}");
+                if !ignores_case { assert_eq!(by_sidecar_for(d.path(), &wanted).len(), of_them.len(), "{wanted:?}") }
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_files_of_wanted_sidecars_are_asked_about() {
+        let mut all: Vec<PathBuf> = (0..1000).flat_map(|i| [format!("d/{i}.cr3"), format!("d/{i}.xmp")]).map(PathBuf::from).collect();
+        all.extend(["d/7.nef", "d/K.XMP", "d/k.dng"].map(PathBuf::from));
+        let wanted = ["d/7.xmp", "d/k.xmp"].map(PathBuf::from).into();
+        let asked = std::cell::RefCell::new(vec![]);
+        let ask = |p: &Path| { asked.borrow_mut().push(p.to_path_buf()); true };
+        let found = users_of(&all, Some(&wanted), ask, ask);
+        assert_eq!(found.len(), 2);
+        let mut asked = asked.into_inner();
+        asked.sort();
+        // `K.XMP` is looked for as `k.xmp` first, and then come the photos.
+        assert_eq!(asked, ["d/7.cr3", "d/7.nef", "d/k.dng", "d/k.xmp"].map(PathBuf::from));
+    }
+
     use super::*;
     #[test]
     fn a_damaged_photo_is_not_read_to_its_end() {
