@@ -2609,8 +2609,14 @@ unknown token {token}
 {name}: it is a drive
 {name}：它是驱动器
 
+{name}: it is a folder
+{name}：它是文件夹
+
 {name}: it is a link
 {name}：它是链接
+
+{name}: it isn't a file with a place
+{name}：它不是有位置的文件
 
 {name}: it isn't there any more
 {name}：它已不存在
@@ -2869,3 +2875,39 @@ Next page
 
 Can't be shown. Photos after it move up
 无法显示。后面的照片会前移
+
+Cut
+剪切
+
+Paste
+粘贴
+
+{n} files ready to be copied. Paste them in another folder
+{n} 个文件可以拷贝了。请粘贴到另一个文件夹
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} 个文件可以移动了。粘贴到另一个文件夹之前，它们仍留在这里
+
+The {n} copied files also stay where they were, on the other disk
+拷贝过去的 {n} 个文件也还留在另一个磁盘上原来的位置
+
+Leave that one where it is
+这个留在原处
+
+Leave those where they are
+这些留在原处
+
+Left {n} files where they were
+有 {n} 个文件留在原处
+
+the copy is not the same
+副本不一样
+
+it is still there
+它还在那里
+
+its folder isn't there any more
+它的文件夹已经不在了
+
+{name}: it was copied, and also stays where it was: {why}
+{name}：已拷贝，原来的位置也还留着：{why}

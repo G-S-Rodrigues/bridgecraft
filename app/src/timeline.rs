@@ -158,6 +158,7 @@ impl Bridge {
         let on = self.files.selected.contains(&e.path);
         let resp = ui.interact(r, ui.scope_id().with(&e.path), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, told(&e)));
+        let full = self.fade(ui, &e.path);
         ui.painter().rect_filled(r, 3.0, color::SURFACE);
         self.picture(ui, &e, self.look.thumb, r);
         // On a dark patch, because the picture can have any colour.
@@ -177,6 +178,7 @@ impl Bridge {
             ui.painter().circle_filled(c, 11.0, Color32::from_black_alpha(170));
             draw::icon(ui.painter(), Icon::Film, c, 14.0, Color32::WHITE);
         }
+        ui.set_opacity(full);
         self.outline(ui, r, on, &resp);
         let (day, said) = self.timeline.days.get(at).copied().unwrap_or_default();
         let tip = if said { format!("{}\n{day}", told(&e)) } else { format!("{}\n{}", told(&e), tr!("{day}, the file's own date. It doesn't say when it was taken", day)) };

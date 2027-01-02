@@ -2608,8 +2608,14 @@ onbekend token {token}
 {name}: it is a drive
 {name}: het is een schijf
 
+{name}: it is a folder
+{name}: het is een map
+
 {name}: it is a link
 {name}: het is een link
+
+{name}: it isn't a file with a place
+{name}: het is geen bestand met een plek
 
 {name}: it isn't there any more
 {name}: het is er niet meer
@@ -2868,3 +2874,39 @@ Volgende pagina
 
 Can't be shown. Photos after it move up
 Kan niet worden getoond. De foto's erna schuiven op
+
+Cut
+Knippen
+
+Paste
+Plakken
+
+{n} files ready to be copied. Paste them in another folder
+{n} bestand klaar om te kopiëren. Plak het in een andere map | {n} bestanden klaar om te kopiëren. Plak ze in een andere map
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} bestand klaar om te verplaatsen. Het blijft hier tot je het in een andere map plakt | {n} bestanden klaar om te verplaatsen. Ze blijven hier tot je ze in een andere map plakt
+
+The {n} copied files also stay where they were, on the other disk
+Het {n} gekopieerde bestand blijft ook waar het was, op de andere schijf | De {n} gekopieerde bestanden blijven ook waar ze waren, op de andere schijf
+
+Leave that one where it is
+Die laten waar hij is
+
+Leave those where they are
+Die laten waar ze zijn
+
+Left {n} files where they were
+{n} bestand gelaten waar het was | {n} bestanden gelaten waar ze waren
+
+the copy is not the same
+de kopie is niet gelijk
+
+it is still there
+het staat er nog
+
+its folder isn't there any more
+de map ervan is er niet meer
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: gekopieerd, en het blijft ook waar het was: {why}

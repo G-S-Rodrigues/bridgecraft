@@ -10,6 +10,7 @@ mod ahead;
 mod app;
 mod arrange;
 mod bars;
+mod clip;
 mod closeup;
 mod collections;
 mod commands;
@@ -104,6 +105,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         // It remembers the window there, and `Bridge::save` adds the size of the thumbnails.
         persistence_path: Some(setup.config.join("window.ron")),
+        // Ctrl+C, X and V arrive as keys, since photos are copied too. `clip` hands them on to text.
+        clipboard_shortcuts: false,
         #[cfg(debug_assertions)]
         persist_window: std::env::var_os("BRIDGECRAFT_SHOT").is_none() || std::env::var_os("BRIDGECRAFT_SHOT_WINDOW").is_some(),
         viewport: egui::ViewportBuilder::default().with_inner_size([views::USUAL_WINDOW, 860.0]).with_min_inner_size([820.0, 520.0]).with_icon(app_icon()),

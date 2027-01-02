@@ -250,6 +250,7 @@ impl Bridge {
             if grid { ui.painter().rect_stroke(r.expand(GAP / 2.0), 0.0, line, StrokeKind::Middle); }
             else { ui.painter().hline(r.x_range(), r.max.y, line); }
         }
+        let full = self.fade(ui, &e.path);
         match self.look.view {
             View::Thumbnails | View::Filmstrip => self.cell_face(ui, &e, &tags, on, r, acts),
             View::Details => self.details_face(ui, &e, &tags, on, r, acts),
@@ -261,6 +262,7 @@ impl Bridge {
                 list_face(ui, &e, &tags, icon, r, folder.as_deref(), taken)
             }
         }
+        ui.set_opacity(full);
         self.outline(ui, if grid { picture_cell(r) } else { r }, on, &resp);
         if drag { self.dragging(ui, at, on, &e, r, &resp, acts) }
         self.item_events(ui, at, on, resp.on_hover_text(match &folder { Some(f) => format!("{}\n{}", told(&e), tr!("in {folder}", folder = f)), None => told(&e) }), acts);
@@ -369,9 +371,10 @@ impl Bridge {
             ui.add_enabled_ui(self.files.has_files(), |ui| {
                 ui.menu_button(t("Open in"), |ui| self.open_menu(ui, acts));
                 for c in [Command::TurnLeft, Command::TurnRight] { self.row(ui, acts, c) }
-                for c in [Command::Rename, Command::MoveFiles] { self.row(ui, acts, c) }
+                for c in [Command::Rename, Command::MoveFiles, Command::CutFiles, Command::CopyFiles] { self.row(ui, acts, c) }
                 ui.menu_button(t("Add to collection"), |ui| self.collection_menu(ui, acts));
             });
+            self.row(ui, acts, Command::PasteFiles);
             if matches!(self.history.place, Place::Collection(_)) { self.row(ui, acts, Command::TakeOut) }
             ui.separator();
             self.row(ui, acts, Command::Bin);

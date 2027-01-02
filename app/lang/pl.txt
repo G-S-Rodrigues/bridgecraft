@@ -2608,8 +2608,14 @@ nieznany token {token}
 {name}: it is a drive
 {name}: to dysk
 
+{name}: it is a folder
+{name}: to folder
+
 {name}: it is a link
 {name}: to link
+
+{name}: it isn't a file with a place
+{name}: to nie jest plik z określonym miejscem
 
 {name}: it isn't there any more
 {name}: już tego nie ma
@@ -2868,3 +2874,39 @@ Następna strona
 
 Can't be shown. Photos after it move up
 Nie można pokazać. Następne zdjęcia przesuną się w to miejsce
+
+Cut
+Wytnij
+
+Paste
+Wklej
+
+{n} files ready to be copied. Paste them in another folder
+{n} plik gotowy do skopiowania. Wklej go w innym folderze | {n} pliki gotowe do skopiowania. Wklej je w innym folderze | {n} plików gotowych do skopiowania. Wklej je w innym folderze
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} plik gotowy do przeniesienia. Zostaje tutaj, dopóki nie wkleisz go w innym folderze | {n} pliki gotowe do przeniesienia. Zostają tutaj, dopóki nie wkleisz ich w innym folderze | {n} plików gotowych do przeniesienia. Zostają tutaj, dopóki nie wkleisz ich w innym folderze
+
+The {n} copied files also stay where they were, on the other disk
+{n} skopiowany plik zostaje też tam, gdzie był, na drugim dysku | {n} skopiowane pliki zostają też tam, gdzie były, na drugim dysku | {n} skopiowanych plików zostaje też tam, gdzie były, na drugim dysku
+
+Leave that one where it is
+Zostaw ten tam, gdzie jest
+
+Leave those where they are
+Zostaw te tam, gdzie są
+
+Left {n} files where they were
+Zostawiono {n} plik tam, gdzie był | Zostawiono {n} pliki tam, gdzie były | Zostawiono {n} plików tam, gdzie były
+
+the copy is not the same
+kopia nie jest taka sama
+
+it is still there
+nadal tam jest
+
+its folder isn't there any more
+jego folderu już nie ma
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: skopiowano, a plik zostaje też tam, gdzie był: {why}

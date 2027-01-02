@@ -2608,8 +2608,14 @@ O {app} já está aberto e só recebe arquivos ao iniciar. Feche o {app} e tente
 {name}: it is a drive
 {name}: é uma unidade
 
+{name}: it is a folder
+{name}: é uma pasta
+
 {name}: it is a link
 {name}: é um link
+
+{name}: it isn't a file with a place
+{name}: não é um arquivo com um local
 
 {name}: it isn't there any more
 {name}: não existe mais
@@ -2868,3 +2874,39 @@ Página seguinte
 
 Can't be shown. Photos after it move up
 Não é possível mostrar. As fotos seguintes avançam
+
+Cut
+Recortar
+
+Paste
+Colar
+
+{n} files ready to be copied. Paste them in another folder
+{n} arquivo pronto para ser copiado. Cole-o em outra pasta | {n} arquivos prontos para serem copiados. Cole-os em outra pasta
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} arquivo pronto para ser movido. Ele fica aqui até você colá-lo em outra pasta | {n} arquivos prontos para serem movidos. Eles ficam aqui até você colá-los em outra pasta
+
+The {n} copied files also stay where they were, on the other disk
+O {n} arquivo copiado também fica onde estava, no outro disco | Os {n} arquivos copiados também ficam onde estavam, no outro disco
+
+Leave that one where it is
+Deixar esse onde está
+
+Leave those where they are
+Deixar esses onde estão
+
+Left {n} files where they were
+{n} arquivo deixado onde estava | {n} arquivos deixados onde estavam
+
+the copy is not the same
+a cópia não é igual
+
+it is still there
+ele continua lá
+
+its folder isn't there any more
+a pasta dele não está mais lá
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: foi copiado, e também fica onde estava: {why}

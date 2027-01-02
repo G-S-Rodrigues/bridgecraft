@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 mod about;
 mod acts;
 mod adding;
+mod clip;
 mod drives;
 mod duplicates;
 mod filmstrip;

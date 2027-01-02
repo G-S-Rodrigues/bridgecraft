@@ -2608,8 +2608,14 @@ token tidak dikenal {token}
 {name}: it is a drive
 {name}: itu drive
 
+{name}: it is a folder
+{name}: itu folder
+
 {name}: it is a link
 {name}: itu tautan
+
+{name}: it isn't a file with a place
+{name}: itu bukan berkas yang punya lokasi
 
 {name}: it isn't there any more
 {name}: sudah tidak ada
@@ -2868,3 +2874,39 @@ Halaman berikutnya
 
 Can't be shown. Photos after it move up
 Tidak dapat ditampilkan. Foto setelahnya maju
+
+Cut
+Potong
+
+Paste
+Tempel
+
+{n} files ready to be copied. Paste them in another folder
+{n} berkas siap disalin. Tempel di folder lain
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} berkas siap dipindahkan. Tetap di sini sampai Anda menempelkannya di folder lain
+
+The {n} copied files also stay where they were, on the other disk
+{n} berkas yang disalin juga tetap di tempatnya, di disk yang lain
+
+Leave that one where it is
+Biarkan yang itu di tempatnya
+
+Leave those where they are
+Biarkan berkas-berkas itu di tempatnya
+
+Left {n} files where they were
+{n} berkas dibiarkan di tempatnya
+
+the copy is not the same
+salinannya tidak sama
+
+it is still there
+berkas itu masih ada
+
+its folder isn't there any more
+foldernya sudah tidak ada
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: sudah disalin, dan juga tetap di tempatnya: {why}

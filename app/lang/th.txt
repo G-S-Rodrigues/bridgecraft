@@ -2608,8 +2608,14 @@ unknown token {token}
 {name}: it is a drive
 {name}: เป็นไดรฟ์
 
+{name}: it is a folder
+{name}: เป็นโฟลเดอร์
+
 {name}: it is a link
 {name}: เป็นลิงก์
+
+{name}: it isn't a file with a place
+{name}: ไม่ใช่ไฟล์ที่มีตำแหน่ง
 
 {name}: it isn't there any more
 {name}: ไม่มีอยู่แล้ว
@@ -2868,3 +2874,39 @@ Next page
 
 Can't be shown. Photos after it move up
 แสดงไม่ได้ ภาพถ่ายถัดไปจะเลื่อนขึ้นมาแทน
+
+Cut
+ตัด
+
+Paste
+วาง
+
+{n} files ready to be copied. Paste them in another folder
+พร้อมคัดลอก {n} ไฟล์แล้ว วางในโฟลเดอร์อื่น
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+พร้อมย้าย {n} ไฟล์แล้ว ไฟล์จะอยู่ที่นี่จนกว่าคุณจะวางในโฟลเดอร์อื่น
+
+The {n} copied files also stay where they were, on the other disk
+ไฟล์ที่คัดลอกแล้ว {n} ไฟล์ยังอยู่ที่เดิมด้วย บนดิสก์อีกลูก
+
+Leave that one where it is
+ปล่อยไฟล์นั้นไว้ที่เดิม
+
+Leave those where they are
+ปล่อยไฟล์เหล่านั้นไว้ที่เดิม
+
+Left {n} files where they were
+ปล่อย {n} ไฟล์ไว้ที่เดิม
+
+the copy is not the same
+สำเนาไม่เหมือนกัน
+
+it is still there
+ไฟล์ยังอยู่ที่เดิม
+
+its folder isn't there any more
+โฟลเดอร์ของไฟล์ไม่อยู่แล้ว
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: คัดลอกแล้ว และยังอยู่ที่เดิมด้วย: {why}

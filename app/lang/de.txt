@@ -2608,8 +2608,14 @@ unbekanntes Token {token}
 {name}: it is a drive
 {name}: es ist ein Laufwerk
 
+{name}: it is a folder
+{name}: es ist ein Ordner
+
 {name}: it is a link
 {name}: es ist ein Link
+
+{name}: it isn't a file with a place
+{name}: das ist keine Datei mit einem Ort
 
 {name}: it isn't there any more
 {name}: es ist nicht mehr da
@@ -2868,3 +2874,39 @@ Nächste Seite
 
 Can't be shown. Photos after it move up
 Kann nicht angezeigt werden. Die Fotos danach rücken auf
+
+Cut
+Ausschneiden
+
+Paste
+Einfügen
+
+{n} files ready to be copied. Paste them in another folder
+{n} Datei bereit zum Kopieren. In einem anderen Ordner einfügen | {n} Dateien bereit zum Kopieren. In einem anderen Ordner einfügen
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} Datei bereit zum Verschieben. Sie bleibt hier, bis du sie in einem anderen Ordner einfügst | {n} Dateien bereit zum Verschieben. Sie bleiben hier, bis du sie in einem anderen Ordner einfügst
+
+The {n} copied files also stay where they were, on the other disk
+Die {n} kopierte Datei bleibt auf dem anderen Laufwerk auch, wo sie war | Die {n} kopierten Dateien bleiben auf dem anderen Laufwerk auch, wo sie waren
+
+Leave that one where it is
+Diese eine lassen, wo sie ist
+
+Leave those where they are
+Diese lassen, wo sie sind
+
+Left {n} files where they were
+{n} Datei gelassen, wo sie war | {n} Dateien gelassen, wo sie waren
+
+the copy is not the same
+die Kopie ist nicht gleich
+
+it is still there
+sie ist noch da
+
+its folder isn't there any more
+ihr Ordner ist nicht mehr da
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: kopiert, und sie bleibt auch, wo sie war: {why}

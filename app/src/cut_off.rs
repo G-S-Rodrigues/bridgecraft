@@ -79,6 +79,8 @@ impl Bridge {
             Some(c) if c.left > 0 => tn("The old names are back, but not for {n} file", "The old names are back, but not for {n} files", c.left),
             _ => t("The old names are back").to_owned(),
         };
+        // Which photo has which name changes.
+        self.clip.let_go();
         self.end_cut_off(move |c, home| rename::put_back(c, home).map(|_| done));
     }
     pub fn keep_names(&mut self) {

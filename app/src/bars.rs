@@ -57,6 +57,8 @@ impl Bridge {
     fn edit_menu(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
         self.row(ui, acts, Command::Undo);
         ui.separator();
+        for c in [Command::CutFiles, Command::CopyFiles, Command::PasteFiles] { self.row(ui, acts, c) }
+        ui.separator();
         for c in [Command::TurnLeft, Command::TurnRight] { self.row(ui, acts, c) }
         ui.separator();
         for c in [Command::Earlier, Command::Later] { self.row(ui, acts, c) }

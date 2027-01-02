@@ -2608,8 +2608,14 @@ símbolo desconocido {token}
 {name}: it is a drive
 {name}: es una unidad
 
+{name}: it is a folder
+{name}: es una carpeta
+
 {name}: it is a link
 {name}: es un enlace
+
+{name}: it isn't a file with a place
+{name}: no es un archivo con una ubicación
 
 {name}: it isn't there any more
 {name}: ya no está
@@ -2868,3 +2874,39 @@ Página siguiente
 
 Can't be shown. Photos after it move up
 No se puede mostrar. Las fotos siguientes avanzan un puesto
+
+Cut
+Cortar
+
+Paste
+Pegar
+
+{n} files ready to be copied. Paste them in another folder
+{n} archivo listo para copiarse. Pégalo en otra carpeta | {n} archivos listos para copiarse. Pégalos en otra carpeta
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} archivo listo para moverse. Se queda aquí hasta que lo pegues en otra carpeta | {n} archivos listos para moverse. Se quedan aquí hasta que los pegues en otra carpeta
+
+The {n} copied files also stay where they were, on the other disk
+El {n} archivo copiado también se queda donde estaba, en el otro disco | Los {n} archivos copiados también se quedan donde estaban, en el otro disco
+
+Leave that one where it is
+Dejar ese donde está
+
+Leave those where they are
+Dejar esos donde están
+
+Left {n} files where they were
+Se dejó {n} archivo donde estaba | Se dejaron {n} archivos donde estaban
+
+the copy is not the same
+la copia no es igual
+
+it is still there
+sigue ahí
+
+its folder isn't there any more
+su carpeta ya no está
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: se copió, y también se queda donde estaba: {why}

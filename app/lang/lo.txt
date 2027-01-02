@@ -2608,8 +2608,14 @@ unknown token {token}
 {name}: it is a drive
 {name}: ເປັນໄດຣຟ
 
+{name}: it is a folder
+{name}: ເປັນໂຟນເດີ
+
 {name}: it is a link
 {name}: ເປັນລິ້ງ
+
+{name}: it isn't a file with a place
+{name}: ບໍ່ແມ່ນໄຟລທີ່ມີບ່ອນຢູ່
 
 {name}: it isn't there any more
 {name}: ບໍ່ມີຢູ່ແລ້ວ
@@ -2868,3 +2874,39 @@ Next page
 
 Can't be shown. Photos after it move up
 ບໍ່ສາມາດສະແດງໄດ້. ຮູບທີ່ຢູ່ຫຼັງຈະເລື່ອນຂຶ້ນມາ
+
+Cut
+ຕັດ
+
+Paste
+ວາງ
+
+{n} files ready to be copied. Paste them in another folder
+{n} ໄຟລພ້ອມສຳເນົາແລ້ວ. ໃຫ້ວາງໃນໂຟນເດີອື່ນ
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} ໄຟລພ້ອມຍ້າຍແລ້ວ. ໄຟລຈະຢູ່ບ່ອນນີ້ຈົນກວ່າທ່ານຈະວາງໃນໂຟນເດີອື່ນ
+
+The {n} copied files also stay where they were, on the other disk
+{n} ໄຟລທີ່ສຳເນົາແລ້ວຍັງຢູ່ບ່ອນເດີມນຳ, ໃນດິສກ໌ອື່ນ
+
+Leave that one where it is
+ປະໄຟລນັ້ນໄວ້ບ່ອນເດີມ
+
+Leave those where they are
+ປະໄຟລເຫຼົ່ານັ້ນໄວ້ບ່ອນເດີມ
+
+Left {n} files where they were
+ປະ {n} ໄຟລໄວ້ບ່ອນເດີມ
+
+the copy is not the same
+ສຳເນົາບໍ່ຄືກັນ
+
+it is still there
+ໄຟລຍັງຢູ່ບ່ອນເດີມ
+
+its folder isn't there any more
+ໂຟນເດີຂອງໄຟລບໍ່ຢູ່ແລ້ວ
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: ສຳເນົາແລ້ວ, ແລະ ຍັງຢູ່ບ່ອນເດີມນຳ: {why}

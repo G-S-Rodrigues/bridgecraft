@@ -2609,8 +2609,14 @@ unknown token {token}
 {name}: it is a drive
 {name}: ドライブです
 
+{name}: it is a folder
+{name}: フォルダです
+
 {name}: it is a link
 {name}: リンクです
+
+{name}: it isn't a file with a place
+{name}: 場所のあるファイルではありません
 
 {name}: it isn't there any more
 {name}: もうありません
@@ -2869,3 +2875,39 @@ Next page
 
 Can't be shown. Photos after it move up
 表示できません。後の写真は前に移動します
+
+Cut
+切り取り
+
+Paste
+貼り付け
+
+{n} files ready to be copied. Paste them in another folder
+{n} 個のファイルをコピーする準備ができました。別のフォルダに貼り付けてください
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} 個のファイルを移動する準備ができました。別のフォルダに貼り付けるまで、ここに残ります
+
+The {n} copied files also stay where they were, on the other disk
+コピーした {n} 個のファイルは、別のディスクの元の場所にも残っています
+
+Leave that one where it is
+それは元の場所に残す
+
+Leave those where they are
+それらは元の場所に残す
+
+Left {n} files where they were
+{n} 個のファイルを元の場所に残しました
+
+the copy is not the same
+コピーが同じではありません
+
+it is still there
+まだ残っています
+
+its folder isn't there any more
+そのフォルダはもうありません
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: コピーしましたが、元の場所にも残っています: {why}

@@ -2608,8 +2608,14 @@ bilinmeyen belirteç {token}
 {name}: it is a drive
 {name}: bir sürücü
 
+{name}: it is a folder
+{name}: bir klasör
+
 {name}: it is a link
 {name}: bir bağlantı
+
+{name}: it isn't a file with a place
+{name}: yeri belli bir dosya değil
 
 {name}: it isn't there any more
 {name}: artık yok
@@ -2868,3 +2874,39 @@ Sonraki sayfa
 
 Can't be shown. Photos after it move up
 Gösterilemiyor. Sonraki fotoğraflar öne kayar
+
+Cut
+Kes
+
+Paste
+Yapıştır
+
+{n} files ready to be copied. Paste them in another folder
+{n} dosya kopyalanmaya hazır. Başka bir klasöre yapıştırın | {n} dosya kopyalanmaya hazır. Başka bir klasöre yapıştırın
+
+{n} files ready to be moved. They stay here until you paste them in another folder
+{n} dosya taşınmaya hazır. Başka bir klasöre yapıştırana kadar burada kalır | {n} dosya taşınmaya hazır. Başka bir klasöre yapıştırana kadar burada kalır
+
+The {n} copied files also stay where they were, on the other disk
+Kopyalanan {n} dosya öteki diskte, olduğu yerde de duruyor | Kopyalanan {n} dosya öteki diskte, oldukları yerde de duruyor
+
+Leave that one where it is
+Bunu olduğu yerde bırak
+
+Leave those where they are
+Bunları olduğu yerde bırak
+
+Left {n} files where they were
+{n} dosya olduğu yerde bırakıldı | {n} dosya olduğu yerde bırakıldı
+
+the copy is not the same
+kopya aynı değil
+
+it is still there
+hâlâ orada
+
+its folder isn't there any more
+klasörü artık yok
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: kopyalandı, olduğu yerde de duruyor: {why}
