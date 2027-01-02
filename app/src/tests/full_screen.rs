@@ -75,6 +75,7 @@ fn the_large_view_fills_the_screen() {
     pick(&mut b, "a.png");
     assert_eq!(says(&s, &mut b, Key::Space, SHOWN), once(true), "in the frame of the key press");
     for k in [Key::ArrowRight, Key::ArrowLeft, Key::F, Key::F] { assert_eq!(says(&s, &mut b, k, FULL), nothing(), "{k:?}") }
+    for k in [Key::B, Key::B] { assert_eq!(says(&s, &mut b, k, FULL), nothing(), "{k:?}") }
     b.forms.dialog = Dialog::Keys;
     assert_eq!(quiet(&s, &mut b, FULL), Vec::<bool>::new());
     assert_eq!(says(&s, &mut b, Key::Escape, FULL), nothing(), "Esc closes only the dialog");

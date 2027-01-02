@@ -88,8 +88,10 @@ impl Bridge {
         self.film.centred = Some(now);
         let (mut wanted, mut picked) = (vec![], None);
         let mut row = ui.new_child(UiBuilder::new().max_rect(room));
-        // A scroll bar that is always there. The usual one floats and shows only under the mouse.
-        row.spacing_mut().scroll = ScrollStyle { bar_width: 8.0, bar_inner_margin: 4.0, handle_min_length: 40.0, foreground_color: true, ..ScrollStyle::solid() };
+        // The bar of the thumbnails: a thin line, wide under the mouse. There it goes away when the mouse leaves
+        // the photos. Here the mouse rests on the large one, so the line stays, as faint as it is there.
+        let usual = row.spacing().scroll;
+        row.spacing_mut().scroll = ScrollStyle { handle_min_length: 40.0, dormant_handle_opacity: usual.active_handle_opacity, dormant_background_opacity: usual.active_background_opacity, ..usual };
         self.slide(&mut row, "bar", CELL, to, ScrollBarVisibility::VisibleWhenNeeded, |b, cell, at| b.bar_cell(cell, at, &mut wanted, &mut picked), |_, _| {});
         acts.extend(picked.map(Act::Pick));
         wanted.sort_by_key(|(at, _)| at.abs_diff(cursor));

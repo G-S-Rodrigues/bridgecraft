@@ -549,18 +549,18 @@ fn a_held_arrow_leaves_nothing_behind() {
     assert_eq!(small_after_large(&b.thumbs.decoded()), Vec::<&PathBuf>::new());
 }
 
-const F: Key = Key::F;
+const B: Key = Key::B;
 
 #[test]
-fn f_and_the_button_switch_the_bar() {
+fn b_and_the_button_switch_the_bar() {
     let (_home, s, mut b) = desk(&["big1.png", "big2.png"], vec2(1360.0, 860.0));
     b.act(Act::Pick(0));
     b.act(Act::Review(true));
     let with = photo(&s, &mut b).height();
-    tap(&s, &mut b, F);
+    tap(&s, &mut b, B);
     assert!(!b.look.photo_bar);
     assert!(photo(&s, &mut b).height() > with + 50.0);
-    tap(&s, &mut b, F);
+    tap(&s, &mut b, B);
     assert_eq!(photo(&s, &mut b).height(), with);
 
     for shown in [false, true] {
@@ -573,9 +573,9 @@ fn f_and_the_button_switch_the_bar() {
         assert_eq!(b.look.photo_bar, shown);
     }
 
-    s.frame(&mut b, vec![key_event(F, true, false)]);
-    for _ in 0..3 { s.frame(&mut b, vec![key_event(F, true, true)]); }
-    s.frame(&mut b, vec![key_event(F, false, false)]);
+    s.frame(&mut b, vec![key_event(B, true, false)]);
+    for _ in 0..3 { s.frame(&mut b, vec![key_event(B, true, true)]); }
+    s.frame(&mut b, vec![key_event(B, false, false)]);
     assert!(!b.look.photo_bar, "a held key switches once");
 }
 
@@ -589,7 +589,7 @@ fn switching_the_bar_decodes_nothing() {
         .filter(|c| c.1 != egui::TextureId::default()).max_by(|a, b| a.0.total_cmp(&b.0)).map(|c| c.1);
     let before = (b.thumbs.decoded(), b.thumbs.requests(), large(&s, &mut b));
     for _ in 0..8 {
-        tap(&s, &mut b, F);
+        tap(&s, &mut b, B);
         s.rest(&mut b);
     }
     assert_eq!((b.thumbs.decoded(), b.thumbs.requests(), large(&s, &mut b)), before);
@@ -600,10 +600,10 @@ fn switching_the_bar_decodes_nothing() {
     s.rest(&mut b);
     let waiting = b.thumbs.bar_waiting();
     assert!(!waiting.is_empty());
-    tap(&s, &mut b, F);
+    tap(&s, &mut b, B);
     s.rest(&mut b);
     assert!(b.thumbs.bar_waiting().is_empty() && waiting.iter().all(|p| !b.thumbs.asked_of(p)), "switched off, it takes them back");
-    tap(&s, &mut b, F);
+    tap(&s, &mut b, B);
     s.rest(&mut b);
     assert_eq!(b.thumbs.bar_waiting(), waiting);
     b.thumbs.let_the_bar(1);
@@ -612,11 +612,11 @@ fn switching_the_bar_decodes_nothing() {
 }
 
 #[test]
-fn f_does_nothing_elsewhere() {
+fn b_does_nothing_elsewhere() {
     let (_home, s, mut b) = desk(&["a.png", "b.png"], vec2(1360.0, 860.0));
     pick(&mut b, "a.png");
     let still = |s: &Screen, b: &mut Bridge, wherever: &str| {
-        tap(s, b, F);
+        tap(s, b, B);
         assert!(b.look.photo_bar, "{wherever}");
     };
     still(&s, &mut b, "in the grid");
@@ -643,7 +643,7 @@ fn f_does_nothing_elsewhere() {
     still(&s, &mut b, "with a menu open");
     egui::Popup::close_all(&s.ctx);
     s.rest(&mut b);
-    let find = |pressed| egui::Event::Key { key: F, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
+    let find = |pressed| egui::Event::Key { key: Key::F, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
     s.frame(&mut b, vec![find(true), find(false)]);
     assert!(b.look.photo_bar, "Ctrl+F is Find");
     s.rest(&mut b);
@@ -651,8 +651,86 @@ fn f_does_nothing_elsewhere() {
     s.rest(&mut b);
     s.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
     s.rest(&mut b);
-    tap(&s, &mut b, F);
+    tap(&s, &mut b, B);
     assert!(!b.look.photo_bar, "and here it works");
+}
+
+#[test]
+fn only_b_switches_the_bar() {
+    let (_home, s, mut b) = desk(&["a.png", "b.png"], vec2(1360.0, 860.0));
+    pick(&mut b, "a.png");
+    b.act(Act::Review(true));
+    s.rest(&mut b);
+    // What a key could change here.
+    let state = |b: &Bridge| (b.look.photo_bar, b.files.tags_of(&b.files.current().unwrap().path).rating, b.message.clone(), b.look.view, b.review);
+    let before = state(&b);
+    tap(&s, &mut b, Key::F);
+    s.rest(&mut b);
+    assert_eq!(state(&b), before, "F does nothing");
+    tap(&s, &mut b, B);
+    assert!(!b.look.photo_bar);
+    tap(&s, &mut b, B);
+    assert_eq!(state(&b), before);
+
+    let ctrl = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
+    s.frame(&mut b, vec![ctrl(B, true), ctrl(B, false)]);
+    s.rest(&mut b);
+    assert_eq!(state(&b), before, "Ctrl+B does nothing");
+
+    s.frame(&mut b, vec![key_event(B, true, false)]);
+    for _ in 0..3 { s.frame(&mut b, vec![key_event(B, true, true)]); }
+    s.frame(&mut b, vec![key_event(B, false, false)]);
+    assert!(!b.look.photo_bar, "a held key switches once");
+    tap(&s, &mut b, B);
+
+    // Held with Ctrl, which is let go first.
+    s.frame(&mut b, vec![ctrl(B, true)]);
+    for _ in 0..3 { s.frame(&mut b, vec![key_event(B, true, true)]); }
+    s.frame(&mut b, vec![key_event(B, false, false)]);
+    s.rest(&mut b);
+    assert_eq!(state(&b), before, "Ctrl let go first");
+
+    let at = button(&s, &mut b).center();
+    s.frame(&mut b, vec![egui::Event::PointerMoved(at)]);
+    glide(&s, &mut b);
+    let said = s.frame(&mut b, vec![]);
+    assert!(said.iter().any(|t| t.text.starts_with("Show or hide the photo bar") && t.text.ends_with("(B)")), "the button's tooltip");
+
+    b.act(Act::Review(false));
+    let elsewhere = |s: &Screen, b: &mut Bridge, wherever: &str| {
+        s.rest(b);
+        assert!(s.ctx.memory(|m| m.focused().is_none()), "{wherever}: nothing has the keyboard");
+        let before = (b.look.photo_bar, b.message.clone());
+        tap(s, b, B);
+        s.rest(b);
+        assert_eq!((b.look.photo_bar, b.message.clone()), before, "{wherever}");
+    };
+    for (view, wherever) in [(View::Thumbnails, "grid"), (View::Filmstrip, "Filmstrip view"), (View::Map, "map"), (View::Timeline, "timeline")] {
+        b.act(Act::View(view));
+        elsewhere(&s, &mut b, wherever);
+    }
+    b.act(Act::View(View::Thumbnails));
+    b.forms.dialog = Dialog::Keys;
+    let listed = s.rest(&mut b);
+    let line = listed.iter().find(|t| t.text == "Show or hide the photo bar").expect("its line").at.center().y;
+    assert!(listed.iter().any(|t| t.text == "B" && (t.at.center().y - line).abs() < 4.0), "B on its line");
+    assert!(!listed.iter().any(|t| t.text == "F"), "no line with F alone");
+    b.forms.dialog = Dialog::None;
+
+    let relay = bridgecraft_room::relay::start();
+    (b.together.relay, b.together.name) = (bridgecraft_room::line::Relay::Here(relay.port), "Ann".into());
+    b.act(Act::StartRoom);
+    assert!(b.in_room());
+    elsewhere(&s, &mut b, "in a room");
+
+    // In a window of its own: Ctrl+F hands the keyboard to the search box once the grid is drawn.
+    let (_home, s, mut b) = desk(&["a.png"], vec2(1360.0, 860.0));
+    b.act(Act::Pick(0));
+    b.act(Act::Review(true));
+    s.rest(&mut b);
+    s.frame(&mut b, vec![ctrl(Key::F, true), ctrl(Key::F, false)]);
+    s.rest(&mut b);
+    assert!(b.look.photo_bar, "Ctrl+F doesn't switch the bar");
 }
 
 /// Frames for as long as a row that slides on takes to stop.
@@ -717,7 +795,9 @@ fn the_current_photo_is_read_before_those_of_the_bar() {
 /// The scroll bar below the cells: its track and its handle, if there is one.
 fn scroll_bar(s: &Screen, b: &mut Bridge) -> Option<(Rect, Rect)> {
     let mut found: Vec<Rect> = s.shapes(b, vec![]).into_iter().filter_map(|c| match c.shape { egui::Shape::Rect(r) => Some(r.rect), _ => None })
-        .filter(|r| r.min.y > s.size.y - 20.0 && (r.height() - 8.0).abs() < 0.5 && r.width() > 8.0).collect();
+        .filter(|r| r.max.y > s.size.y - 0.5 && r.height() <= 10.5 && r.width() > 8.0)
+        // Where it is caught, however thin it is drawn.
+        .map(|r| Rect::from_min_max(pos2(r.min.x, r.max.y - 10.0), r.max)).collect();
     found.sort_by(|a, b| b.width().total_cmp(&a.width()));
     match found[..] { [] => None, [track, handle] => Some((track, handle)), _ => panic!("a track and a handle: {found:?}") }
 }
@@ -738,6 +818,62 @@ fn large_one(s: &Screen, b: &mut Bridge) -> (Rect, egui::TextureId) {
 }
 /// The gold edges of a current photo in the bar.
 fn outlines(s: &Screen, b: &mut Bridge) -> usize { s.blocks(b).into_iter().filter(|r| r.edge == color::GOLD && (r.at.width() - 108.0).abs() < 0.5).count() }
+
+/// How a scroll bar is drawn: how thick, and the colours of its track and its handle.
+type Look = (f32, egui::Color32, egui::Color32);
+/// The look of one, and where its handle is. It lies at the window's lower edge, or with `right_of`
+/// stands right of that, the nearest to it: the side panels have bars of their own.
+fn bar_look(s: &Screen, b: &mut Bridge, right_of: Option<f32>) -> (Look, Rect) {
+    let lies = right_of.is_none();
+    let thin: Vec<(Rect, egui::Color32)> = s.shapes(b, vec![]).into_iter().filter_map(|c| match c.shape { egui::Shape::Rect(r) => Some((r.rect, r.fill)), _ => None })
+        .filter(|(r, _)| match right_of {
+            None => r.max.y > s.size.y - 0.5 && r.height() <= 10.5 && r.width() > 8.0,
+            Some(x) => r.min.x >= x && r.width() <= 10.5 && r.height() > 8.0,
+        }).collect();
+    let sides = |r: Rect| if lies { (r.y_range(), r.x_range()) } else { (r.x_range(), r.y_range()) };
+    // Two that share both long edges, one inside the other: the track and its handle.
+    let mut pairs: Vec<_> = thin.iter().flat_map(|t| thin.iter().map(move |h| (*t, *h))).filter(|((t, _), (h, _))| {
+        let ((across, along), (h_across, h_along)) = (sides(*t), sides(*h));
+        (across.min - h_across.min).abs() < 0.1 && (across.max - h_across.max).abs() < 0.1
+            && along.min <= h_along.min && h_along.max <= along.max && h_along.span() < along.span()
+    }).collect();
+    pairs.sort_by(|a, b| a.0.0.min.x.total_cmp(&b.0.0.min.x));
+    let ((track, back), (handle, front)) = *pairs.first().expect("a scroll bar");
+    (((sides(track).0.span() * 10.0).round() / 10.0, back, front), handle)
+}
+
+#[test]
+fn the_bar_looks_like_that_of_the_thumbnails() {
+    // So many that the grid has a bar too.
+    let (_home, s, mut b) = desk_of(60, vec2(1360.0, 860.0));
+    // The bar fades in and out.
+    let rest_at = |s: &Screen, b: &mut Bridge, at: egui::Pos2| { s.frame(b, vec![egui::Event::PointerMoved(at)]); glide(s, b); };
+    let gold = |s: &Screen, b: &mut Bridge| s.blocks(b).into_iter().find(|r| r.edge == color::GOLD && r.at.width() > 100.0).expect("the current one").at;
+    // The last of the first row, to know where the grid ends.
+    b.act(Act::Pick(b.look.columns - 1));
+    glide(&s, &mut b);
+    let cell = gold(&s, &mut b);
+    rest_at(&s, &mut b, cell.center());
+    let (faint, handle) = bar_look(&s, &mut b, Some(cell.max.x));
+    rest_at(&s, &mut b, handle.center());
+    let (wide, _) = bar_look(&s, &mut b, Some(cell.max.x));
+    assert_eq!((faint.0, wide.0), (2.0, 10.0));
+    assert_ne!((faint.1, faint.2), (wide.1, wide.2));
+
+    b.act(Act::Review(true));
+    let away = pos2(680.0, 300.0);
+    rest_at(&s, &mut b, away);
+    loaded(&s, &mut b);
+    assert_eq!(bar_look(&s, &mut b, None).0, faint, "the mouse on the large photo");
+    let small = outline(&s, &mut b).center();
+    rest_at(&s, &mut b, small);
+    let (look, handle) = bar_look(&s, &mut b, None);
+    assert_eq!(look, faint, "the mouse on a small photo");
+    rest_at(&s, &mut b, pos2(handle.center().x, 859.5));
+    assert_eq!(bar_look(&s, &mut b, None).0, wide, "the mouse on the bar");
+    rest_at(&s, &mut b, away);
+    assert_eq!(bar_look(&s, &mut b, None).0, faint, "and back");
+}
 
 #[test]
 fn a_long_row_has_a_bar_that_is_always_seen() {
