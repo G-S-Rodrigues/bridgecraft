@@ -3,6 +3,7 @@ use super::*;
 use crate::lang::{self, t, tn};
 use crate::tr;
 use bridgecraft_core::library::Preset;
+use bridgecraft_core::xmp::Change;
 use eframe::egui::{Key, KeyboardShortcut, Modifiers};
 
 const MINUS: &str = "−";
@@ -100,7 +101,8 @@ fn a_remembered_name_is_shown_in_rows() {
 
 /// The words of the window itself: those painted after its frame.
 fn window_words(s: &Screen, b: &mut Bridge) -> (Rect, Vec<Text>) {
-    s.rest(b);
+    // Enough for the window to take its size. All of `rest` would take these tests over their time.
+    for _ in 0..2 { s.frame(b, vec![]); }
     let id = egui::Id::unique(("dialog", std::mem::discriminant(&Dialog::Rename)));
     let window = s.ctx.memory(|m| m.area_rect(id)).expect("the window");
     let shapes = s.shapes(b, vec![]);
@@ -157,7 +159,7 @@ fn fits(size: egui::Vec2, zoom: f32, languages: &[lang::Language]) {
         s.rest(&mut b);
         let letter = match l.code { "ja" => Some('あ'), "ko" => Some('한'), "zh" => Some('们'), "th" => Some('ก'), "lo" => Some('ກ'), _ => None };
         if let Some(c) = letter { assert!(s.ctx.fonts_mut(|f| f.has_glyph(&egui::FontId::proportional(14.0), c)), "{}: its letters are measured", l.code) }
-        for (pattern, rows, first) in [("{n:4}", 1, "0001"), ("{n:4}_Rome_{name}", 3, "0001_Rome_p00"), (EIGHT, 8, "")] {
+        for (pattern, rows, first) in [("{n:4}", 1, "0001"), ("{n:4}_Rome_{name}", 3, "0001_Rome_p00"), ("{n:4}_Rome_{original}", 3, "0001_Rome_p00"), (EIGHT, 8, "")] {
             let case = format!("{} {rows} rows {size:?} {zoom}", l.code);
             b.forms.rename.pattern = pattern.into();
             let (window, words) = window_words(&s, &mut b);
@@ -171,7 +173,8 @@ fn fits(size: egui::Vec2, zoom: f32, languages: &[lang::Language]) {
                 wanted.push(if rows == 1 { "Work".to_owned() } else { t("No preset").to_owned() });
                 wanted.push(tn("{n} digit", "{n} digits", 4));
                 wanted.push(tr!("{from}  to  {to}", from = "p00.jpg", to = format_args!("{first}.jpg")));
-                if rows == 3 { wanted.extend([t("Text"), t("Current name")].map(str::to_owned)) }
+                let third = if pattern.contains("original") { t("Original name") } else { t("Current name") };
+                if rows == 3 { wanted.extend([t("Text"), third].map(str::to_owned)) }
                 // Below these, a low window scrolls once there are more rows.
                 if rows == 1 || !low {
                     wanted.extend([t("Options"), t("Preview"), t("Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs.")].map(str::to_owned));
@@ -214,20 +217,224 @@ fn presets_fit(s: &Screen, b: &mut Bridge, code: &str, whole: &dyn Fn(&Text) -> 
     b.library.presets = kept;
 }
 
-// Each draws the window many times in each language, so the languages are shared between tests.
-const HALF: usize = 8;
+// Each draws the window many times in each language, so the languages are shared between tests,
+// a quarter or a half to each.
+fn quarter(n: usize) -> &'static [lang::Language] { &lang::ALL[4 * n..if n == 3 { lang::ALL.len() } else { 4 * n + 4 }] }
 
 #[test]
-fn the_rename_window_fits_a_small_window() { fits(vec2(820.0, 520.0), 1.0, &lang::ALL[..HALF]) }
+fn the_rename_window_fits_a_small_window_in_the_first_languages() { fits(vec2(820.0, 520.0), 1.0, quarter(0)) }
 
 #[test]
-fn the_rename_window_fits_a_small_window_in_the_other_languages() { fits(vec2(820.0, 520.0), 1.0, &lang::ALL[HALF..]) }
+fn the_rename_window_fits_a_small_window_in_the_second_languages() { fits(vec2(820.0, 520.0), 1.0, quarter(1)) }
 
 #[test]
-fn the_rename_window_fits_a_small_window_with_everything_larger() { fits(vec2(820.0, 520.0), 1.2, lang::ALL) }
+fn the_rename_window_fits_a_small_window_in_the_third_languages() { fits(vec2(820.0, 520.0), 1.0, quarter(2)) }
 
 #[test]
-fn the_rename_window_fits_a_large_window() { fits(vec2(1360.0, 860.0), 1.0, &lang::ALL[..HALF]) }
+fn the_rename_window_fits_a_small_window_in_the_fourth_languages() { fits(vec2(820.0, 520.0), 1.0, quarter(3)) }
 
 #[test]
-fn the_rename_window_fits_a_large_window_in_the_other_languages() { fits(vec2(1360.0, 860.0), 1.0, &lang::ALL[HALF..]) }
+fn the_rename_window_fits_a_large_window_in_the_first_languages() { fits(vec2(1360.0, 860.0), 1.0, quarter(0)) }
+
+#[test]
+fn the_rename_window_fits_a_large_window_in_the_second_languages() { fits(vec2(1360.0, 860.0), 1.0, quarter(1)) }
+
+#[test]
+fn the_rename_window_fits_a_large_window_in_the_third_languages() { fits(vec2(1360.0, 860.0), 1.0, quarter(2)) }
+
+#[test]
+fn the_rename_window_fits_a_large_window_in_the_fourth_languages() { fits(vec2(1360.0, 860.0), 1.0, quarter(3)) }
+
+#[test]
+fn the_rename_window_fits_a_small_window_with_everything_larger_in_the_first_languages() { fits(vec2(820.0, 520.0), 1.2, &lang::ALL[..8]) }
+
+#[test]
+fn the_rename_window_fits_a_small_window_with_everything_larger_in_the_other_languages() { fits(vec2(820.0, 520.0), 1.2, &lang::ALL[8..]) }
+
+const AGAIN: &str = "Files are being read again. Try again in a moment, or refresh if it stays so";
+const ALREADY: &str = "These files have this name already";
+
+/// A JPG that holds its original name as Bridge writes it: an attribute.
+fn as_bridge_keeps(p: &Path, width: u32, stored: &str) {
+    image::RgbImage::new(width, 16).save(p).unwrap();
+    let xmp = as_xmp(stored);
+    let body = [b"http://ns.adobe.com/xap/1.0/\0".as_slice(), xmp.as_bytes()].concat();
+    let mut bytes = fs::read(p).unwrap();
+    let length = u16::try_from(body.len() + 2).unwrap().to_be_bytes();
+    bytes.splice(2..2, [[0xFF, 0xE1].as_slice(), &length, &body].concat());
+    fs::write(p, bytes).unwrap();
+}
+fn as_xmp(stored: &str) -> String {
+    format!(r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/" xmpMM:PreservedFileName="{stored}"/></rdf:RDF></x:xmpmeta>"#)
+}
+/// All that is shown, read, and again after what BridgeCraft changed.
+fn read_again(b: &mut Bridge) { until(b, "read again", |b| b.is_all_read() && b.tagger.pending == 0 && !b.files.owes_dates() && b.files.outdated.is_empty()) }
+fn press(b: &mut Bridge) {
+    b.act(Act::Rename);
+    until(b, "renamed or refused", |b| !b.moving.is_busy());
+}
+fn kept(d: &Path, n: &str) -> Option<String> { meta::original_name(&d.join(n)).unwrap() }
+
+/// The rename window on all that is in `d`.
+fn rename_window(d: &Path, home: &Path, pattern: &str) -> (Screen, Bridge) {
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, d, home);
+    read_again(&mut b);
+    b.act(Act::SelectAll);
+    b.act(Act::Ask(Dialog::Rename));
+    b.forms.rename.pattern = pattern.into();
+    (s, b)
+}
+
+#[test]
+fn photos_get_their_original_names_back() {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("a.jpg"));
+    fs::write(d.join("b.arw"), "a RAW photo").unwrap();
+    meta::write(&d.join("b.arw"), &Change { rating: Some(4), ..Default::default() }).unwrap();
+    as_bridge_keeps(&d.join("c.jpg"), 24, "CAM9.JPG");
+    let (s, mut b) = rename_window(&d, &home, "{n}");
+    b.forms.rename.keep = true;
+    press(&mut b);
+    read_again(&mut b);
+    assert_eq!(on_disk(&d), ["1.jpg", "2.arw", "2.xmp", "3.jpg"], "{}", b.message);
+    b.act(Act::SelectAll);
+    b.act(Act::Ask(Dialog::Rename));
+    (b.forms.rename.pattern, b.forms.rename.keep) = (String::new(), false);
+    s.click_text(&mut b, "Text");
+    s.click_text(&mut b, "Original name");
+    s.click_text(&mut b, "Rename 3 files");
+    assert_eq!(on_disk(&d), ["CAM9.jpg", "a.jpg", "b.arw", "b.xmp"], "{}", b.message);
+    read_again(&mut b);
+    assert_eq!(b.files.tags_of(&d.join("b.arw")).rating, 4);
+    assert_eq!([kept(&d, "a.jpg"), kept(&d, "b.arw"), kept(&d, "CAM9.jpg")], ["a.jpg", "b.arw", "CAM9.JPG"].map(|n| Some(n.to_owned())));
+    b.act(Act::UndoRename);
+    assert_eq!(on_disk(&d), ["1.jpg", "2.arw", "2.xmp", "3.jpg"], "{}", b.message);
+}
+
+#[test]
+fn files_without_an_original_name_are_said_and_stay() {
+    let (d, home) = (scratch(), scratch());
+    as_bridge_keeps(&d.join("a.jpg"), 24, "CAM1.JPG");
+    picture(&d.join("b.jpg"));
+    fs::write(d.join("v.mp4"), "a video").unwrap();
+    let (s, mut b) = rename_window(&d, &home, "{original}");
+    let said = "No original name was found for 2 files. Their current name is used";
+    assert!(says(&s, &mut b, said) && says(&s, &mut b, "Rename 1 file"));
+    s.click_text(&mut b, "Rename 1 file");
+    assert_eq!((b.message.as_str(), on_disk(&d)), ("Renamed 1 file", vec!["CAM1.jpg".to_owned(), "b.jpg".into(), "v.mp4".into()]));
+    read_again(&mut b);
+    b.act(Act::UndoRename);
+    assert_eq!(b.message, "Restored 1 file");
+    read_again(&mut b);
+    // None with one: nothing to rename, and no empty rename takes the place of the last one.
+    fs::remove_file(d.join("a.jpg")).unwrap();
+    b.act(Act::Refresh);
+    until(&mut b, "listed", |b| b.files.entries.len() == 2);
+    read_again(&mut b);
+    b.act(Act::SelectAll);
+    b.act(Act::Ask(Dialog::Rename));
+    b.forms.rename.pattern = "{original}".into();
+    assert!(says(&s, &mut b, said) && says(&s, &mut b, ALREADY) && !s.rest(&mut b).iter().any(|t| t.text.starts_with("Rename 0") || t.text == "Rename 2 files"));
+    b.message.clear();
+    b.act(Act::Rename);
+    assert_eq!(b.message, ALREADY);
+}
+
+#[test]
+fn an_original_name_waits_for_the_new_reading() {
+    let (d, home) = (scratch(), scratch());
+    as_bridge_keeps(&d.join("a.jpg"), 24, "CAM1.JPG");
+    let (s, mut b) = rename_window(&d, &home, "{original}");
+    // Read again, with no answer that counts until the test says so.
+    let paths: Vec<PathBuf> = b.files.entries.iter().map(|e| e.path.clone()).collect();
+    b.files.await_dates(paths.clone(), u64::MAX);
+    b.act(Act::Rename);
+    assert_eq!((b.message.as_str(), on_disk(&d)), (AGAIN, vec!["a.jpg".to_owned()]));
+    assert!(says(&s, &mut b, AGAIN) && !says(&s, &mut b, "Rename 1 file"));
+    for p in &paths { let f = bridgecraft_core::facts::read(p); b.files.take_facts(p.clone(), u64::MAX, f); }
+    press(&mut b);
+    assert_eq!(on_disk(&d), ["CAM1.jpg"], "{}", b.message);
+    // A number alone doesn't wait.
+    read_again(&mut b);
+    b.act(Act::SelectAll);
+    b.forms.rename.pattern = "{n}".into();
+    let paths: Vec<PathBuf> = b.files.entries.iter().map(|e| e.path.clone()).collect();
+    b.files.await_dates(paths, u64::MAX);
+    press(&mut b);
+    assert_eq!(on_disk(&d), ["1.jpg"], "{}", b.message);
+}
+
+fn swap(a: &Path, b: &Path) {
+    let aside = a.with_extension("aside");
+    fs::rename(a, &aside).unwrap();
+    fs::rename(b, a).unwrap();
+    fs::rename(aside, b).unwrap();
+}
+/// Two photos that hold their names, which another program swaps. `changed` is what it swaps.
+fn neighbours(d: &Path, home: &Path, changed: [&str; 2], want: [&str; 2]) {
+    let (s, mut b) = rename_window(d, home, "{original}");
+    assert!(says(&s, &mut b, "Rename 2 files"));
+    let seen = |b: &Bridge| b.files.entries.iter().map(|e| (e.stamp(), e.sidecar)).collect::<Vec<_>>();
+    let before = seen(&b);
+    let names = on_disk(d);
+    swap(&d.join(changed[0]), &d.join(changed[1]));
+    // Nothing of it has been taken in yet.
+    b.act(Act::Rename);
+    assert_eq!((b.message.as_str(), on_disk(d)), (AGAIN, names.clone()));
+    // The list shows the swap, and the facts are still those from before.
+    let start = Instant::now();
+    while seen(&b) == before {
+        b.collect_news();
+        assert!(start.elapsed() < WAIT, "never listed again");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    b.message.clear();
+    b.act(Act::Rename);
+    assert_eq!((b.message.as_str(), on_disk(d)), (AGAIN, names.clone()));
+    assert!(!says(&s, &mut b, "Rename 2 files"));
+    read_again(&mut b);
+    press(&mut b);
+    assert_eq!(on_disk(d).iter().filter(|n| !n.ends_with(".xmp")).count(), 2, "{}", b.message);
+    // Each has the name that it holds itself.
+    for name in want { assert_eq!(meta::original_name(&d.join(name)).ok().flatten().map(|n| n.to_lowercase()), Some(name.to_lowercase()), "{:?} {}", on_disk(d), b.message) }
+    read_again(&mut b);
+    b.act(Act::UndoRename);
+    assert_eq!(on_disk(d), names, "{}", b.message);
+}
+
+#[test]
+fn another_programs_rename_never_gives_a_neighbours_name() {
+    let (d, home) = (scratch(), scratch());
+    as_bridge_keeps(&d.join("a.jpg"), 24, "FIRST.JPG");
+    as_bridge_keeps(&d.join("b.jpg"), 48, "SECOND-ONE.JPG");
+    neighbours(&d, &home, ["a.jpg", "b.jpg"], ["FIRST.jpg", "SECOND-ONE.jpg"]);
+    // What is in a.jpg now is what was in b.jpg, and gets that one's name.
+    assert_eq!(meta::original_name(&d.join("a.jpg")).unwrap().as_deref(), Some("SECOND-ONE.JPG"));
+}
+
+#[test]
+fn another_programs_swap_of_tag_files_never_gives_a_neighbours_name() {
+    let (d, home) = (scratch(), scratch());
+    for (n, stored) in [("a", "FIRST.ARW"), ("b", "SECOND-ONE.ARW")] {
+        fs::write(d.join(format!("{n}.arw")), "a RAW photo").unwrap();
+        fs::write(d.join(format!("{n}.xmp")), as_xmp(stored)).unwrap();
+    }
+    neighbours(&d, &home, ["a.xmp", "b.xmp"], ["FIRST.arw", "SECOND-ONE.arw"]);
+}
+
+#[test]
+fn the_box_and_the_original_name_go_together() {
+    let (d, home) = (scratch(), scratch());
+    as_bridge_keeps(&d.join("a.jpg"), 24, "CAM1.JPG");
+    picture(&d.join("b.jpg"));
+    let (_s, mut b) = rename_window(&d, &home, "{original}_{n}");
+    b.forms.rename.keep = true;
+    b.patience.files = Duration::ZERO;
+    b.act(Act::Rename);
+    // What is known about a photo changes while the names are written.
+    b.files.take_facts(d.join("a.jpg"), u64::MAX, Default::default());
+    until(&mut b, "renamed or refused", |b| !b.moving.is_busy());
+    assert_eq!((b.message.as_str(), on_disk(&d)), ("Renamed 2 files", vec!["CAM1_1.jpg".to_owned(), "b_2.jpg".into()]));
+    assert_eq!((kept(&d, "CAM1_1.jpg"), kept(&d, "b_2.jpg")), (Some("CAM1.JPG".into()), Some("b.jpg".into())));
+}

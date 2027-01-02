@@ -2850,3 +2850,9 @@ Hapus…
 
 Delete {name}
 Hapus {name}
+
+No original name was found for {n} files. Their current name is used
+Nama asli tidak ditemukan untuk {n} file. Nama saat ini yang dipakai
+
+These files have this name already
+File ini sudah memakai nama ini

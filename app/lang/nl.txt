@@ -2850,3 +2850,9 @@ Verwijderen…
 
 Delete {name}
 {name} verwijderen
+
+No original name was found for {n} files. Their current name is used
+Voor {n} bestand is geen oorspronkelijke naam gevonden. De huidige naam wordt gebruikt | Voor {n} bestanden is geen oorspronkelijke naam gevonden. De huidige naam wordt gebruikt
+
+These files have this name already
+Deze bestanden hebben deze naam al

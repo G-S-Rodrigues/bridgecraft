@@ -2850,3 +2850,9 @@ Eliminar…
 
 Delete {name}
 Eliminar {name}
+
+No original name was found for {n} files. Their current name is used
+No se encontró el nombre original de {n} archivo. Se usa su nombre actual | No se encontró el nombre original de {n} archivos. Se usa su nombre actual
+
+These files have this name already
+Estos archivos ya tienen este nombre

@@ -11,9 +11,10 @@ use crate::text::file_name;
 use crate::theme::color;
 use crate::widgets::{first_few, typed};
 use bridgecraft_core::arranged::{self, Left};
-use bridgecraft_core::entry::{stamp, Kind, Stamp};
+use bridgecraft_core::entry::{self, stamp, Kind, Stamp};
+use bridgecraft_core::facts;
 use bridgecraft_core::kept::Kept;
-use bridgecraft_core::rename::{self, CutOff, Piece, Step};
+use bridgecraft_core::rename::{self, CutOff, Naming, Piece, Step};
 use bridgecraft_core::{disk, fsutil::name_of, meta};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use eframe::egui::{self, Ui};
@@ -28,7 +29,7 @@ pub struct RenameBox { pub pattern: String, pub start: usize, /** Each photo's n
 impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, keep: false, known: 1, began: None, rows: vec![], chosen: None, naming: None, preview: None } } }
 
 /// What a row can be besides text, by name and by what it puts in the pattern.
-pub fn pieces() -> [(&'static str, &'static str); 2] { [(t("Sequence number"), "{n:3}"), (t("Current name"), "{name}")] }
+pub fn pieces() -> [(&'static str, &'static str); 3] { [(t("Sequence number"), "{n:3}"), (t("Current name"), "{name}"), (t("Original name"), "{original}")] }
 
 /// How wide the buttons at the right are, and the menu of kinds in a row.
 const BUTTONS: f32 = 150.0;
@@ -87,6 +88,9 @@ fn sign(ui: &mut Ui, enabled: bool, sign: &str, name: &'static str) -> bool {
     button.clicked()
 }
 
+/// Whether the names of this pattern use the original names.
+fn wants_originals(pattern: &str) -> bool { rename::pieces(pattern).is_ok_and(|all| all.contains(&Piece::Original)) }
+
 /// Whether the names of this pattern use the number.
 fn numbered(pattern: &str) -> bool { rename::pieces(pattern).is_ok_and(|all| all.iter().any(|p| matches!(p, Piece::Number(_)))) }
 
@@ -110,7 +114,7 @@ pub(crate) struct Named {
     pub noted: Option<Noted>,
 }
 /// The photos as they were after the writing, and what the rename was planned from.
-pub(crate) struct Noted { all: Vec<Looked>, pattern: String, start: usize }
+pub(crate) struct Noted { all: Vec<Looked>, how: Naming, start: usize }
 pub(crate) enum Problem { Said(String), /** The thread ended without saying. */ Lost }
 
 /// A photo, and how its file was when it was last looked at.
@@ -156,24 +160,24 @@ pub(crate) fn write_into(all: &mut [Looked], kept: Option<&Kept>, written: &mut 
 
 /// Whether every photo is still the one that was written to, and the rename still the one that
 /// was planned.
-pub(crate) fn still_as_noted(all: &[Looked], steps: &[Step], pattern: &str, start: usize) -> Result<(), String> {
+pub(crate) fn still_as_noted(all: &[Looked], steps: &[Step], how: impl Into<Naming>, start: usize) -> Result<(), String> {
     if let Some((p, _)) = all.iter().find(|(p, as_it_was)| stamp(p) != *as_it_was) { return Err(changed(p)) }
     let files: Vec<PathBuf> = steps.iter().map(|s| s.from.clone()).collect();
-    if rename::plan_keeping_names(&files, pattern, start)? == steps { return Ok(()) }
+    if rename::plan_named(&files, &how.into(), start, true)? == steps { return Ok(()) }
     Err(steps.first().map_or_else(String::new, |s| changed(&s.from)))
 }
 
 /// What the thread does: looks at the photos, writes their names, and looks again.
-pub(crate) fn name_all(photos: &[PathBuf], steps: Vec<Step>, from: (Place, usize), pattern: &str, kept: Option<&Kept>, count: &AtomicUsize, stop: &AtomicBool) -> Named {
-    let start = from.1;
+pub(crate) fn name_all(photos: &[PathBuf], steps: Vec<Step>, from: (Place, usize), how: impl Into<Naming>, kept: Option<&Kept>, count: &AtomicUsize, stop: &AtomicBool) -> Named {
+    let (start, how) = (from.1, how.into());
     let mut named = Named { steps, from: Some(from), ..Default::default() };
     match look_at(photos, stop) {
         Err(why) => named.problem = Some(Problem::Said(why)),
         Ok(mut all) => {
             let why = write_into(&mut all, kept, &mut named.written, count, stop)
-                .err().or_else(|| if stop.load(SeqCst) { None } else { still_as_noted(&all, &named.steps, pattern, start).err() });
+                .err().or_else(|| if stop.load(SeqCst) { None } else { still_as_noted(&all, &named.steps, how.clone(), start).err() });
             named.problem = why.map(Problem::Said);
-            named.noted = Some(Noted { all, pattern: pattern.into(), start });
+            named.noted = Some(Noted { all, how, start });
         }
     }
     named.stopped = stop.load(SeqCst);
@@ -182,8 +186,8 @@ pub(crate) fn name_all(photos: &[PathBuf], steps: Vec<Step>, from: (Place, usize
 
 fn changed(p: &Path) -> String { tr!("{name} was changed or given another name meanwhile", name = name_of(p)) }
 
-/// The plan on screen, and what it was made from.
-struct Preview { files: Vec<PathBuf>, pattern: String, start: usize, keep: bool, version: u64, plan: Plan }
+/// The plan on screen, and what it was made from. `facts` only counts for original names.
+struct Preview { files: Vec<PathBuf>, pattern: String, start: usize, keep: bool, version: u64, facts: Option<u64>, plan: Plan, /** How many have no original name. */ missing: usize }
 
 /// What can still be taken back: the last rename or move, or one that was cut off.
 #[derive(Default)]
@@ -212,22 +216,48 @@ impl TakingBack {
 }
 
 impl Bridge {
+    /// The pattern, with the original names of the selected files if it uses them.
+    fn naming(&self) -> Naming {
+        let pattern = self.forms.rename.pattern.clone();
+        let stored = |p: PathBuf| {
+            let name = facts::named(&self.files.facts.get(&p)?.credits, "Original name")?.to_owned();
+            Some((p, name))
+        };
+        let originals = wants_originals(&pattern).then(|| self.files.selected_files().into_iter().filter_map(stored).collect());
+        Naming { pattern, originals }
+    }
+
     /// Always a new one, since the folder may just have changed.
     pub fn rename_plan(&self) -> Plan {
-        let RenameBox { pattern, start, keep, .. } = &self.forms.rename;
-        let plan = if *keep { rename::plan_keeping_names } else { rename::plan };
-        plan(&self.files.selected_files(), pattern, *start)
+        let RenameBox { start, keep, .. } = self.forms.rename;
+        rename::plan_named(&self.files.selected_files(), &self.naming(), start, keep)
+    }
+
+    /// Why original names can't be used yet: what is known of a file is from before it changed.
+    fn originals_wait(&self) -> Option<&'static str> {
+        if !wants_originals(&self.forms.rename.pattern) { return None }
+        let changed = self.files.owes_dates() || self.files.selection().any(|e| self.files.outdated.contains(&e.path));
+        changed.then(|| t("Files are being read again. Try again in a moment, or refresh if it stays so"))
+    }
+
+    /// The same, for what another program changed and nothing has seen yet.
+    fn changed_on_disk(&self) -> Option<&'static str> {
+        if !wants_originals(&self.forms.rename.pattern) { return None }
+        let changed = self.files.selection().filter(|e| e.kind != Kind::Folder).any(|e| entry::load(&e.path).is_none_or(|now| (now.stamp(), now.sidecar) != (e.stamp(), e.sidecar)));
+        changed.then(|| t("Files are being read again. Try again in a moment, or refresh if it stays so"))
     }
 
     /// The plan to show. Making one reads the folder, so it stays until something it depends on changes.
     fn shown_plan(&mut self) -> &Plan {
         let files = self.files.selected_files();
         let RenameBox { pattern, start, keep, preview, .. } = &self.forms.rename;
-        let still_right = preview.as_ref().is_some_and(|p| p.version == self.files.version && p.start == *start && p.keep == *keep && p.pattern == *pattern && p.files == files);
+        let facts = wants_originals(pattern).then_some(self.files.facts_version);
+        let still_right = preview.as_ref().is_some_and(|p| p.facts == facts && p.version == self.files.version && p.start == *start && p.keep == *keep && p.pattern == *pattern && p.files == files);
         if !still_right {
             #[cfg(test)]
             tests::PLANS.set(tests::PLANS.get() + 1);
-            let made = Preview { plan: self.rename_plan(), files, pattern: pattern.clone(), start: *start, keep: *keep, version: self.files.version };
+            let missing = self.naming().originals.map_or(0, |found| files.iter().filter(|f| !found.contains_key(*f)).count());
+            let made = Preview { plan: self.rename_plan(), files, pattern: pattern.clone(), start: *start, keep: *keep, version: self.files.version, facts, missing };
             self.forms.rename.preview = Some(made);
         }
         &self.forms.rename.preview.as_ref().expect("made above").plan
@@ -238,7 +268,10 @@ impl Bridge {
         self.forms.rename.preview = None;
         self.keep_number();
         if self.still_saving() || self.still_reading() { return }
+        if let Some(why) = self.originals_wait().or_else(|| self.changed_on_disk()) { self.message = why.into(); return }
         let steps = match self.rename_plan() { Ok(s) => s, Err(e) => { self.message = e; return } };
+        // An empty rename would take the place of the last one in Undo.
+        if !steps.is_empty() && steps.iter().all(|s| s.from == s.to) { self.message = t("These files have this name already").into(); return }
         let (from, n) = ((self.history.place.clone(), self.forms.rename.start), steps.len());
         if !self.forms.rename.keep {
             let numbered = numbered(&self.forms.rename.pattern);
@@ -288,26 +321,27 @@ impl Bridge {
     /// Writes each photo's name into it in the background, and renames when all of them have it.
     fn write_names(&mut self, steps: Vec<Step>, from: (Place, usize)) {
         let photos = written_into(&steps);
-        let pattern = self.forms.rename.pattern.clone();
+        // The names of the press are kept through the job.
+        let how = self.naming();
         let kept = self.thumbs.kept.clone();
         self.forms.dialog = Dialog::None;
         // Or each photo that gets its name would be taken for a change from outside.
         self.watcher.rest();
-        self.set_off(PathBuf::new(), photos.len(), Doing::Names, move |count, stop| Answer::Named(name_all(&photos, steps, from, &pattern, kept.as_deref(), count, stop)));
+        self.set_off(PathBuf::new(), photos.len(), Doing::Names, move |count, stop| Answer::Named(name_all(&photos, steps, from, how, kept.as_deref(), count, stop)));
     }
 
     /// The names are written: now the files can be renamed. Not if they aren't all written, or if
     /// Stop was pressed or the window is closing, also after the last one.
     pub(crate) fn after_names(&mut self, named: Named, stopping: bool) {
         let Named { steps, written, problem, stopped, from, noted } = named;
-        let numbered = noted.as_ref().is_some_and(|n| numbered(&n.pattern));
+        let numbered = noted.as_ref().is_some_and(|n| numbered(&n.how.pattern));
         let why = match problem {
             // Also after Stop: the write that failed can have left a photo under a hidden name.
             Some(Problem::Said(why)) => Some(tr!("Nothing was renamed: {why}", why)),
             _ if stopped || stopping => Some(t("Stopped. Nothing was renamed").into()),
             Some(Problem::Lost) => Some(t("Nothing was renamed").into()),
             // The answer can have waited for hours, with the window closed to the tray.
-            None => noted.and_then(|n| still_as_noted(&n.all, &steps, &n.pattern, n.start).err()).map(|why| tr!("Nothing was renamed: {why}", why)),
+            None => noted.and_then(|n| still_as_noted(&n.all, &steps, n.how, n.start).err()).map(|why| tr!("Nothing was renamed: {why}", why)),
         };
         match why {
             Some(why) => {
@@ -350,7 +384,8 @@ impl Bridge {
         let lost = arranged::follow(&steps).err();
         // Right after the press all of them are selected, under their new names already.
         if written.is_none() { self.files.selected = steps.iter().map(|s| s.to.clone()).collect() }
-        self.message = if undoing { tn("Restored {n} file", "Restored {n} files", steps.len()) } else { tn("Renamed {n} file", "Renamed {n} files", steps.len()) };
+        let changed = steps.iter().filter(|s| s.from != s.to).count();
+        self.message = if undoing { tn("Restored {n} file", "Restored {n} files", changed) } else { tn("Renamed {n} file", "Renamed {n} files", changed) };
         // A rename has no places to give back: it stays in its folder, and the order follows it.
         self.taking_back.remember(if undoing { vec![] } else { rename::undo(&steps) }, vec![]);
         self.change_library(move |l| l.follow(&steps));
@@ -457,7 +492,7 @@ impl Bridge {
         ui.checkbox(&mut self.forms.rename.keep, t("Keep the original name in the photo"));
         ui.weak(t("Every photo is written again first, which can take minutes. A name kept earlier stays. Files that aren't photos don't keep theirs."));
         headed(ui, t("Preview"));
-        let waits = self.reading_words();
+        let waits = self.reading_words().or_else(|| self.originals_wait().map(str::to_owned));
         // Photos that the date order couldn't place are numbered all the same, so they are said here.
         let dates = if self.waits_for_dates() { String::new() } else { self.date_order_words() };
         match self.shown_plan() {
@@ -467,9 +502,12 @@ impl Bridge {
                 first_few(ui, s.iter().map(|x| tr!("{from}  to  {to}", from = file_name(&x.from), to = file_name(&x.to)).into()));
                 ui.add_space(6.0);
                 if let Some(dates) = dates.strip_prefix(". ") { ui.weak(dates); }
+                if s.iter().all(|x| x.from == x.to) { ui.weak(t("These files have this name already")); }
                 if let Some(why) = waits { ui.weak(why); }
             }
         }
+        let missing = self.forms.rename.preview.as_ref().map_or(0, |p| p.missing);
+        if missing > 0 { ui.weak(tn("No original name was found for {n} file. Its current name is used", "No original name was found for {n} files. Their current name is used", missing)); }
     }
 
     fn rename_rows(&mut self, ui: &mut Ui) {
@@ -489,8 +527,9 @@ impl Bridge {
 
     /// The buttons at the right. The plan was made for the preview, which is drawn first.
     fn rename_buttons(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
-        let files = match self.forms.rename.preview.as_ref().map(|p| &p.plan) { Some(Ok(steps)) => steps.len(), _ => 0 };
-        if files > 0 && self.reading_words().is_none() && ui.button(tn("Rename {n} file", "Rename {n} files", files)).clicked() { acts.push(Act::Rename) }
+        // Only those whose name changes are counted.
+        let files = match self.forms.rename.preview.as_ref().map(|p| &p.plan) { Some(Ok(steps)) => steps.iter().filter(|s| s.from != s.to).count(), _ => 0 };
+        if files > 0 && self.reading_words().is_none() && self.originals_wait().is_none() && ui.button(tn("Rename {n} file", "Rename {n} files", files)).clicked() { acts.push(Act::Rename) }
         crate::dialogs::cancel(ui, acts);
     }
 }

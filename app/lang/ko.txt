@@ -2851,3 +2851,9 @@ Delete…
 
 Delete {name}
 {name} 삭제
+
+No original name was found for {n} files. Their current name is used
+{n}개 파일에서 원래 이름을 찾지 못해 현재 이름을 사용합니다
+
+These files have this name already
+이 파일들은 이미 이 이름입니다

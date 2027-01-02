@@ -2851,3 +2851,9 @@ Delete…
 
 Delete {name}
 {name} を削除
+
+No original name was found for {n} files. Their current name is used
+{n} 個のファイルには元の名前が見つかりませんでした。現在の名前を使います
+
+These files have this name already
+これらのファイルはすでにこの名前です

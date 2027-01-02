@@ -2850,3 +2850,9 @@ Sil…
 
 Delete {name}
 {name} ön ayarını sil
+
+No original name was found for {n} files. Their current name is used
+{n} dosya için özgün ad bulunamadı. Geçerli adı kullanılıyor | {n} dosya için özgün ad bulunamadı. Geçerli adları kullanılıyor
+
+These files have this name already
+Bu dosyalar zaten bu ada sahip
