@@ -26,16 +26,23 @@ pub fn preview(path: &Path, side: u32) -> Option<Opened> {
     let mut r = BufReader::new(files::open(path).ok()?);
     let (all, up) = pictures(&mut r)?;
     let best = all.into_iter().filter(|f| f.size[0].max(f.size[1]) >= side).min_by_key(|f| f.size[0] as u64 * f.size[1] as u64)?;
-    let (own, mut o) = decoded(&mut r, &best)?;
+    let (own, mut o) = decoded(contents(&mut r, &best)?)?;
     o.img.apply_orientation(up.and_then(Orientation::from_exif).unwrap_or(own));
     Some(o)
 }
 
-/// What was found, as it lies in the file, and which way up it says that it goes itself.
-fn decoded(r: &mut (impl Read + Seek), found: &Found) -> Option<(Orientation, Opened)> {
+fn contents(r: &mut (impl Read + Seek), found: &Found) -> Option<Vec<u8>> {
     r.seek(SeekFrom::Start(found.at)).ok()?;
     let mut b = vec![];
     r.take(found.len as u64).read_to_end(&mut b).ok()?;
+    Some(b)
+}
+
+/// Whether the end mark is where the picture ends. Some cameras fill up with zeros after it.
+fn ends_as_a_jpeg(b: &[u8]) -> bool { b.iter().rposition(|x| *x != 0).is_some_and(|last| b[..=last].ends_with(&[0xFF, 0xD9])) }
+
+/// The picture, as it lies in the file, and which way up it says that it goes itself.
+fn decoded(b: Vec<u8>) -> Option<(Orientation, Opened)> {
     let mut d = JpegDecoder::new(Cursor::new(b)).ok()?;
     let own = d.orientation().ok()?;
     let space = space_of(&mut d);
@@ -60,7 +67,10 @@ pub fn of_jpg(path: &Path, side: u32) -> Option<Opened> {
     let whole = list.into_iter().filter(|(at, len)| at.checked_add(*len).is_some_and(|end| end as u64 <= in_file));
     let found = whole.filter_map(|(at, len)| looked_at(&mut r, at, len));
     let best = found.filter(|f| f.size[0].max(f.size[1]) >= side && same_shape(f.size, size)).min_by_key(|f| f.size[0] as u64 * f.size[1] as u64)?;
-    let (_, mut o) = decoded(&mut r, &best)?;
+    let picture = contents(&mut r, &best)?;
+    // A length that stops short of the end would leave the bottom gray.
+    if !ends_as_a_jpeg(&picture) { return None }
+    let (_, mut o) = decoded(picture)?;
     if o.space != space { return None }
     o.img = cut_to_shape(o.img, size);
     o.img.apply_orientation(turn);
@@ -355,6 +365,21 @@ mod tests {
             // Much of the head says nothing about the picture inside: then that one is still right.
             if let Some(o) = read(&b) { assert!(all_of(&o, RED), "byte {n} flipped: not the picture inside") }
         }
+    }
+
+    /// Our decoder fills what is missing with gray, without an error.
+    #[test]
+    fn a_length_too_short_means_the_whole_photo() {
+        // Not of one colour, or what is missing wouldn't show.
+        let inside = image::RgbImage::from_fn(600, 400, |x, y| image::Rgb([200, 40 + ((x * 7 + y * 13) % 5) as u8, 40]));
+        let (good, tiff) = with_inside(&plain(900, 600, GREEN), &[(LARGE, &encoded(&inside))]);
+        let entry = tiff + 50 + 16;
+        let len = u32::from_le_bytes(good[entry + 4..entry + 8].try_into().unwrap());
+        let stated = |mut b: Vec<u8>, len: u32| { b[entry + 4..entry + 8].copy_from_slice(&len.to_le_bytes()); sized(&b, 500) };
+        let taken: Vec<u32> = [1, len / 10, len / 2].into_iter().filter(|less| stated(good.clone(), len - less).is_some()).collect();
+        assert_eq!(taken, [0; 0], "taken though so many bytes short");
+        // Some cameras fill up with zeros after the end.
+        assert_eq!(stated([&good[..], &[0; 100]].concat(), len + 100), Some((600, 400)), "zeros after the end mark");
     }
 
     #[test]
