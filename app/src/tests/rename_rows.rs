@@ -1,7 +1,7 @@
 //! The rename window with one row for each part of the new name.
 use super::*;
 use crate::lang::{self, t, tn};
-use crate::renaming::name_all;
+use crate::renaming::{name_all, tests::PLANS};
 use crate::tr;
 use bridgecraft_core::library::Preset;
 use bridgecraft_core::xmp::Change;
@@ -502,4 +502,22 @@ fn a_tag_file_that_the_job_writes_for_two_photos_is_no_change() {
     for n in ["a.arw", "a.nef"] { fs::write(d.join(n), "a RAW photo").unwrap() }
     let b = job(&d, &home, "x_{original}", true, || {});
     assert_eq!((b.message.as_str(), on_disk(&d)), ("Renamed 2 files", vec!["x_a.arw".to_owned(), "x_a.nef".into(), "x_a.xmp".into()]));
+}
+
+#[test]
+fn facts_that_arrive_one_by_one_make_no_new_plan() {
+    let (d, home) = (scratch(), scratch());
+    as_bridge_keeps(&d.join("a.jpg"), 24, "CAM1.JPG");
+    as_bridge_keeps(&d.join("b.jpg"), 48, "CAM2.JPG");
+    let (s, mut b) = rename_window(&d, &home, "{original}");
+    assert!(says(&s, &mut b, "Rename 2 files"));
+    let paths: Vec<PathBuf> = b.files.entries.iter().map(|e| e.path.clone()).collect();
+    let made = |b: &mut Bridge| { let before = PLANS.get(); s.rest(b); PLANS.get() - before };
+    let arrives = |b: &mut Bridge, n: usize| { let f = bridgecraft_core::facts::read(&paths[n]); b.files.take_facts(paths[n].clone(), u64::MAX, f); };
+    b.files.await_dates(paths.clone(), u64::MAX);
+    made(&mut b);
+    arrives(&mut b, 0);
+    assert_eq!((made(&mut b), says(&s, &mut b, "Rename 2 files")), (0, false));
+    arrives(&mut b, 1);
+    assert_eq!((made(&mut b), says(&s, &mut b, "Rename 2 files")), (1, true));
 }

@@ -267,9 +267,12 @@ impl Bridge {
     /// The plan to show. Making one reads the folder, so it stays until something it depends on changes.
     fn shown_plan(&mut self) -> &Plan {
         let files = self.files.selected_files();
+        // Facts can arrive in every frame, and a plan reads the folder. While the button is off
+        // anyway, the plan waits for the last of them.
+        let waiting = self.reading_words().is_some() || self.originals_wait().is_some();
         let RenameBox { pattern, start, keep, preview, .. } = &self.forms.rename;
         let facts = wants_originals(pattern).then_some(self.files.facts_version);
-        let still_right = preview.as_ref().is_some_and(|p| p.facts == facts && p.version == self.files.version && p.start == *start && p.keep == *keep && p.pattern == *pattern && p.files == files);
+        let still_right = preview.as_ref().is_some_and(|p| (p.facts == facts || (waiting && p.facts.is_some() && facts.is_some())) && p.version == self.files.version && p.start == *start && p.keep == *keep && p.pattern == *pattern && p.files == files);
         if !still_right {
             #[cfg(test)]
             tests::PLANS.set(tests::PLANS.get() + 1);
