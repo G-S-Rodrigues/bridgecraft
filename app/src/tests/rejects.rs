@@ -385,6 +385,8 @@ fn clearing_waits_until_all_is_read_and_saved() {
     settle(&mut b);
 
     b.patience.files = Duration::ZERO;
+    // The new list never comes, so the folder is still being opened when the question is asked.
+    let _list = b.open.listing_by_hand(bridgecraft_core::library::Source::Folder(home.join("in")), b.look.hidden_files, vec![]);
     b.act(Act::Refresh);
     b.act(Act::AskRejects);
     assert_eq!(b.forms.dialog, Dialog::None);
