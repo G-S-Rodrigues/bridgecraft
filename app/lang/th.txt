@@ -2608,8 +2608,14 @@ unknown token {token}
 {name}: it is a drive
 {name}: เป็นไดรฟ์
 
+{name}: it is a folder
+{name}: เป็นโฟลเดอร์
+
 {name}: it is a link
 {name}: เป็นลิงก์
+
+{name}: it isn't a file with a place
+{name}: ไม่ใช่ไฟล์ที่มีตำแหน่ง
 
 {name}: it isn't there any more
 {name}: ไม่มีอยู่แล้ว

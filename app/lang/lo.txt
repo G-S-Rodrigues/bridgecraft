@@ -2608,8 +2608,14 @@ unknown token {token}
 {name}: it is a drive
 {name}: ເປັນໄດຣຟ
 
+{name}: it is a folder
+{name}: ເປັນໂຟນເດີ
+
 {name}: it is a link
 {name}: ເປັນລິ້ງ
+
+{name}: it isn't a file with a place
+{name}: ບໍ່ແມ່ນໄຟລທີ່ມີບ່ອນຢູ່
 
 {name}: it isn't there any more
 {name}: ບໍ່ມີຢູ່ແລ້ວ

@@ -2609,8 +2609,14 @@ unknown token {token}
 {name}: it is a drive
 {name}: ドライブです
 
+{name}: it is a folder
+{name}: フォルダです
+
 {name}: it is a link
 {name}: リンクです
+
+{name}: it isn't a file with a place
+{name}: 場所のあるファイルではありません
 
 {name}: it isn't there any more
 {name}: もうありません

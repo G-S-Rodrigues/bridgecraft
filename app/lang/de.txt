@@ -2608,8 +2608,14 @@ unbekanntes Token {token}
 {name}: it is a drive
 {name}: es ist ein Laufwerk
 
+{name}: it is a folder
+{name}: es ist ein Ordner
+
 {name}: it is a link
 {name}: es ist ein Link
+
+{name}: it isn't a file with a place
+{name}: das ist keine Datei mit einem Ort
 
 {name}: it isn't there any more
 {name}: es ist nicht mehr da

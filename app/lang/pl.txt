@@ -2608,8 +2608,14 @@ nieznany token {token}
 {name}: it is a drive
 {name}: to dysk
 
+{name}: it is a folder
+{name}: to folder
+
 {name}: it is a link
 {name}: to link
+
+{name}: it isn't a file with a place
+{name}: to nie jest plik z określonym miejscem
 
 {name}: it isn't there any more
 {name}: już tego nie ma

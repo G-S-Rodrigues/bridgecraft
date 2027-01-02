@@ -2608,8 +2608,14 @@ O {app} já está aberto e só recebe arquivos ao iniciar. Feche o {app} e tente
 {name}: it is a drive
 {name}: é uma unidade
 
+{name}: it is a folder
+{name}: é uma pasta
+
 {name}: it is a link
 {name}: é um link
+
+{name}: it isn't a file with a place
+{name}: não é um arquivo com um local
 
 {name}: it isn't there any more
 {name}: não existe mais

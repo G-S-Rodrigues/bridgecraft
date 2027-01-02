@@ -11,7 +11,7 @@ use crate::rename::Step;
 use crate::files;
 use std::collections::{HashMap, HashSet};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
 
@@ -50,10 +50,23 @@ pub fn plan(all: &[PathBuf], to: &Path) -> Plan {
     let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.into());
     let (mut out, target) = (Plan::default(), real(to));
     let mut here: HashMap<&Path, bool> = HashMap::new();
-    let going: Vec<&PathBuf> = all.iter().filter(|f| f.parent().is_some_and(|d| !*here.entry(d).or_insert_with(|| real(d) == target))).collect();
+    let mut going: Vec<&PathBuf> = vec![];
+    for f in all {
+        // A list from another program can hold anything. One of these would be looked for in the folder
+        // this program was started from, or not be heard of at all.
+        match f.parent().filter(|_| is_whole(f)) {
+            None => out.problems.push(tr!("{name}: it isn't a file with a place", name = name_of(f))),
+            Some(d) if !*here.entry(d).or_insert_with(|| real(d) == target) => going.push(f),
+            Some(_) => {}
+        }
+    }
     let mut groups: Vec<(Vec<PathBuf>, Option<Shared>)> = vec![];
     let (sides, mut place) = (sides_of(&going), HashMap::new());
+    // The sidecar of a photo in the list is no file of its own: what becomes of it goes with the photo.
+    let theirs: HashSet<&PathBuf> = sides.values().map(|s| &s.0).collect();
+    going.retain(|f| !theirs.contains(*f));
     for f in going {
+        if fs::is_dir(f) { out.problems.push(tr!("{name}: it is a folder", name = name_of(f))); continue }
         if !fs::is_file(f) { out.problems.push(tr!("{name}: it isn't there any more", name = name_of(f))); continue }
         // Most lead to a place seen from where they are.
         if fs::is_symlink(f) { out.problems.push(tr!("{name}: it is a link", name = name_of(f))); continue }
@@ -83,6 +96,9 @@ pub fn plan(all: &[PathBuf], to: &Path) -> Plan {
     }
     out
 }
+
+/// From the top of a disk. Not `is_absolute`, which may say no to every path in a browser.
+fn is_whole(p: &Path) -> bool { p.has_root() && (!cfg!(windows) || matches!(p.components().next(), Some(Component::Prefix(_)))) }
 
 /// The sidecar of each file that has one.
 fn sides_of(going: &[&PathBuf]) -> HashMap<PathBuf, Shared> {
@@ -387,6 +403,52 @@ mod tests {
             std::fs::write(d.a.join("y.jpg"), "y").unwrap();
             assert!(d.go(&["link.jpg"], false, false).problems[0].contains("link"));
         }
+    }
+
+    /// Explorer's list has both when both were selected there.
+    #[test]
+    fn a_photo_and_its_xmp_in_one_list_are_one_photo() {
+        for copy in [true, false] {
+            let d = desk(&["x.arw", "x.xmp"], &[]);
+            let p = d.plan(&["x.xmp", "x.arw"]);
+            assert_eq!((p.files(), p.taken()), (1, vec![]), "copy {copy}");
+            let done = run(p, copy, false);
+            assert_eq!((done.moved.len() + done.copied, done.problems), (1, vec![]));
+            let both: Vec<String> = ["x.arw", "x.xmp"].map(String::from).into();
+            assert_eq!(d.see(), (if copy { both.clone() } else { vec![] }, both));
+        }
+        // One that a photo which stays needs as well stays, and is there too.
+        let d = desk(&["x.arw", "x.nef", "x.xmp"], &[]);
+        assert_eq!(d.go(&["x.arw", "x.xmp"], false, false).moved.len(), 1);
+        assert_eq!(d.see(), (vec!["x.nef".into(), "x.xmp".into()], vec!["x.arw".into(), "x.xmp".into()]));
+        // Alone it is a file like any other.
+        let d = desk(&["x.xmp"], &[]);
+        assert_eq!(d.go(&["x.xmp"], false, false).moved.len(), 1);
+        assert_eq!(d.see(), (vec![], vec!["x.xmp".into()]));
+    }
+
+    /// So a list that names only the photo, as Bridge's may, loses no marks. A JPG holds its own.
+    #[test]
+    fn a_raw_brings_its_xmp_also_when_it_is_not_listed() {
+        let d = desk(&["x.arw", "x.jpg", "x.xmp"], &[]);
+        let done = d.go(&["x.arw"], false, false);
+        assert_eq!((done.moved.len(), done.problems), (1, vec![]));
+        assert_eq!(d.see(), (vec!["x.jpg".into()], vec!["x.arw".into(), "x.xmp".into()]));
+    }
+
+    #[test]
+    fn a_folder_in_the_list_is_named_and_the_files_go() {
+        let d = desk(&["y.jpg"], &[]);
+        std::fs::create_dir(d.a.join("inner")).unwrap();
+        let top = d.a.ancestors().last().unwrap().to_owned();
+        let p = plan(&[d.a.join("inner"), top.clone(), PathBuf::from("x.jpg"), d.a.join("y.jpg")], &d.b);
+        let mut done = run(p, false, false);
+        let placeless = |p: &Path| format!("{}: it isn't a file with a place", name_of(p));
+        let mut named = ["inner: it is a folder".into(), placeless(&top), placeless(Path::new("x.jpg"))];
+        named.sort();
+        done.problems.sort();
+        assert_eq!(done.problems, named);
+        assert_eq!((done.moved.len(), d.see().1), (1, vec!["y.jpg".into()]));
     }
 
     /// BRIDGECRAFT_OTHER_DISK=/Volumes/Stick cargo test -p bridgecraft-core --lib another_disk -- --ignored

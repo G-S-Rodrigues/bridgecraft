@@ -2608,8 +2608,14 @@ token tidak dikenal {token}
 {name}: it is a drive
 {name}: itu drive
 
+{name}: it is a folder
+{name}: itu folder
+
 {name}: it is a link
 {name}: itu tautan
+
+{name}: it isn't a file with a place
+{name}: itu bukan berkas yang punya lokasi
 
 {name}: it isn't there any more
 {name}: sudah tidak ada

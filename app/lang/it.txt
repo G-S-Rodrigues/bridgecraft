@@ -2608,8 +2608,14 @@ simbolo sconosciuto {token}
 {name}: it is a drive
 {name}: è un disco
 
+{name}: it is a folder
+{name}: è una cartella
+
 {name}: it is a link
 {name}: è un link
+
+{name}: it isn't a file with a place
+{name}: non è un file con una posizione
 
 {name}: it isn't there any more
 {name}: non c'è più

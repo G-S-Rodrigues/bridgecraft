@@ -2609,8 +2609,14 @@ unknown token {token}
 {name}: it is a drive
 {name}: 드라이브예요
 
+{name}: it is a folder
+{name}: 폴더예요
+
 {name}: it is a link
 {name}: 링크예요
+
+{name}: it isn't a file with a place
+{name}: 위치가 있는 파일이 아니에요
 
 {name}: it isn't there any more
 {name}: 더 이상 없어요

@@ -2608,8 +2608,14 @@ onbekend token {token}
 {name}: it is a drive
 {name}: het is een schijf
 
+{name}: it is a folder
+{name}: het is een map
+
 {name}: it is a link
 {name}: het is een link
+
+{name}: it isn't a file with a place
+{name}: het is geen bestand met een plek
 
 {name}: it isn't there any more
 {name}: het is er niet meer

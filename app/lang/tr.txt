@@ -2608,8 +2608,14 @@ bilinmeyen belirteç {token}
 {name}: it is a drive
 {name}: bir sürücü
 
+{name}: it is a folder
+{name}: bir klasör
+
 {name}: it is a link
 {name}: bir bağlantı
+
+{name}: it isn't a file with a place
+{name}: yeri belli bir dosya değil
 
 {name}: it isn't there any more
 {name}: artık yok

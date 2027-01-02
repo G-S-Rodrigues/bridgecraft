@@ -2608,8 +2608,14 @@ mã thông báo lạ {token}
 {name}: it is a drive
 {name}: nó là một ổ đĩa
 
+{name}: it is a folder
+{name}: nó là một thư mục
+
 {name}: it is a link
 {name}: nó là một liên kết
+
+{name}: it isn't a file with a place
+{name}: nó không phải là tệp có vị trí
 
 {name}: it isn't there any more
 {name}: nó không còn ở đó nữa

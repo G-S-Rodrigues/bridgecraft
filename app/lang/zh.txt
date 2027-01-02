@@ -2609,8 +2609,14 @@ unknown token {token}
 {name}: it is a drive
 {name}：它是驱动器
 
+{name}: it is a folder
+{name}：它是文件夹
+
 {name}: it is a link
 {name}：它是链接
+
+{name}: it isn't a file with a place
+{name}：它不是有位置的文件
 
 {name}: it isn't there any more
 {name}：它已不存在
