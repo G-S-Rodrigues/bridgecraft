@@ -1,5 +1,5 @@
 //! The contact sheet: a PDF of the photos, nine to a page, with their names.
-use crate::{disk, entry, fsutil, pictures, tr};
+use crate::{disk, embedded, entry, fsutil, pictures, tr};
 use crate::icons::Session;
 use crate::entry::{ext_of, Stamp};
 use crate::files;
@@ -299,12 +299,22 @@ fn try_folder(folder: &Path) -> io::Result<()> {
     done
 }
 
+/// The photo as the sheet shows it, at most `SIDE` long: for the PDF, and for the preview of it.
+pub fn shown(path: &Path) -> pictures::Ours {
+    let jpg = matches!(ext_of(path).as_str(), "jpg" | "jpeg");
+    // The picture that the camera put behind a JPG, where there can be no doubt about it.
+    if let Some(o) = jpg.then(|| embedded::of_jpg(path, SIDE)).flatten() { return pictures::Ours::Done(Some(pictures::finished(o, SIDE))) }
+    match pictures::decode_ourselves(path, SIDE) {
+        // Windows may answer for a JPG with the small picture inside it, which must never be exported.
+        pictures::Ours::AskSystem if jpg => pictures::Ours::Done(None),
+        other => other,
+    }
+}
+
 /// The photo as a JPEG and its size in pixels. None if it can't be shown.
 fn picture(session: &Session, path: &Path) -> Option<([u32; 2], Vec<u8>)> {
-    let img = match pictures::decode_ourselves(path, SIDE) {
+    let img = match shown(path) {
         pictures::Ours::Done(img) => img?,
-        // Windows may answer for a JPG with the small picture inside it, which must never be exported.
-        pictures::Ours::AskSystem if matches!(ext_of(path).as_str(), "jpg" | "jpeg") => return None,
         pictures::Ours::AskSystem => pictures::decode_by_system(session, path, SIDE)?,
     };
     Some(([img.width(), img.height()], pictures::flat_jpeg(&img, QUALITY).ok()?))

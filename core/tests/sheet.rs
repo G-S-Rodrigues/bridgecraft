@@ -1,5 +1,7 @@
 //! The contact sheet: the finished PDF, and how it is saved.
-use bridgecraft_core::sheet::{for_decoding, make, places, save, Letters, Made, Sheet, Wanted, PAGE};
+use bridgecraft_core::pictures::Ours;
+use bridgecraft_core::sheet::{for_decoding, make, places, save, shown, Letters, Made, Sheet, Wanted, PAGE};
+use bridgecraft_core::xmp::Change;
 use image::{Rgb, RgbImage, Rgba, RgbaImage};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -378,4 +380,41 @@ fn the_pdfs_room_comes_off_before_decoding_gets_its_half() {
     assert_eq!(for_decoding(GB, None, 10_000), GB);
     // With less free than the PDF needs there is nothing to give.
     assert_eq!(for_decoding(GB, Some(GB), 10_000), 0);
+}
+
+include!("common/jpg_inside.rs");
+
+const INSIDE: [u8; 3] = [200, 40, 40];
+const OWN: [u8; 3] = [30, 160, 60];
+/// A JPG of one colour with a picture of another behind it.
+fn two_colours(path: &Path) {
+    std::fs::write(path, with_inside(&plain(1200, 800, OWN), &[(0x01_0002, &plain(900, 600, INSIDE))]).0).unwrap();
+}
+fn is(img: &RgbImage, colour: [u8; 3]) -> bool { img.pixels().all(|p| p.0.iter().zip(colour).all(|(a, b)| a.abs_diff(b) <= 6)) }
+
+#[test]
+fn stars_and_turns_keep_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("a.jpg");
+    two_colours(&path);
+    bridgecraft_core::meta::write(&path, &Change { rating: Some(4), ..Change::default() }).unwrap();
+    bridgecraft_core::meta::turn::turn(&path, true).unwrap();
+    let Ours::Done(Some(img)) = shown(&path) else { panic!("not shown") };
+    assert_eq!(img.dimensions(), (519, 778), "turned");
+    let img = image::DynamicImage::from(img).to_rgb8();
+    assert!(is(&img, INSIDE), "{:?}", img[(10, 10)]);
+    assert_eq!(bridgecraft_core::meta::read(&path).unwrap().rating, 4);
+}
+
+#[test]
+fn the_sheet_takes_the_picture_inside() {
+    let folder = tempfile::tempdir().unwrap();
+    let d = folder.path();
+    two_colours(&d.join("with.jpg"));
+    std::fs::write(d.join("without.jpg"), plain(1200, 800, OWN)).unwrap();
+    let made = made(wanted(d, vec![d.join("with.jpg"), d.join("without.jpg")])).0.unwrap();
+    let all = pictures(&made.pdf);
+    assert_eq!(all.len(), 2);
+    assert!(is(&all[0], INSIDE), "{:?}", all[0][(10, 10)]);
+    assert!(is(&all[1], OWN), "{:?}", all[1][(10, 10)]);
 }

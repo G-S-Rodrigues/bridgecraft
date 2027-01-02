@@ -1,5 +1,6 @@
 //! Where tags live: inside JPEGs and PNGs, in an `.xmp` sidecar for everything else.
 mod jpeg;
+pub(crate) use jpeg::mpf as jpeg_mpf;
 pub(crate) mod png;
 pub mod turn;
 
