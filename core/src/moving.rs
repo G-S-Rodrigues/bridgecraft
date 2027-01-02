@@ -173,7 +173,7 @@ fn run(plan: Plan, copy: bool, skip_taken: bool, cut: Option<&Cut>, count: &Atom
         let mut copying = copy || cut.is_some_and(|c| c.from_the_start);
         // As they are before they are copied.
         let was = cut.map(|_| Before::of(g));
-        match one(g, &mut copying, count) {
+        match one(g, &mut copying, count, write_out) {
             Ok(()) if copying => match cut.zip(was) {
                 Some((cut, was)) => cut.take_out(g, was, &mut done, stop),
                 None => for s in &g.files { done.stays_too(s) }
@@ -238,9 +238,29 @@ impl Cut<'_> {
     }
 }
 
-/// Returns once the file is on the disk. Opened for writing, or Windows refuses.
+/// Returns once the file is on the disk. Opened for writing, or Windows refuses, so a file that may
+/// only be read is unlocked for as long as that takes.
 #[cfg(not(target_arch = "wasm32"))]
-fn write_out(p: &Path) -> io::Result<()> { fs::OpenOptions::new().write(true).open(p)?.sync_all() }
+fn write_out(p: &Path) -> io::Result<()> {
+    let open = || fs::OpenOptions::new().write(true).open(p)?.sync_all();
+    let was = fs::metadata(p)?.permissions();
+    if !was.readonly() { return open() }
+    fs::set_permissions(p, unlocked(was.clone()))?;
+    let done = open();
+    done.and(fs::set_permissions(p, was))
+}
+/// For the owner only, where a disk tells owners from others.
+#[cfg(unix)]
+fn unlocked(mut may: fs::Permissions) -> fs::Permissions {
+    use std::os::unix::fs::PermissionsExt;
+    may.set_mode(may.mode() | 0o200);
+    may
+}
+#[cfg(not(any(unix, target_arch = "wasm32")))]
+fn unlocked(mut may: fs::Permissions) -> fs::Permissions {
+    may.set_readonly(false);
+    may
+}
 /// A page has no disk, and to open a file of its own for writing would empty it.
 #[cfg(target_arch = "wasm32")]
 fn write_out(_: &Path) -> io::Result<()> { Ok(()) }
@@ -267,7 +287,7 @@ fn needed_by_others(groups: &[Group]) -> HashSet<PathBuf> {
     folders.into_iter().flat_map(by_sidecar).filter(|(_, users)| users.iter().any(|u| !leaving.contains(u))).map(|(side, _)| side).collect()
 }
 
-fn one(g: &Group, copying: &mut bool, count: &AtomicUsize) -> Result<(), String> {
+fn one(g: &Group, copying: &mut bool, count: &AtomicUsize, write_out: fn(&Path) -> io::Result<()>) -> Result<(), String> {
     // What was done, and whether that was a copy.
     let mut log: Vec<(&Step, bool)> = vec![];
     let result = (|| {
@@ -284,7 +304,10 @@ fn one(g: &Group, copying: &mut bool, count: &AtomicUsize) -> Result<(), String>
         let Some(side) = &g.side else { return Ok(()) };
         if side.stays || *copying { return Ok(()) }
         // A power cut could else leave the new one empty. Where a disk can't do this, the move goes on.
-        let _ = write_out(&side.step.to);
+        use io::ErrorKind::{InvalidInput, PermissionDenied, Unsupported};
+        if let Err(e) = write_out(&side.step.to) {
+            if !matches!(e.kind(), Unsupported | InvalidInput | PermissionDenied) { return Err(format!("{}: {e}", name_of(&side.step.from))) }
+        }
         fs::remove_file(&side.step.from).map_err(|e| format!("{}: {e}", name_of(&side.step.from)))
     })();
     if result.is_err() {
@@ -313,7 +336,8 @@ fn copy_new(s: &Step) -> io::Result<()> {
         let n = files::copy(&s.from, &tmp)?;
         if n != was.len() || fs::metadata(&s.from)?.len() != n { return Err(io::Error::other(t("it changed while it was copied"))) }
         // Not every system keeps it, and it sorts the files.
-        if let (Ok(t), Ok(f)) = (was.modified(), fs::OpenOptions::new().append(true).open(&tmp)) { let _ = f.set_modified(t); }
+        // A copy that may only be read can't be opened for writing, and its owner can set the date anyway.
+        if let (Ok(t), Ok(f)) = (was.modified(), fs::OpenOptions::new().append(true).open(&tmp).or_else(|_| fs::File::open(&tmp))) { let _ = f.set_modified(t); }
         fsutil::rename_new(&tmp, &s.to)
     })();
     if done.is_err() { let _ = fs::remove_file(&tmp); }
@@ -565,6 +589,46 @@ mod tests {
         let back = go(plan_back(&crate::rename::undo(&done.moved)));
         assert_eq!((back.moved.len(), &back.problems), (2, &vec![]));
         assert_eq!((seen(a), seen(b)), (all.map(String::from).into(), vec![]));
+    }
+
+    /// As Windows' Bin, which also takes a file that may only be read.
+    fn bin_locked(all: &[PathBuf]) -> Result<(), String> {
+        for p in all { lock(p, false) }
+        bin(all)
+    }
+    fn lock(p: &Path, on: bool) {
+        let mut may = std::fs::metadata(p).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        may.set_readonly(on);
+        std::fs::set_permissions(p, may).unwrap();
+    }
+
+    /// Photos that were locked in the camera have the mark that forbids writing.
+    #[test]
+    fn a_locked_photo_is_cut_and_stays_locked() {
+        let d = desk(&["x.cr3", "x.xmp"], &[]);
+        let when = date(&d.a, "x.cr3");
+        for n in ["x.cr3", "x.xmp"] { lock(&d.a.join(n), true) }
+        let done = cut_with(d.plan(&["x.cr3"]), bin_locked, &compared, true, &AtomicUsize::new(0), &AtomicBool::new(false));
+        assert!(done.problems.is_empty() && done.moved.len() == 1, "{:?}", done.problems);
+        assert_eq!(d.see(), (vec![], vec!["x.cr3".into(), "x.xmp".into()]));
+        assert!(std::fs::metadata(d.b.join("x.cr3")).unwrap().permissions().readonly());
+        assert_eq!(date(&d.b, "x.cr3"), when);
+    }
+
+    #[test]
+    fn a_move_goes_back_when_its_tags_could_not_be_written_out() {
+        let d = desk(&["x.cr3", "x.xmp"], &[]);
+        let failed = one(&d.plan(&["x.cr3"]).groups[0], &mut false, &AtomicUsize::new(0), |_| Err(io::Error::other("the disk is broken")));
+        assert!(failed.is_err());
+        assert_eq!(d.see(), (vec!["x.cr3".into(), "x.xmp".into()], vec![]));
+        // Where a disk can't do it, the move goes on.
+        let cannot: [fn(&Path) -> io::Result<()>; 3] = [|_| Err(io::ErrorKind::Unsupported.into()), |_| Err(io::ErrorKind::InvalidInput.into()), |_| Err(io::ErrorKind::PermissionDenied.into())];
+        for write_out in cannot {
+            let d = desk(&["x.cr3", "x.xmp"], &[]);
+            one(&d.plan(&["x.cr3"]).groups[0], &mut false, &AtomicUsize::new(0), write_out).unwrap();
+            assert_eq!(d.see(), (vec![], vec!["x.cr3".into(), "x.xmp".into()]));
+        }
     }
 
     #[test]
