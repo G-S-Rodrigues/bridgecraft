@@ -429,8 +429,8 @@ fn the_next_rename_goes_on_counting() {
         assert_eq!(b.forms.rename.start, 1, "undone, keep: {keep}");
         rename(&mut b);
         b.act(Act::Go(Place::Folder(other.to_path_buf())));
-        assert_eq!(b.forms.rename.start, 1, "another folder, keep: {keep}");
-        // Taking it back from there offers no number of this folder.
+        assert_eq!(b.forms.rename.start, 4, "another folder, keep: {keep}");
+        // Taking it back from there gives the start of that rename again.
         b.act(Act::UndoRename);
         assert_eq!((b.forms.rename.start, on_disk(&d).first().map(String::as_str)), (1, Some("a.jpg")), "keep: {keep}");
     }

@@ -32,11 +32,26 @@ pub struct Library {
     /// hold the other usual folders, for versions that listed them from the start.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub taken_out: Vec<Place>,
+    /// The number that the next rename offers. None counts as 1. Its type must never change, or
+    /// the whole library would count as damaged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_number: Option<usize>,
+    /// Saved rows of the rename window, by name.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub presets: BTreeMap<String, Preset>,
     /// What another version of BridgeCraft saved and this one doesn't know. Written back as it is.
     /// Something new needs a name of its own: a list with a strange thing in it counts as damaged.
     #[serde(flatten)]
     pub later: serde_json::Map<String, serde_json::Value>,
 }
+
+/// The rows of a rename under a name. Not the number: there is one for all renames.
+///
+/// Something that a later version adds to one would be dropped at the next save, since `later` of
+/// the library keeps only whole entries. So that needs a name of its own in the library.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Preset { pub pattern: String, /** Each photo's name is written into it first. */ pub keep: bool }
 
 impl Library {
     /// A missing file is an empty library. A damaged one is an error, so the
@@ -213,6 +228,56 @@ mod tests {
         assert_eq!((&old.droplets, &old.color_folder, &old.taken_out), (&vec![PathBuf::from("/d")], &Some(PathBuf::from("/e")), &vec![]));
         old.save(&file).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    }
+    #[test]
+    fn the_next_number_is_kept() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("library.json");
+        Library { next_number: Some(175), ..Default::default() }.save(&file).unwrap();
+        assert_eq!(Library::load(&file).unwrap().next_number, Some(175));
+        // A file from before has none, and is written back letter for letter.
+        let before = r#"{
+  "favorites": [],
+  "recent": [],
+  "collections": {},
+  "droplets": []
+}"#;
+        std::fs::write(&file, before).unwrap();
+        let old = Library::load(&file).unwrap();
+        assert_eq!(old.next_number, None);
+        old.save(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+        // Beside an entry that nobody knows.
+        std::fs::write(&file, r#"{"later_list": [1]}"#).unwrap();
+        Library::update(&file, |l| l.next_number = Some(8)).unwrap();
+        let saved = Library::load(&file).unwrap();
+        assert_eq!((saved.next_number, saved.later.get("later_list")), (Some(8), Some(&serde_json::json!([1]))));
+    }
+    #[test]
+    fn presets_are_kept() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("library.json");
+        let presets: BTreeMap<String, Preset> = [("Work".to_string(), Preset { pattern: "Rome_{n:4}".into(), keep: true })].into();
+        Library { presets: presets.clone(), ..Default::default() }.save(&file).unwrap();
+        assert_eq!(Library::load(&file).unwrap().presets, presets);
+        // A preset holds no number.
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("next_number"));
+        // None writes nothing, and a file from before is written back letter for letter.
+        let before = r#"{
+  "favorites": [],
+  "recent": [],
+  "collections": {},
+  "droplets": []
+}"#;
+        std::fs::write(&file, before).unwrap();
+        let old = Library::load(&file).unwrap();
+        assert!(old.presets.is_empty());
+        old.save(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+        // A part that a later version has comes back as it was.
+        std::fs::write(&file, r#"{"presets": {"Later": {"pattern": "{date}", "keep": false}}}"#).unwrap();
+        Library::update(&file, |l| l.favorites.push("/a".into())).unwrap();
+        assert_eq!(Library::load(&file).unwrap().presets["Later"].pattern, "{date}");
     }
     #[test]
     fn what_another_version_saved_is_kept() {

@@ -1203,12 +1203,6 @@ New collection
 Starts with the files you have selected.
 从你选中的文件开始。
 
-Add number
-添加序号
-
-Add current name
-添加当前名称
-
 Restored {n} files
 已恢复 {n} 个文件
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 无法保存你自定义的顺序：{why}
-
-New name
-新名称
-
-Start at
-起始数字
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} 是当前名称，{n} 依次递增，{n:3} 则是 001、002…
 
 Select some files first.
 请先选择一些文件。
@@ -2812,3 +2797,63 @@ Saved {photos} on {pages} in “{name}”
 
 Save without them
 不含这些照片保存
+
+New names
+新名称
+
+Text
+文字
+
+Sequence number
+序号
+
+Current name
+当前名称
+
+{n} digits
+{n} 位
+
+Options
+选项
+
+Text to add
+要添加的文字
+
+Add a row
+添加一行
+
+Remove this row
+删除此行
+
+Presets
+预设
+
+No preset
+无预设
+
+{name} (changed)
+{name} (已更改)
+
+Save…
+保存…
+
+Name of the preset
+预设名称
+
+Save
+保存
+
+Replace
+替换
+
+Delete…
+删除…
+
+Delete {name}
+删除 {name}
+
+No original name was found for {n} files. Their current name is used
+{n} 个文件找不到原始名称，将使用当前名称
+
+These files have this name already
+这些文件已经是这个名称了

@@ -96,6 +96,8 @@ impl Waiting {
 #[derive(Default)]
 pub struct Listing {
     pub entries: Vec<Entry>,
+    /// Files that changed on the disk, whose facts are still those from before.
+    pub outdated: HashSet<PathBuf>,
     /// Indexes into `entries` that pass the filter, in order. By time, only photos and videos.
     pub shown: Vec<usize>,
     pub tags: HashMap<PathBuf, Tags>,
@@ -278,6 +280,7 @@ impl Listing {
         self.reading.clear();
         self.came.clear();
         self.dateless.clear();
+        self.outdated.clear();
         (self.due, self.before, self.rewritten) = (false, None, None);
         self.selected.clear();
         (self.cursor, self.anchor, self.from_map, self.map_trace) = (0, 0, false, false);
@@ -296,6 +299,10 @@ impl Listing {
         }
         let at = self.marks();
         let unread: HashSet<&PathBuf> = entries.iter().filter(|e| to_read(e)).map(|e| &e.path).collect();
+        let was: HashMap<&PathBuf, _> = self.entries.iter().map(|e| (&e.path, (e.stamp(), e.sidecar))).collect();
+        let changed = entries.iter().filter(|e| to_read(e) && was.get(&e.path).is_some_and(|w| *w != (e.stamp(), e.sidecar)));
+        self.outdated.extend(changed.map(|e| e.path.clone()));
+        self.outdated.retain(|p| unread.contains(p));
         self.reading.retain(|p| unread.contains(p));
         self.came.retain(|p| unread.contains(p));
         self.came.extend(unread.into_iter().filter(|p| !self.facts.contains_key(*p) && !self.reading.contains(*p)).cloned());
@@ -313,6 +320,8 @@ impl Listing {
         moved(&mut self.tags, steps);
         moved(&mut self.facts, steps);
         moved(&mut self.problems, steps);
+        let moved_outdated: Vec<_> = steps.iter().filter(|s| self.outdated.remove(&s.from)).map(|s| s.to.clone()).collect();
+        self.outdated.extend(moved_outdated);
         let to: HashMap<&PathBuf, &PathBuf> = steps.iter().map(|s| (&s.from, &s.to)).collect();
         for p in self.order.iter_mut().chain(&mut self.places) { if let Some(new) = to.get(p) { *p = new.to_path_buf() } }
         // Also here, so that the current and the selected files are still the same ones when the list comes.
@@ -500,6 +509,7 @@ impl Listing {
         if ticket >= self.reading_from {
             self.reading.remove(&path);
             self.came.remove(&path);
+            self.outdated.remove(&path);
         }
         let was = self.facts.insert(path, facts.clone());
         if self.sort.0 == SortBy::Taken && was.as_ref().is_none_or(|w| w.taken != facts.taken || w.unreadable != facts.unreadable) {
