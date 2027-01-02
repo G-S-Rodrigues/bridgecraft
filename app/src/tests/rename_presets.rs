@@ -158,3 +158,14 @@ fn presets_of_other_versions_and_a_damaged_library() {
     drop(b);
     assert_eq!(fs::read_to_string(&file).unwrap(), "nonsense");
 }
+
+#[test]
+fn a_second_click_on_save_closes_the_line_for_the_name() {
+    let (d, home, s) = setup(&["a.jpg"]);
+    let mut b = window(&s, &d, &home, "Rome_{n:4}");
+    s.click_text(&mut b, "Save…");
+    assert!(says(&s, &mut b, "Save") && !says(&s, &mut b, "No preset"));
+    s.click_text(&mut b, "Save…");
+    assert!(says(&s, &mut b, "No preset") && !says(&s, &mut b, "Save"));
+    assert!(b.forms.dialog == Dialog::Rename && b.library.presets.is_empty());
+}

@@ -474,7 +474,10 @@ impl Bridge {
                 let Some((name, _)) = &shown else { return };
                 if ui.button(tr!("Delete {name}", name)).clicked() { delete = Some(name.clone()); ui.close() }
             }));
-            if ui.add_enabled(readable, egui::Button::new(t("Save…"))).clicked() { self.forms.rename.naming = Some(shown.as_ref().map(|s| s.0.clone()).unwrap_or_default()) }
+            if ui.add_enabled(readable, egui::Button::new(t("Save…"))).clicked() {
+                // A second click closes the line again.
+                self.forms.rename.naming = match self.forms.rename.naming { Some(_) => None, None => Some(shown.as_ref().map(|s| s.0.clone()).unwrap_or_default()) };
+            }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| match &mut self.forms.rename.naming {
                 Some(name) => {
                     if name.chars().count() > LONGEST_NAME { *name = name.chars().take(LONGEST_NAME).collect() }
