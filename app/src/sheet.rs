@@ -12,7 +12,7 @@ use crate::theme::color;
 use crate::tr;
 use crate::widgets::first_few;
 use bridgecraft_core::entry::{Entry, Kind};
-use bridgecraft_core::sheet::{make, save, Letters, Made, Wanted, SIDE};
+use bridgecraft_core::sheet::{make, save, unchanged, Letters, Made, Wanted, SIDE};
 use bridgecraft_core::{background, files, fsutil, memory};
 use eframe::egui::{RichText, Ui};
 use std::path::{Path, PathBuf};
@@ -123,7 +123,8 @@ impl Bridge {
         let photos = made.photos;
         self.set_off(folder.clone(), photos, Doing::Sheet, move |count, stop| {
             count.store(photos, SeqCst);
-            Answer::Sheet(save_sheet(made, &folder, stop))
+            // Photos could be renamed while the question was open.
+            Answer::Sheet(unchanged(&made.was).and_then(|_| save_sheet(made, &folder, stop)))
         });
     }
 

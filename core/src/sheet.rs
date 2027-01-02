@@ -1,7 +1,7 @@
 //! The contact sheet: a PDF of the photos, nine to a page, with their names.
 use crate::{disk, entry, fsutil, pictures, tr};
 use crate::icons::Session;
-use crate::entry::ext_of;
+use crate::entry::{ext_of, Stamp};
 use crate::files;
 use crate::in_order::{in_order, Run};
 use crate::words::t;
@@ -240,8 +240,17 @@ const QUALITY: u8 = 80;
 
 /// What a contact sheet is made of.
 pub struct Wanted { pub photos: Vec<PathBuf>, pub folder: PathBuf, pub letters: Letters, pub workers: usize, pub memory: u64 }
-/// The whole PDF, how many photos are in it, and those that couldn't be shown.
-pub struct Made { pub pdf: Vec<u8>, pub photos: usize, pub left_out: Vec<PathBuf> }
+/// The whole PDF, how many photos are in it, those that couldn't be shown, and how each was before.
+pub struct Made { pub pdf: Vec<u8>, pub photos: usize, pub left_out: Vec<PathBuf>, pub was: Vec<Before> }
+/// A photo and its file as it was before it was read. None for one that is never read.
+pub type Before = (PathBuf, Option<Stamp>);
+
+/// Why the sheet mustn't be saved, if a photo isn't as it was: asked right before it is.
+pub fn unchanged(was: &[Before]) -> Result<(), String> {
+    let Some((path, _)) = was.iter().find(|(p, was)| was.is_some() && entry::stamp(p) != *was) else { return Ok(()) };
+    let name = fsutil::shown(&path.file_name().unwrap_or_default().to_string_lossy());
+    Err(tr!("{name} changed while the contact sheet was made. Nothing was saved. Try again.", name))
+}
 
 /// Reads every photo from its file and puts them into a PDF, in order. Nothing is saved: the folder
 /// is only tried, before the long part. `needs` says how much memory reading a photo takes.
@@ -268,11 +277,9 @@ pub fn make(w: Wanted, needs: impl Fn(&Path) -> u64 + Sync, count: &AtomicUsize,
         });
     if !whole || stop.load(SeqCst) { return Err(t("Stopped. No contact sheet was saved").into()) }
     // One look at the end also finds names that were swapped halfway.
-    if let Some((path, _)) = photos.iter().zip(&was).find(|(p, was)| was.is_some() && entry::stamp(p) != **was) {
-        let name = fsutil::shown(&path.file_name().unwrap_or_default().to_string_lossy());
-        return Err(tr!("{name} changed while the contact sheet was made. Nothing was saved. Try again.", name));
-    }
-    Ok(Made { pdf: sheet.finish().map_err(no)?, photos: taken, left_out })
+    let was: Vec<Before> = photos.into_iter().zip(was).collect();
+    unchanged(&was)?;
+    Ok(Made { pdf: sheet.finish().map_err(no)?, photos: taken, left_out, was })
 }
 
 fn try_folder(folder: &Path) -> io::Result<()> {

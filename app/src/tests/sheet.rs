@@ -357,3 +357,20 @@ fn a_press_is_asked_again() {
     assert!(!b.moving.is_busy());
     assert_eq!(listing(&d), before);
 }
+
+#[test]
+fn a_rename_before_the_answer_saves_nothing() {
+    let (d, _home, s, mut b) = gap();
+    b.act(Act::MakeSheet);
+    over(&mut b);
+    s.rest(&mut b);
+    assert_eq!(b.forms.dialog, Dialog::SheetGaps);
+    b.run_rename(vec![bridgecraft_core::rename::Step { from: d.join("good.png"), to: d.join("new.png") }], false);
+    until(&mut b, "read again", |b| b.is_all_read() && b.tagger.pending == 0);
+    s.rest(&mut b);
+    let before = listing(&d);
+    s.click_text(&mut b, "Save without them");
+    over(&mut b);
+    assert_eq!(b.message, "good.png changed while the contact sheet was made. Nothing was saved. Try again.");
+    assert_eq!(listing(&d), before);
+}
