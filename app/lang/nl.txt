@@ -2823,3 +2823,30 @@ Rij toevoegen
 
 Remove this row
 Deze rij verwijderen
+
+Presets
+Voorinstellingen
+
+No preset
+Geen voorinstelling
+
+{name} (changed)
+{name} (gewijzigd)
+
+Save…
+Opslaan…
+
+Name of the preset
+Naam van de voorinstelling
+
+Save
+Opslaan
+
+Replace
+Vervangen
+
+Delete…
+Verwijderen…
+
+Delete {name}
+{name} verwijderen

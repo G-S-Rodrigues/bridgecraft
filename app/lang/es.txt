@@ -2823,3 +2823,30 @@ Añadir una fila
 
 Remove this row
 Quitar esta fila
+
+Presets
+Ajustes guardados
+
+No preset
+Sin ajuste
+
+{name} (changed)
+{name} (cambiado)
+
+Save…
+Guardar…
+
+Name of the preset
+Nombre del ajuste
+
+Save
+Guardar
+
+Replace
+Reemplazar
+
+Delete…
+Eliminar…
+
+Delete {name}
+Eliminar {name}

@@ -2823,3 +2823,30 @@ Zeile hinzufügen
 
 Remove this row
 Diese Zeile entfernen
+
+Presets
+Vorgaben
+
+No preset
+Keine Vorgabe
+
+{name} (changed)
+{name} (geändert)
+
+Save…
+Speichern…
+
+Name of the preset
+Name der Vorgabe
+
+Save
+Speichern
+
+Replace
+Ersetzen
+
+Delete…
+Löschen…
+
+Delete {name}
+{name} löschen

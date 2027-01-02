@@ -2823,3 +2823,30 @@ Tambah baris
 
 Remove this row
 Hapus baris ini
+
+Presets
+Preset
+
+No preset
+Tanpa preset
+
+{name} (changed)
+{name} (diubah)
+
+Save…
+Simpan…
+
+Name of the preset
+Nama preset
+
+Save
+Simpan
+
+Replace
+Ganti
+
+Delete…
+Hapus…
+
+Delete {name}
+Hapus {name}

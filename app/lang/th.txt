@@ -2823,3 +2823,30 @@ Add a row
 
 Remove this row
 ลบแถวนี้
+
+Presets
+ค่าที่บันทึกไว้
+
+No preset
+ไม่มีค่าที่บันทึกไว้
+
+{name} (changed)
+{name} (เปลี่ยนแล้ว)
+
+Save…
+บันทึก…
+
+Name of the preset
+ชื่อค่าที่บันทึกไว้
+
+Save
+บันทึก
+
+Replace
+แทนที่
+
+Delete…
+ลบ…
+
+Delete {name}
+ลบ {name}

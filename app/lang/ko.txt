@@ -2824,3 +2824,30 @@ Add a row
 
 Remove this row
 이 줄 삭제
+
+Presets
+사전 설정
+
+No preset
+사전 설정 없음
+
+{name} (changed)
+{name} (변경됨)
+
+Save…
+저장…
+
+Name of the preset
+사전 설정 이름
+
+Save
+저장
+
+Replace
+바꾸기
+
+Delete…
+삭제…
+
+Delete {name}
+{name} 삭제

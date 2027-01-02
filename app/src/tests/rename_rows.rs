@@ -2,6 +2,7 @@
 use super::*;
 use crate::lang::{self, t, tn};
 use crate::tr;
+use bridgecraft_core::library::Preset;
 use eframe::egui::{Key, KeyboardShortcut, Modifiers};
 
 const MINUS: &str = "−";
@@ -128,17 +129,29 @@ fn controls(s: &Screen) -> Vec<Rect> {
         .flat_map(|(_, w)| w.iter().filter(|w| w.sense.senses_click()).map(|w| w.interact_rect)).filter(|r| r.is_positive() && r.height() < 60.0).collect())
 }
 
+/// No two controls over each other.
+fn apart(s: &Screen, case: &str) {
+    let clickable = controls(s);
+    for (i, a) in clickable.iter().enumerate() {
+        for c in &clickable[i + 1..] {
+            let both = a.intersect(*c);
+            assert!(both.width() < 1.0 || both.height() < 1.0, "{case}: {a:?} is over {c:?}");
+        }
+    }
+}
+
 const EIGHT: &str = "{n:4}a{name}b{n:4}c{name}d";
 
 /// Every word is whole and inside the window, and the window inside the screen, in all languages.
-fn fits(size: egui::Vec2, zoom: f32) {
+fn fits(size: egui::Vec2, zoom: f32, languages: &[lang::Language]) {
     let photos: Vec<String> = (0..12).map(|i| format!("p{i:02}.jpg")).collect();
     let (_d, _home, s, mut b) = desk(size / zoom, &photos, "{n:4}");
     s.ctx.set_zoom_factor(zoom);
     let screen = Rect::from_min_size(pos2(0.0, 0.0), size / zoom);
     let whole = |w: &Text| !w.cut && w.clip.expand(0.5).contains_rect(w.at) && screen.expand(0.5).contains_rect(w.at);
     let low = size.y < 600.0;
-    for l in lang::ALL {
+    b.library.presets.insert("Work".into(), Preset { pattern: "{n:4}".into(), keep: false });
+    for l in languages {
         lang::set(l);
         crate::fonts::use_brought(&s.ctx, l.code);
         s.rest(&mut b);
@@ -154,7 +167,8 @@ fn fits(size: egui::Vec2, zoom: f32) {
             let all = rows < 8 && zoom == 1.0;
             if all {
                 assert!(screen.expand(0.5).contains_rect(window), "{case}: {window:?}");
-                wanted.extend([t("New names"), t("Sequence number"), t("Keep the original name in the photo")].map(str::to_owned));
+                wanted.extend([t("Presets"), t("Save…"), t("Delete…"), t("New names"), t("Sequence number"), t("Keep the original name in the photo")].map(str::to_owned));
+                wanted.push(if rows == 1 { "Work".to_owned() } else { t("No preset").to_owned() });
                 wanted.push(tn("{n} digit", "{n} digits", 4));
                 wanted.push(tr!("{from}  to  {to}", from = "p00.jpg", to = format_args!("{first}.jpg")));
                 if rows == 3 { wanted.extend([t("Text"), t("Current name")].map(str::to_owned)) }
@@ -173,28 +187,47 @@ fn fits(size: egui::Vec2, zoom: f32) {
                 if all { assert_eq!(signs.len(), rows, "{case}: {sign}") }
                 for w in signs { assert!(clickable.iter().any(|r| r.contains(w.at.center()) && screen.contains_rect(*r)), "{case}: {sign} can't be clicked") }
             }
-            for (i, a) in clickable.iter().enumerate() {
-                for c in &clickable[i + 1..] {
-                    let both = a.intersect(*c);
-                    assert!(both.width() < 1.0 || both.height() < 1.0, "{case}: {a:?} is over {c:?}");
-                }
-            }
+            apart(&s, &case);
         }
+        if zoom == 1.0 { presets_fit(&s, &mut b, l.code, &whole) }
     }
     lang::set(&lang::ALL[0]);
 }
 
-#[test]
-fn the_rename_window_fits_a_small_window() {
-    fits(vec2(820.0, 520.0), 1.0);
+/// The line for a name, and a name too long to show, beside a list and two buttons.
+fn presets_fit(s: &Screen, b: &mut Bridge, code: &str, whole: &dyn Fn(&Text) -> bool) {
+    let buttons = |words: &[Text]| [t("Save…"), t("Delete…")].map(|w| words.iter().find(|x| x.text == w && whole(x)).unwrap_or_else(|| panic!("{code}: \"{w}\" is missing or cut")).at);
+    b.forms.rename.pattern = "{n:4}".into();
+    let short = buttons(&window_words(s, b).1);
+    // The line for a name, which takes the list's place.
+    b.forms.rename.naming = Some("Work".into());
+    let words = window_words(s, b).1;
+    buttons(&words);
+    for want in [t("Replace"), "Work"] { assert!(words.iter().any(|x| x.text == want && whole(x)), "{code}: \"{want}\" is missing or cut") }
+    apart(s, code);
+    b.forms.rename.naming = None;
+    let long = "W".repeat(60);
+    let kept = std::mem::replace(&mut b.library.presets, [(long.clone(), Preset { pattern: "{n:4}".into(), keep: false })].into());
+    let moved = buttons(&window_words(s, b).1);
+    assert!(short.iter().zip(moved).all(|(a, c)| (a.min - c.min).length() < 1.0), "{code}: a long name moved something, {short:?} {moved:?}");
+    apart(s, code);
+    b.library.presets = kept;
 }
 
-#[test]
-fn the_rename_window_fits_a_small_window_with_everything_larger() {
-    fits(vec2(820.0, 520.0), 1.2);
-}
+// Each draws the window many times in each language, so the languages are shared between tests.
+const HALF: usize = 8;
 
 #[test]
-fn the_rename_window_fits_a_large_window() {
-    fits(vec2(1360.0, 860.0), 1.0);
-}
+fn the_rename_window_fits_a_small_window() { fits(vec2(820.0, 520.0), 1.0, &lang::ALL[..HALF]) }
+
+#[test]
+fn the_rename_window_fits_a_small_window_in_the_other_languages() { fits(vec2(820.0, 520.0), 1.0, &lang::ALL[HALF..]) }
+
+#[test]
+fn the_rename_window_fits_a_small_window_with_everything_larger() { fits(vec2(820.0, 520.0), 1.2, lang::ALL) }
+
+#[test]
+fn the_rename_window_fits_a_large_window() { fits(vec2(1360.0, 860.0), 1.0, &lang::ALL[..HALF]) }
+
+#[test]
+fn the_rename_window_fits_a_large_window_in_the_other_languages() { fits(vec2(1360.0, 860.0), 1.0, &lang::ALL[HALF..]) }

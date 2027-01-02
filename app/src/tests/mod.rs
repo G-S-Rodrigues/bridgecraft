@@ -38,6 +38,7 @@ mod place;
 mod rejects;
 mod remote;
 mod rename_number;
+mod rename_presets;
 mod rename_rows;
 mod review;
 mod saved;

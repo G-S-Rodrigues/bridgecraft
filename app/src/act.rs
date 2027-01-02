@@ -192,6 +192,7 @@ impl Bridge {
             self.change_library(|_| {});
             // Read from the pattern anew, so that a number typed as a code gets its own row.
             self.forms.rename.rows.clear();
+            self.forms.rename.naming = None;
         }
     }
 

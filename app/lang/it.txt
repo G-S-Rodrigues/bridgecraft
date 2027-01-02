@@ -2823,3 +2823,30 @@ Aggiungi una riga
 
 Remove this row
 Rimuovi questa riga
+
+Presets
+Predefiniti
+
+No preset
+Nessun predefinito
+
+{name} (changed)
+{name} (modificato)
+
+Save…
+Salva…
+
+Name of the preset
+Nome del predefinito
+
+Save
+Salva
+
+Replace
+Sostituisci
+
+Delete…
+Elimina…
+
+Delete {name}
+Elimina {name}

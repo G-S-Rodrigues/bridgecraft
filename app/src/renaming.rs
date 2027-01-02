@@ -2,14 +2,14 @@
 use crate::act::Act;
 use crate::app::{Bridge, Dialog};
 use crate::cut_off::PuttingBack;
-use bridgecraft_core::library::Place;
+use bridgecraft_core::library::{Place, Preset};
 use crate::lang::{fill, t, tn};
 use crate::moving::{Answer, Doing};
 use crate::tagger::guarded;
 use crate::tr;
 use crate::text::file_name;
 use crate::theme::color;
-use crate::widgets::first_few;
+use crate::widgets::{first_few, typed};
 use bridgecraft_core::arranged::{self, Left};
 use bridgecraft_core::entry::{stamp, Kind, Stamp};
 use bridgecraft_core::kept::Kept;
@@ -24,8 +24,8 @@ type Plan = Result<Vec<Step>, String>;
 /// The field ends here, so that a number never has to be used a second time.
 const MOST: usize = 999_999_999;
 
-pub struct RenameBox { pub pattern: String, pub start: usize, /** Each photo's name is written into it first. */ pub keep: bool, /** The number as the library has it. A field that differs was typed in. */ known: usize, /** The number the last rename began with, and the one after it. */ began: Option<(usize, usize)>, /** The pattern as the rows of the window, read anew whenever it isn't what they say. */ pub rows: Vec<Piece>, preview: Option<Preview> }
-impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, keep: false, known: 1, began: None, rows: vec![], preview: None } } }
+pub struct RenameBox { pub pattern: String, pub start: usize, /** Each photo's name is written into it first. */ pub keep: bool, /** The number as the library has it. A field that differs was typed in. */ known: usize, /** The number the last rename began with, and the one after it. */ began: Option<(usize, usize)>, /** The pattern as the rows of the window, read anew whenever it isn't what they say. */ pub rows: Vec<Piece>, /** The preset last chosen or saved. */ chosen: Option<String>, /** The line for a preset's name, while it is open. */ pub naming: Option<String>, preview: Option<Preview> }
+impl Default for RenameBox { fn default() -> Self { RenameBox { pattern: "{name}_{n:3}".into(), start: 1, keep: false, known: 1, began: None, rows: vec![], chosen: None, naming: None, preview: None } } }
 
 /// What a row can be besides text, by name and by what it puts in the pattern.
 pub fn pieces() -> [(&'static str, &'static str); 2] { [(t("Sequence number"), "{n:3}"), (t("Current name"), "{name}")] }
@@ -33,6 +33,8 @@ pub fn pieces() -> [(&'static str, &'static str); 2] { [(t("Sequence number"), "
 /// How wide the buttons at the right are, and the menu of kinds in a row.
 const BUTTONS: f32 = 150.0;
 const KIND: f32 = 170.0;
+/// The longest name of a preset.
+const LONGEST_NAME: usize = 60;
 
 /// The rows of a pattern. One that can't be read is one row of text.
 fn rows_of(pattern: &str) -> Vec<Piece> {
@@ -384,7 +386,71 @@ impl Bridge {
         });
     }
 
+    /// The preset that the window shows, and whether the rows or the box differ from it: the one
+    /// chosen, or else the first that is what is there.
+    fn shown_preset(&self) -> Option<(String, bool)> {
+        let now = Preset { pattern: self.forms.rename.pattern.clone(), keep: self.forms.rename.keep };
+        let chosen = self.forms.rename.chosen.as_ref().and_then(|n| self.library.presets.get(n).map(|p| (n.clone(), *p != now)));
+        chosen.or_else(|| self.library.presets.iter().find(|p| *p.1 == now).map(|p| (p.0.clone(), false)))
+    }
+
+    fn rename_presets(&mut self, ui: &mut Ui) {
+        let shown = self.shown_preset();
+        let words = match &shown {
+            None => t("No preset").to_owned(),
+            Some((name, false)) => name.clone(),
+            Some((name, true)) => tr!("{name} (changed)", name),
+        };
+        // Rows that can't be read would be a preset that can never rename.
+        let readable = rename::pieces(&self.forms.rename.pattern).is_ok_and(|all| !all.is_empty());
+        let (mut pick, mut save, mut delete) = (None, None, None);
+        // From the right, so that the list takes what the buttons leave.
+        ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_enabled_ui(shown.is_some(), |ui| ui.menu_button(t("Delete…"), |ui| {
+                // It can't be undone, so it takes a second click.
+                let Some((name, _)) = &shown else { return };
+                if ui.button(tr!("Delete {name}", name)).clicked() { delete = Some(name.clone()); ui.close() }
+            }));
+            if ui.add_enabled(readable, egui::Button::new(t("Save…"))).clicked() { self.forms.rename.naming = Some(shown.as_ref().map(|s| s.0.clone()).unwrap_or_default()) }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| match &mut self.forms.rename.naming {
+                Some(name) => {
+                    if name.chars().count() > LONGEST_NAME { *name = name.chars().take(LONGEST_NAME).collect() }
+                    let button = if self.library.presets.contains_key(name.trim()) { t("Replace") } else { t("Save") };
+                    let wide = (ui.available_width() - 90.0).max(60.0);
+                    let (line, ready) = typed(ui, name, t("Name of the preset"), button, wide);
+                    if ui.memory(|m| m.focused().is_none()) { line.request_focus() }
+                    if ready { save = Some(name.trim().to_owned()) }
+                }
+                None => {
+                    let list = egui::ComboBox::from_id_salt("preset").width(ui.available_width()).truncate().selected_text(words.clone()).show_ui(ui, |ui| {
+                        for name in self.library.presets.keys() {
+                            if ui.selectable_label(shown.as_ref().is_some_and(|s| s.0 == *name), name).clicked() { pick = Some(name.clone()) }
+                        }
+                    });
+                    if shown.is_some() { list.response.on_hover_text(words.clone()); }
+                }
+            });
+        }));
+        if let Some(name) = pick {
+            if let Some(preset) = self.library.presets.get(&name).cloned() {
+                let r = &mut self.forms.rename;
+                (r.rows, r.pattern, r.keep, r.chosen) = (rows_of(&preset.pattern), preset.pattern, preset.keep, Some(name));
+            }
+        }
+        if let Some(name) = save {
+            let preset = Preset { pattern: self.forms.rename.pattern.clone(), keep: self.forms.rename.keep };
+            (self.forms.rename.chosen, self.forms.rename.naming) = (Some(name.clone()), None);
+            self.change_library(move |l| { l.presets.insert(name.clone(), preset.clone()); });
+        }
+        if let Some(name) = delete {
+            self.forms.rename.chosen = None;
+            self.change_library(move |l| { l.presets.remove(&name); });
+        }
+    }
+
     fn rename_sections(&mut self, ui: &mut Ui) {
+        headed(ui, t("Presets"));
+        self.rename_presets(ui);
         headed(ui, t("New names"));
         self.rename_rows(ui);
         headed(ui, t("Options"));

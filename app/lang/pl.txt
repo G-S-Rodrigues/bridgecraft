@@ -2823,3 +2823,30 @@ Dodaj wiersz
 
 Remove this row
 Usuń ten wiersz
+
+Presets
+Ustawienia
+
+No preset
+Bez ustawienia
+
+{name} (changed)
+{name} (zmienione)
+
+Save…
+Zapisz…
+
+Name of the preset
+Nazwa ustawienia
+
+Save
+Zapisz
+
+Replace
+Zastąp
+
+Delete…
+Usuń…
+
+Delete {name}
+Usuń {name}

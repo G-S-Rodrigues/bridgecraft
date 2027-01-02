@@ -2823,3 +2823,30 @@ Satır ekle
 
 Remove this row
 Bu satırı kaldır
+
+Presets
+Ön ayarlar
+
+No preset
+Ön ayar yok
+
+{name} (changed)
+{name} (değişti)
+
+Save…
+Kaydet…
+
+Name of the preset
+Ön ayarın adı
+
+Save
+Kaydet
+
+Replace
+Değiştir
+
+Delete…
+Sil…
+
+Delete {name}
+{name} ön ayarını sil

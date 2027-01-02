@@ -2823,3 +2823,30 @@ Thêm hàng
 
 Remove this row
 Bỏ hàng này
+
+Presets
+Thiết lập sẵn
+
+No preset
+Không có thiết lập
+
+{name} (changed)
+{name} (đã đổi)
+
+Save…
+Lưu…
+
+Name of the preset
+Tên thiết lập
+
+Save
+Lưu
+
+Replace
+Thay thế
+
+Delete…
+Xóa…
+
+Delete {name}
+Xóa {name}

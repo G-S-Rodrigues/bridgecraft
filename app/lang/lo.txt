@@ -2823,3 +2823,30 @@ Add a row
 
 Remove this row
 ເອົາແຖວນີ້ອອກ
+
+Presets
+ຄ່າທີ່ບັນທຶກໄວ້
+
+No preset
+ບໍ່ມີຄ່າທີ່ບັນທຶກໄວ້
+
+{name} (changed)
+{name} (ປ່ຽນແລ້ວ)
+
+Save…
+ບັນທຶກ…
+
+Name of the preset
+ຊື່ຄ່າທີ່ບັນທຶກ
+
+Save
+ບັນທຶກ
+
+Replace
+ແທນທີ່
+
+Delete…
+ລຶບ…
+
+Delete {name}
+ລຶບ {name}

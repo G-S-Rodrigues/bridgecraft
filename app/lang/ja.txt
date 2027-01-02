@@ -2824,3 +2824,30 @@ Add a row
 
 Remove this row
 この行を削除
+
+Presets
+プリセット
+
+No preset
+プリセットなし
+
+{name} (changed)
+{name} (変更あり)
+
+Save…
+保存…
+
+Name of the preset
+プリセットの名前
+
+Save
+保存
+
+Replace
+置き換える
+
+Delete…
+削除…
+
+Delete {name}
+{name} を削除

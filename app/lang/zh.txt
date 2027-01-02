@@ -2824,3 +2824,30 @@ Add a row
 
 Remove this row
 删除此行
+
+Presets
+预设
+
+No preset
+无预设
+
+{name} (changed)
+{name} (已更改)
+
+Save…
+保存…
+
+Name of the preset
+预设名称
+
+Save
+保存
+
+Replace
+替换
+
+Delete…
+删除…
+
+Delete {name}
+删除 {name}
