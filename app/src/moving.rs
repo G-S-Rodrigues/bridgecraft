@@ -32,13 +32,13 @@ impl Doing {
     fn copies(self) -> bool { matches!(self, Doing::Copy | Doing::PasteCopy) }
     fn pastes(self) -> bool { matches!(self, Doing::PasteCopy | Doing::PasteCut) }
 }
-struct Going { to: PathBuf, total: usize, doing: Doing, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** What was selected when it was asked for. */ chosen: HashSet<PathBuf>, /** Someone tried to close the window since it began. */ was_closing: bool }
+struct Going { to: PathBuf, total: usize, doing: Doing, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** What was selected when it was asked for, and nothing once something was refused because the job runs. */ chosen: Option<HashSet<PathBuf>>, /** Someone tried to close the window since it began. */ was_closing: bool }
 
 #[derive(Default)]
 pub struct Moving {
     going: Option<Going>,
     /// Waits for an answer about names that are taken: where to, and what was being done.
-    asked: Option<(Plan, PathBuf, Doing, HashSet<PathBuf>)>,
+    asked: Option<(Plan, PathBuf, Doing, Option<HashSet<PathBuf>>)>,
     /// The next thread waits until this is dropped, so that a test can act while it runs.
     #[cfg(test)]
     pub(crate) gate: Option<Receiver<()>>,
@@ -46,6 +46,8 @@ pub struct Moving {
 
 impl Moving {
     pub fn is_busy(&self) -> bool { self.going.is_some() }
+    /// A key or a button that has to wait was meant for what is selected now, so that stays.
+    pub fn refused(&mut self) { if let Some(g) = &mut self.going { g.chosen = None } }
     /// Whether the original names are being written.
     pub fn writes_names(&self) -> bool { self.going.as_ref().is_some_and(|g| g.doing == Doing::Names) }
     fn doing(&self) -> Option<Doing> { self.going.as_ref().map(|g| g.doing) }
@@ -131,7 +133,7 @@ impl Bridge {
             if let Some(g) = gate { let _ = g.recv(); }
             work(&n, &halt)
         });
-        self.moving.going = Some(Going { to, total, doing, count, stop, answer, chosen: self.files.selected.clone(), was_closing: false });
+        self.moving.going = Some(Going { to, total, doing, count, stop, answer, chosen: Some(self.files.selected.clone()), was_closing: false });
         self.take_moved(self.patience.files);
     }
 
@@ -197,7 +199,7 @@ impl Bridge {
 
     /// A paste or an undo can take minutes. What was chosen meanwhile stays, and a question that is
     /// open by then goes by what is selected.
-    fn may_select(&self, g: &Going) -> bool { self.files.selected == g.chosen && self.forms.dialog == Dialog::None && !self.review }
+    fn may_select(&self, g: &Going) -> bool { g.chosen.as_ref() == Some(&self.files.selected) && self.forms.dialog == Dialog::None && !self.review }
 
     fn after_pasting(&mut self, g: &Going, done: &Done) {
         if done.moved.is_empty() && done.copies.is_empty() { return }

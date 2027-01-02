@@ -716,6 +716,9 @@ fn a_held_key_pastes_once() {
     drop(held);
     listed(&mut w, &mut b, &["raw.cr3"]);
     assert_eq!(on_disk(&three), ["raw.cr3", "raw.xmp"]);
+    // The refused press was a choice, so what arrived isn't selected.
+    assert!(picked(&b).is_empty());
+    pick(&mut b, &["raw.cr3"]);
     w.tap(&mut b, Key::X, CTRL);
     go(&mut w, &mut b, &two, &["raw.cr3"]);
     fs::remove_file(two.join("raw.cr3")).unwrap();
@@ -1076,4 +1079,57 @@ fn a_focused_field_keeps_the_keys_while_a_search_is_asked_for() {
     assert!(w.s.ctx.memory(|m| m.focused().is_some()));
     b.forms.find = true;
     assert!(w.handed(&mut b, tapped(Key::C, CTRL)).contains(&Event::Copy));
+}
+
+/// The same key again, once the job is over, is meant for the photo it was meant for before.
+#[test]
+fn a_mark_refused_while_files_move_stays_with_its_photo() {
+    let (home, mut w, mut b) = photos();
+    let (dir, two, three) = (home.join("in"), home.join("two"), home.join("three"));
+    picture(&two.join("c.png"));
+    let stars = |all: [&Path; 2]| all.map(|p| bridgecraft_core::meta::read(p).unwrap().rating);
+    let refused = |w: &mut Window, b: &mut Bridge| {
+        b.message.clear();
+        w.tap(b, Key::Num5, CTRL);
+        assert_eq!(b.message, "Files are still being moved. Try again in a moment.");
+    };
+
+    // A paste.
+    pick(&mut b, &["a.png"]);
+    w.tap(&mut b, Key::C, CTRL);
+    go(&mut w, &mut b, &two, &["c.png"]);
+    pick(&mut b, &["c.png"]);
+    let held = gate(&mut b);
+    w.tap(&mut b, Key::V, CTRL);
+    refused(&mut w, &mut b);
+    drop(held);
+    listed(&mut w, &mut b, &["a.png", "c.png"]);
+    assert_eq!(picked(&b), ["c.png"]);
+    w.tap(&mut b, Key::Num5, CTRL);
+    settle_files(&mut b);
+    assert_eq!(stars([&two.join("a.png"), &two.join("c.png")]), [0, 5]);
+
+    // An undo.
+    go(&mut w, &mut b, &dir, &ALL);
+    pick(&mut b, &["a.png"]);
+    b.act(Act::MoveFiles(three.clone(), false));
+    listed(&mut w, &mut b, &["b.png", "raw.cr3"]);
+    pick(&mut b, &["b.png"]);
+    let held = gate(&mut b);
+    b.act(Act::UndoRename);
+    refused(&mut w, &mut b);
+    drop(held);
+    listed(&mut w, &mut b, &ALL);
+    assert_eq!(picked(&b), ["b.png"]);
+    w.tap(&mut b, Key::Num5, CTRL);
+    settle_files(&mut b);
+    assert_eq!(stars([&dir.join("a.png"), &dir.join("b.png")]), [0, 5]);
+
+    // With nothing refused, what arrives is selected.
+    go(&mut w, &mut b, &three, &[]);
+    let held = gate(&mut b);
+    w.tap(&mut b, Key::V, CTRL);
+    drop(held);
+    listed(&mut w, &mut b, &["a.png"]);
+    assert_eq!(picked(&b), ["a.png"]);
 }
