@@ -1,7 +1,16 @@
 //! The contact sheet: a PDF of the photos, nine to a page, with their names.
-use crate::fsutil;
+use crate::{disk, fsutil};
+use crate::words::t;
+use moxcms::ColorProfile;
+use pdf_writer::types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap};
+use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, GlyphId, MetadataProvider, Tag};
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::io;
+use std::path::{Path, PathBuf};
+use subsetter::GlyphRemapper;
 
 /// A4, lying down, in points.
 pub const PAGE: [f32; 2] = [842.0, 595.0];
@@ -63,6 +72,12 @@ impl Letters {
     /// How wide the text is on the page, in points. A letter that can't be written is an empty box.
     fn wide(&self, text: &str) -> f32 { text.chars().map(|c| self.thousandths(self.glyph(c).unwrap_or(0))).sum::<f32>() * SIZE / 1000.0 }
 
+    /// How far its letters go up and down, as parts of the letter size.
+    fn height(&self) -> (f32, f32) {
+        let m = self.read().metrics(Size::unscaled(), LocationRef::default());
+        (m.ascent / m.units_per_em as f32, -m.descent / m.units_per_em as f32)
+    }
+
     /// Whether the name has a letter that will be an empty box.
     pub fn lacks(&self, name: &str) -> bool { name.chars().any(|c| !fsutil::unseen(c) && self.glyph(c).is_none()) }
 
@@ -74,6 +89,156 @@ impl Letters {
         if self.wide(&whole) <= wide { return whole }
         (0..all.len()).rev().map(|kept| all[..kept.div_ceil(2)].iter().chain(&['…']).chain(&all[all.len() - kept / 2..]).collect::<String>())
             .find(|cut| self.wide(cut) <= wide).unwrap_or_default()
+    }
+}
+
+/// What a photo is likely to take in the PDF, for which room is asked before anything is decoded.
+const FOR_A_PHOTO: usize = 160_000;
+const NAMES: Name = Name(b"F");
+const FONT_NAME: Name = Name(b"SHEETS+Names");
+const ADOBE_IDENTITY: SystemInfo = SystemInfo { registry: Str(b"Adobe"), ordering: Str(b"Identity"), supplement: 0 };
+
+// The objects that every sheet has once.
+const CATALOG: Ref = Ref::new(1);
+const TREE: Ref = Ref::new(2);
+const FONT: Ref = Ref::new(3);
+const CID_FONT: Ref = Ref::new(4);
+const DESCRIPTOR: Ref = Ref::new(5);
+const FONT_FILE: Ref = Ref::new(6);
+const TO_UNICODE: Ref = Ref::new(7);
+const PROFILE: Ref = Ref::new(8);
+
+/// The PDF as it is made, all of it in memory.
+pub struct Sheet {
+    letters: Letters,
+    pdf: Pdf,
+    next: Ref,
+    pages: Vec<Ref>,
+    /// The page that isn't full yet: each picture, its size and its name.
+    page: Vec<(Ref, [u32; 2], String)>,
+    glyphs: GlyphRemapper,
+    /// The letter each of the new glyphs stands for.
+    written: BTreeMap<u16, char>,
+}
+
+impl Sheet {
+    /// Why not, if there is no room for the PDF of so many photos.
+    pub fn new(letters: Letters, photos: usize) -> Result<Sheet, String> {
+        let room = photos.saturating_mul(FOR_A_PHOTO).saturating_add(1 << 20);
+        Vec::<u8>::new().try_reserve_exact(room).map_err(|e| e.to_string())?;
+        let mut pdf = Pdf::with_capacity(room);
+        pdf.catalog(CATALOG).pages(TREE);
+        Ok(Sheet { letters, pdf, next: Ref::new(PROFILE.get() + 1), pages: vec![], page: vec![], glyphs: GlyphRemapper::new(), written: BTreeMap::new() })
+    }
+
+    /// Takes the next photo, as a JPEG of this size, with the name to write below it.
+    pub fn add(&mut self, name: &str, size: [u32; 2], jpeg: &[u8]) {
+        let picture = self.next.bump();
+        let mut image = self.pdf.image_xobject(picture, jpeg);
+        image.filter(Filter::DctDecode);
+        image.width(size[0] as i32).height(size[1] as i32).bits_per_component(8);
+        image.color_space().icc_based(PROFILE);
+        image.finish();
+        // Less than the cell, so that two long names side by side don't read as one.
+        let name = self.letters.cut(name, CELL[0] - 8.0);
+        self.page.push((picture, size, name));
+        if self.page.len() == PER_PAGE { self.write_page() }
+    }
+
+    fn write_page(&mut self) {
+        let (id, content_id) = (self.next.bump(), self.next.bump());
+        let photos = std::mem::take(&mut self.page);
+        let (ascent, descent) = self.letters.height();
+        let mut content = Content::new();
+        for (n, (_, size, name)) in photos.iter().enumerate() {
+            let Place { picture, caption, .. } = place(n);
+            let [x, y, w, h] = fitted(*size, [picture[2], picture[3]]);
+            content.save_state();
+            content.transform([w, 0.0, 0.0, h, picture[0] + x, PAGE[1] - picture[1] - y - h]);
+            content.x_object(Name(format!("P{n}").as_bytes()));
+            content.restore_state();
+            let glyphs: Vec<u8> = name.chars().flat_map(|c| self.glyph(c).to_be_bytes()).collect();
+            let below_top = (caption[3] - (ascent + descent) * SIZE) / 2.0 + ascent * SIZE;
+            content.begin_text();
+            content.set_font(NAMES, SIZE);
+            content.next_line(caption[0] + (caption[2] - self.letters.wide(name)) / 2.0, PAGE[1] - caption[1] - below_top);
+            content.show(Str(&glyphs));
+            content.end_text();
+        }
+        let mut page = self.pdf.page(id);
+        page.media_box(Rect::new(0.0, 0.0, PAGE[0], PAGE[1])).parent(TREE).contents(content_id);
+        let mut resources = page.resources();
+        let mut pictures = resources.x_objects();
+        for (n, (picture, ..)) in photos.iter().enumerate() { pictures.pair(Name(format!("P{n}").as_bytes()), *picture); }
+        pictures.finish();
+        resources.fonts().pair(NAMES, FONT);
+        resources.finish();
+        page.finish();
+        self.pdf.stream(content_id, &content.finish());
+        self.pages.push(id);
+    }
+
+    /// The glyph's number in the part of the font that goes into the PDF. 0 is the empty box.
+    fn glyph(&mut self, c: char) -> u16 {
+        let Some(old) = self.letters.glyph(c) else { return 0 };
+        let new = self.glyphs.remap(old);
+        self.written.entry(new).or_insert(c);
+        new
+    }
+
+    /// The last page, the font and the colour profile: the whole file.
+    pub fn finish(mut self) -> Result<Vec<u8>, String> {
+        if !self.page.is_empty() { self.write_page() }
+        self.write_font()?;
+        // Without `cicp: None` it is a profile of version 4.3, which PDF 1.7 doesn't know.
+        let mut srgb = ColorProfile::new_srgb();
+        srgb.cicp = None;
+        let srgb = srgb.encode().map_err(|e| e.to_string())?;
+        let mut profile = self.pdf.icc_profile(PROFILE, &srgb);
+        profile.n(3);
+        profile.alternate().srgb();
+        profile.finish();
+        self.pdf.pages(TREE).count(self.pages.len() as i32).kids(self.pages.iter().copied());
+        Ok(self.pdf.finish())
+    }
+
+    /// Only the glyphs that are used, numbered anew, which takes the font's table of letters out.
+    /// So the text holds glyph numbers, and the PDF has its own way from them back to letters.
+    fn write_font(&mut self) -> Result<(), String> {
+        let part = subsetter::subset(&self.letters.font, 0, &self.glyphs).map_err(|_| t("the font for the names can't be read").to_string())?;
+        let mut font = self.pdf.type0_font(FONT);
+        font.base_font(FONT_NAME).encoding_predefined(Name(b"Identity-H")).descendant_font(CID_FONT).to_unicode(TO_UNICODE);
+        font.finish();
+        let mut cid = self.pdf.cid_font(CID_FONT);
+        cid.subtype(CidFontType::Type2).base_font(FONT_NAME).system_info(ADOBE_IDENTITY).font_descriptor(DESCRIPTOR).cid_to_gid_map_predefined(Name(b"Identity"));
+        cid.widths().consecutive(0, self.glyphs.remapped_gids().map(|old| self.letters.thousandths(old)));
+        cid.finish();
+        let read = self.letters.read();
+        let m = read.metrics(Size::unscaled(), LocationRef::default());
+        let k = 1000.0 / m.units_per_em as f32;
+        let b = m.bounds.unwrap_or_default();
+        let mut descriptor = self.pdf.font_descriptor(DESCRIPTOR);
+        descriptor.name(FONT_NAME).flags(FontFlags::SYMBOLIC).bbox(Rect::new(b.x_min * k, b.y_min * k, b.x_max * k, b.y_max * k)).italic_angle(m.italic_angle);
+        descriptor.ascent(m.ascent * k).descent(m.descent * k).cap_height(m.cap_height.unwrap_or(m.ascent) * k).stem_v(80.0).font_file2(FONT_FILE);
+        descriptor.finish();
+        self.pdf.stream(FONT_FILE, &part).pair(Name(b"Length1"), part.len() as i32);
+        let mut back = UnicodeCmap::<u16>::new(Name(b"Custom"), ADOBE_IDENTITY);
+        for (&glyph, &c) in &self.written { back.pair(glyph, c) }
+        self.pdf.cmap(TO_UNICODE, &back.finish()).name(Name(b"Custom")).system_info(ADOBE_IDENTITY);
+        Ok(())
+    }
+}
+
+/// Saves it as "Contact sheet.pdf", or with a number if that name is taken. Nothing is ever replaced.
+pub fn save(pdf: &[u8], folder: &Path) -> io::Result<PathBuf> {
+    loop {
+        let to = fsutil::free_name(folder, OsStr::new("Contact sheet.pdf"));
+        let tmp = fsutil::temp_beside(&to);
+        let done = fsutil::replace(&tmp, pdf).and_then(|_| fsutil::rename_new(&tmp, &to));
+        let Err(e) = done else { return Ok(to) };
+        let _ = disk::remove_file(&tmp);
+        // Another program took the name in the meantime.
+        if e.kind() != io::ErrorKind::AlreadyExists { return Err(e) }
     }
 }
 
