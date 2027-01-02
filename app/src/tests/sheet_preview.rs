@@ -208,7 +208,8 @@ fn two_of_five() -> (Scratch, Scratch, Screen, Bridge) {
 }
 /// What is left of a selection is shown, and of an emptied one nothing: never all photos instead.
 fn only(s: &Screen, b: &mut Bridge, left: usize, says: &str) {
-    wait(s, b, says, |s, b| has(&s.frame(b, vec![]), says));
+    // The count is right before a renamed file has been read, and until then there is no page and no button.
+    wait(s, b, says, |s, b| has(&s.frame(b, vec![]), says) && b.sheet_waits().is_none());
     let words = s.rest(b);
     assert_eq!(b.sheet_photos().len(), left);
     assert_eq!((has(&words, SAVE), page(s, b).is_some()), (left > 0, left > 0), "{:?}", all_text(&words));
@@ -385,6 +386,8 @@ fn it_fits_the_smallest_window() {
     picture(&d.join("写真.png"));
     fs::write(d.join("v.mp4"), "no photo").unwrap();
     b.act(Act::Refresh);
+    // The old list is all read, so the new one has to be there before that says anything.
+    until(&mut b, "the new files", |b| b.files.entries.len() == 14);
     settle_files(&mut b);
     b.act(Act::Pick(0));
     b.act(Act::Shift(true));
