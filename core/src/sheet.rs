@@ -195,10 +195,13 @@ impl Sheet {
     pub fn finish(mut self) -> Result<Vec<u8>, String> {
         if !self.page.is_empty() { self.write_page() }
         self.write_font()?;
-        // Without `cicp: None` it is a profile of version 4.3, which PDF 1.7 doesn't know.
+        // moxcms writes it as version 4.4 and has no way to set that. PDF 1.7 knows up to 4.2, so the
+        // header's four bytes for it are written over. Without `cicp`, which came in 4.4, nothing in
+        // the profile is newer than 4.0.
         let mut srgb = ColorProfile::new_srgb();
         srgb.cicp = None;
-        let srgb = srgb.encode().map_err(|e| e.to_string())?;
+        let mut srgb = srgb.encode().map_err(|e| e.to_string())?;
+        srgb[8..12].copy_from_slice(&[4, 0x20, 0, 0]);
         let mut profile = self.pdf.icc_profile(PROFILE, &srgb);
         profile.n(3);
         profile.alternate().srgb();

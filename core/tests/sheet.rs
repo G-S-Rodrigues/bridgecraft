@@ -353,3 +353,16 @@ fn stop_ends_it() {
     assert!(why.starts_with("Stopped"), "{why}");
     assert!(count.load(SeqCst) < 40, "{count:?}");
 }
+
+#[test]
+fn the_profile_is_one_pdf_knows() {
+    let pdf = sheet(&["a"]);
+    let all = objects(&pdf);
+    let profile = all.values().map(|o| parts(o).1).find(|s| s.get(36..40) == Some(b"acsp")).expect("a colour profile");
+    let version = u32::from_be_bytes(profile[8..12].try_into().unwrap());
+    assert!(version <= 0x0420_0000, "ICC version {version:08x}");
+    // The table of tags and what it points to are those of sRGB, without the tag for version 4.4.
+    let mut srgb = moxcms::ColorProfile::new_srgb();
+    srgb.cicp = None;
+    assert_eq!(profile[128..], srgb.encode().unwrap()[128..]);
+}
