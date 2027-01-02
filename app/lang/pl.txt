@@ -2742,3 +2742,15 @@ Ukryj panele po prawej
 
 Show right panels
 Pokaż panele po prawej
+
+the font for the names can't be read
+nie można odczytać czcionki do nazw
+
+No contact sheet was saved: {why}
+Nie zapisano stykówki: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+Plik {name} zmienił się podczas tworzenia stykówki. Nic nie zapisano. Spróbuj ponownie.
+
+Stopped. No contact sheet was saved
+Zatrzymano. Nie zapisano stykówki

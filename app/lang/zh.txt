@@ -2743,3 +2743,15 @@ Hide right panels
 
 Show right panels
 显示右侧面板
+
+the font for the names can't be read
+无法读取名称所用的字体
+
+No contact sheet was saved: {why}
+未保存联系表：{why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+制作联系表期间 {name} 发生了变化。未保存任何内容。请重试。
+
+Stopped. No contact sheet was saved
+已停止。未保存联系表

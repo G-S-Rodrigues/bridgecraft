@@ -2742,3 +2742,15 @@ Hide right panels
 
 Show right panels
 Hiện bảng bên phải
+
+the font for the names can't be read
+không đọc được phông chữ dùng cho tên
+
+No contact sheet was saved: {why}
+Không lưu được tờ ảnh thu nhỏ: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} đã thay đổi trong khi tạo tờ ảnh thu nhỏ. Không có gì được lưu. Hãy thử lại.
+
+Stopped. No contact sheet was saved
+Đã dừng. Không lưu tờ ảnh thu nhỏ nào

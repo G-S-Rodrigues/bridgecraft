@@ -1,5 +1,9 @@
 //! The contact sheet: a PDF of the photos, nine to a page, with their names.
-use crate::{disk, fsutil};
+use crate::{disk, entry, fsutil, pictures, tr};
+use crate::icons::Session;
+use crate::entry::ext_of;
+use crate::files;
+use crate::in_order::in_order;
 use crate::words::t;
 use moxcms::ColorProfile;
 use pdf_writer::types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap};
@@ -9,7 +13,9 @@ use skrifa::{FontRef, GlyphId, MetadataProvider, Tag};
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use subsetter::GlyphRemapper;
 
 /// A4, lying down, in points.
@@ -227,6 +233,64 @@ impl Sheet {
         self.pdf.cmap(TO_UNICODE, &back.finish()).name(Name(b"Custom")).system_info(ADOBE_IDENTITY);
         Ok(())
     }
+}
+
+/// The longest side a photo is read at: 200 dpi across its box.
+pub const SIDE: u32 = 778;
+const QUALITY: u8 = 80;
+
+/// What a contact sheet is made of.
+pub struct Wanted { pub photos: Vec<PathBuf>, pub folder: PathBuf, pub letters: Letters, pub workers: usize, pub memory: u64 }
+/// The whole PDF, how many photos are in it, and those that couldn't be shown.
+pub struct Made { pub pdf: Vec<u8>, pub photos: usize, pub left_out: Vec<PathBuf> }
+
+/// Reads every photo from its file and puts them into a PDF, in order. Nothing is saved: the folder
+/// is only tried, before the long part. `needs` says how much memory reading a photo takes.
+pub fn make(w: Wanted, needs: impl Fn(&Path) -> u64 + Sync, count: &AtomicUsize, stop: &AtomicBool) -> Result<Made, String> {
+    let no = |why: String| tr!("No contact sheet was saved: {why}", why);
+    try_folder(&w.folder).map_err(|e| no(e.to_string()))?;
+    let Wanted { photos, letters, workers, memory, .. } = w;
+    // None for one that is missing or online only, which is then never read.
+    let was: Vec<_> = photos.iter().map(|p| entry::stamp(p).filter(|_| !files::is_online_only(p))).collect();
+    let mut sheet = Sheet::new(letters, photos.len()).map_err(no)?;
+    let (mut taken, mut left_out) = (0, vec![]);
+    let whole = in_order(photos.len(), workers, memory, |n| needs(&photos[n]), Session::start,
+        |session, n| was[n].and_then(|_| picture(session, &photos[n])), count, stop,
+        |n, made| {
+            match made.flatten() {
+                Some((size, jpeg)) => {
+                    sheet.add(&photos[n].file_stem().unwrap_or_default().to_string_lossy(), size, &jpeg);
+                    taken += 1;
+                }
+                None => left_out.push(photos[n].clone()),
+            }
+            ControlFlow::Continue(())
+        });
+    if !whole || stop.load(SeqCst) { return Err(t("Stopped. No contact sheet was saved").into()) }
+    // One look at the end also finds names that were swapped halfway.
+    if let Some((path, _)) = photos.iter().zip(&was).find(|(p, was)| was.is_some() && entry::stamp(p) != **was) {
+        let name = fsutil::shown(&path.file_name().unwrap_or_default().to_string_lossy());
+        return Err(tr!("{name} changed while the contact sheet was made. Nothing was saved. Try again.", name));
+    }
+    Ok(Made { pdf: sheet.finish().map_err(no)?, photos: taken, left_out })
+}
+
+fn try_folder(folder: &Path) -> io::Result<()> {
+    let tmp = fsutil::temp_beside(&folder.join("Contact sheet.pdf"));
+    let done = fsutil::replace(&tmp, &[]);
+    let _ = disk::remove_file(&tmp);
+    done
+}
+
+/// The photo as a JPEG and its size in pixels. None if it can't be shown.
+fn picture(session: &Session, path: &Path) -> Option<([u32; 2], Vec<u8>)> {
+    let img = match pictures::decode_ourselves(path, SIDE) {
+        pictures::Ours::Done(img) => img?,
+        // Windows may answer for a JPG with the small picture inside it, which must never be exported.
+        pictures::Ours::AskSystem if matches!(ext_of(path).as_str(), "jpg" | "jpeg") => return None,
+        pictures::Ours::AskSystem => pictures::decode_by_system(session, path, SIDE)?,
+    };
+    Some(([img.width(), img.height()], pictures::flat_jpeg(&img, QUALITY).ok()?))
 }
 
 /// Saves it as "Contact sheet.pdf", or with a number if that name is taken. Nothing is ever replaced.

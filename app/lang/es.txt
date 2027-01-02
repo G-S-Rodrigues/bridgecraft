@@ -2742,3 +2742,15 @@ Ocultar los paneles de la derecha
 
 Show right panels
 Mostrar los paneles de la derecha
+
+the font for the names can't be read
+no se puede leer la tipografía de los nombres
+
+No contact sheet was saved: {why}
+No se guardó ninguna hoja de contactos: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} cambió mientras se creaba la hoja de contactos. No se guardó nada. Inténtelo de nuevo.
+
+Stopped. No contact sheet was saved
+Detenido. No se guardó ninguna hoja de contactos

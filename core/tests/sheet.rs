@@ -1,7 +1,10 @@
 //! The contact sheet: the finished PDF, and how it is saved.
-use bridgecraft_core::sheet::{places, save, Letters, Sheet, PAGE};
-use image::{Rgb, RgbImage, RgbaImage};
+use bridgecraft_core::sheet::{make, places, save, Letters, Made, Sheet, Wanted, PAGE};
+use image::{Rgb, RgbImage, Rgba, RgbaImage};
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::time::{Duration, SystemTime};
 
 const OURS: &[u8] = include_bytes!("../../app/assets/FamiljenGrotesk.ttf");
 fn letters() -> Letters { Letters::new(OURS.to_vec()).unwrap() }
@@ -193,4 +196,131 @@ fn nothing_is_replaced() {
     assert_eq!((std::fs::read(&old).unwrap(), std::fs::read(&new).unwrap()), (b"old".to_vec(), b"new".to_vec()));
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2, "a hidden file is left");
     assert!(save(b"new", &folder.path().join("not there")).is_err());
+}
+
+// Making one from files.
+
+/// A photo of one colour, with a date of its own: files written one after the other can have the same.
+fn photo(folder: &Path, name: &str, n: usize, size: u32) -> PathBuf {
+    let path = folder.join(name);
+    let [r, g, b] = colour(n);
+    RgbaImage::from_pixel(size * 3, size * 2, Rgba([r, g, b, 255])).save(&path).unwrap();
+    date(&path, n);
+    path
+}
+fn date(path: &Path, n: usize) {
+    std::fs::File::options().write(true).open(path).unwrap().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000 + n as u64 * 100)).unwrap();
+}
+fn wanted(folder: &Path, photos: Vec<PathBuf>) -> Wanted { Wanted { photos, folder: folder.into(), letters: letters(), workers: 4, memory: u64::MAX } }
+fn made(w: Wanted) -> (Result<Made, String>, usize) {
+    let count = AtomicUsize::new(0);
+    let made = make(w, |_| 0, &count, &AtomicBool::new(false));
+    (made, count.into_inner())
+}
+/// The pictures in the PDF, in the order they went in.
+fn pictures(pdf: &[u8]) -> Vec<RgbImage> {
+    objects(pdf).values().map(|o| parts(o)).filter(|(d, _)| d.contains("/Subtype /Image")).map(|(_, data)| image::load_from_memory(data).unwrap().to_rgb8()).collect()
+}
+
+#[test]
+fn photos_come_in_order_whoever_is_first() {
+    let folder = tempfile::tempdir().unwrap();
+    let photos: Vec<PathBuf> = (0..19).map(|n| photo(folder.path(), &format!("IMG_{n:04}.png"), n, if n == 0 { 700 } else { 12 })).collect();
+    let (made, count) = made(wanted(folder.path(), photos));
+    let made = made.unwrap();
+    assert_eq!((made.photos, made.left_out.len(), count), (19, 0, 19));
+    assert_eq!(check(&made.pdf, 19), (0..19).map(|n| format!("IMG_{n:04}")).collect::<Vec<_>>());
+    // Nothing is saved, and the hidden file that tried the folder is gone.
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 19);
+}
+
+/// A JPEG whose own data is nonsense, with a good small picture in its EXIF part.
+fn only_its_thumbnail_is_good() -> Vec<u8> {
+    let small = jpeg(3);
+    // A TIFF: a first list with nothing in it, then a second one that says where the small picture is.
+    let mut tiff = b"II*\0\x08\0\0\0\0\0\x0e\0\0\0\x02\0".to_vec();
+    for (tag, value) in [(0x201u16, 44u32), (0x202, small.len() as u32)] {
+        tiff.extend(tag.to_le_bytes().into_iter().chain(4u16.to_le_bytes()).chain(1u32.to_le_bytes()).chain(value.to_le_bytes()));
+    }
+    tiff.extend([0; 4]);
+    assert_eq!(tiff.len(), 44);
+    tiff.extend(small);
+    let mut all = with_exif(b"\xff\xd8", &tiff);
+    all.extend(b"not a picture at all ".repeat(50));
+    all.extend(b"\xff\xd9");
+    all
+}
+/// The JPEG with this TIFF as its EXIF part, right at its start.
+fn with_exif(jpeg: &[u8], tiff: &[u8]) -> Vec<u8> {
+    let mut all = vec![0xff, 0xd8, 0xff, 0xe1];
+    all.extend((tiff.len() as u16 + 8).to_be_bytes());
+    all.extend(b"Exif\0\0");
+    all.extend(tiff);
+    all.extend(&jpeg[2..]);
+    all
+}
+
+#[test]
+fn what_cannot_be_shown_is_named() {
+    let folder = tempfile::tempdir().unwrap();
+    let d = folder.path();
+    let good = |n: usize| photo(d, &format!("good {n}.png"), n, 12);
+    std::fs::write(d.join("text.jpg"), "only some words").unwrap();
+    std::fs::write(d.join("thumbnail.jpg"), only_its_thumbnail_is_good()).unwrap();
+    let photos = vec![good(0), d.join("text.jpg"), good(1), d.join("missing.png"), d.join("thumbnail.jpg"), good(2)];
+    let (made, count) = made(wanted(d, photos));
+    let made = made.unwrap();
+    assert_eq!(made.left_out, [d.join("text.jpg"), d.join("missing.png"), d.join("thumbnail.jpg")]);
+    assert_eq!((made.photos, count), (3, 6));
+    assert_eq!(check(&made.pdf, 3), ["good 0", "good 1", "good 2"]);
+}
+
+#[test]
+fn each_photo_looks_as_it_should() {
+    let folder = tempfile::tempdir().unwrap();
+    let d = folder.path();
+    // Red on the left and blue on the right, to be turned a quarter to the right.
+    let halves = RgbImage::from_fn(64, 32, |x, _| if x < 32 { Rgb([220, 20, 20]) } else { Rgb([20, 20, 220]) });
+    let mut plain = vec![];
+    halves.write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut plain, 95)).unwrap();
+    std::fs::write(d.join("turned.jpg"), with_exif(&plain, b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0")).unwrap();
+    RgbaImage::from_pixel(30, 20, Rgba([200, 0, 0, 0])).save(d.join("clear.png")).unwrap();
+    let made = made(wanted(d, vec![d.join("turned.jpg"), d.join("clear.png")])).0.unwrap();
+    let all = pictures(&made.pdf);
+    assert_eq!(all.len(), 2);
+    let (turned, clear) = (&all[0], &all[1]);
+    assert_eq!(turned.dimensions(), (389, 778));
+    let (top, bottom) = (turned.get_pixel(190, 100).0, turned.get_pixel(190, 680).0);
+    assert!(top[0] > 180 && top[2] < 60 && bottom[2] > 180 && bottom[0] < 60, "{top:?} {bottom:?}");
+    assert!(clear.pixels().all(|p| p.0.iter().all(|c| *c > 250)), "see-through parts are white");
+}
+
+#[test]
+fn a_photo_that_changes_ends_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let d = folder.path();
+    let photos: Vec<PathBuf> = (0..5).map(|n| photo(d, &format!("{n}.png"), n, 12)).collect();
+    let needs = |p: &Path| {
+        if p == d.join("4.png") {
+            for (from, to) in [("0.png", "aside"), ("1.png", "0.png"), ("aside", "1.png")] { std::fs::rename(d.join(from), d.join(to)).unwrap() }
+        }
+        0
+    };
+    let why = make(wanted(d, photos.clone()), needs, &AtomicUsize::new(0), &AtomicBool::new(false)).err().expect("no PDF");
+    assert!(why.contains("0.png") && why.contains("changed while"), "{why}");
+}
+
+#[test]
+fn stop_ends_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let photos: Vec<PathBuf> = (0..40).map(|n| photo(folder.path(), &format!("{n}.png"), n, 12)).collect();
+    let (count, stop, asked) = (AtomicUsize::new(0), AtomicBool::new(false), AtomicUsize::new(0));
+    let needs = |_: &Path| {
+        if asked.fetch_add(1, SeqCst) == 4 { stop.store(true, SeqCst) }
+        1
+    };
+    // One at a time fits, so the other workers wait for their turn.
+    let why = make(Wanted { memory: 1, ..wanted(folder.path(), photos) }, needs, &count, &stop).err().expect("no PDF");
+    assert!(why.starts_with("Stopped"), "{why}");
+    assert!(count.load(SeqCst) < 40, "{count:?}");
 }

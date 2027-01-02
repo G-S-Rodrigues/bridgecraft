@@ -25,6 +25,7 @@ pub mod fsutil;
 pub mod geo;
 pub mod handoff;
 pub mod icons;
+pub mod in_order;
 pub mod kept;
 pub mod library;
 #[cfg(not(target_arch = "wasm32"))] // no other program can reach a page

@@ -2742,3 +2742,15 @@ Hide right panels
 
 Show right panels
 ສະແດງແຜງດ້ານຂວາ
+
+the font for the names can't be read
+ອ່ານຕົວອັກສອນສຳລັບຊື່ບໍ່ໄດ້
+
+No contact sheet was saved: {why}
+ບໍ່ໄດ້ບັນທຶກແຜ່ນລວມຮູບ: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} ມີການປ່ຽນແປງໃນຂະນະທີ່ສ້າງແຜ່ນລວມຮູບ. ບໍ່ໄດ້ບັນທຶກຫຍັງ. ລອງໃໝ່.
+
+Stopped. No contact sheet was saved
+ຢຸດແລ້ວ. ບໍ່ໄດ້ບັນທຶກແຜ່ນລວມຮູບ

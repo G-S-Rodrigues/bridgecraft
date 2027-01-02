@@ -2743,3 +2743,15 @@ Hide right panels
 
 Show right panels
 右のパネルを表示
+
+the font for the names can't be read
+名前に使うフォントを読み込めません
+
+No contact sheet was saved: {why}
+コンタクトシートは保存されませんでした: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+コンタクトシートの作成中に {name} が変更されました。何も保存されていません。もう一度お試しください。
+
+Stopped. No contact sheet was saved
+停止しました。コンタクトシートは保存されていません

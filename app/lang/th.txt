@@ -2742,3 +2742,15 @@ Hide right panels
 
 Show right panels
 แสดงแผงด้านขวา
+
+the font for the names can't be read
+อ่านแบบอักษรสำหรับชื่อไม่ได้
+
+No contact sheet was saved: {why}
+ไม่ได้บันทึกแผ่นรวมภาพ: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} เปลี่ยนไประหว่างสร้างแผ่นรวมภาพ ไม่ได้บันทึกสิ่งใด ลองอีกครั้ง
+
+Stopped. No contact sheet was saved
+หยุดแล้ว ไม่ได้บันทึกแผ่นรวมภาพ

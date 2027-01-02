@@ -2742,3 +2742,15 @@ Rechterpanelen verbergen
 
 Show right panels
 Rechterpanelen tonen
+
+the font for the names can't be read
+het lettertype voor de namen kan niet worden gelezen
+
+No contact sheet was saved: {why}
+Geen contactvel opgeslagen: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} is gewijzigd terwijl het contactvel werd gemaakt. Er is niets opgeslagen. Probeer het opnieuw.
+
+Stopped. No contact sheet was saved
+Gestopt. Er is geen contactvel opgeslagen

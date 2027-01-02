@@ -2742,3 +2742,15 @@ Rechte Bedienfelder ausblenden
 
 Show right panels
 Rechte Bedienfelder einblenden
+
+the font for the names can't be read
+die Schrift für die Namen kann nicht gelesen werden
+
+No contact sheet was saved: {why}
+Kein Kontaktbogen gespeichert: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} wurde geändert, während der Kontaktbogen erstellt wurde. Nichts wurde gespeichert. Versuchen Sie es erneut.
+
+Stopped. No contact sheet was saved
+Gestoppt. Kein Kontaktbogen wurde gespeichert

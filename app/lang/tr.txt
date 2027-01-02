@@ -2742,3 +2742,15 @@ Sağ panelleri gizle
 
 Show right panels
 Sağ panelleri göster
+
+the font for the names can't be read
+adların yazı tipi okunamıyor
+
+No contact sheet was saved: {why}
+Kontak baskı kaydedilmedi: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+Kontak baskı hazırlanırken {name} değişti. Hiçbir şey kaydedilmedi. Yeniden deneyin.
+
+Stopped. No contact sheet was saved
+Durduruldu. Kontak baskı kaydedilmedi

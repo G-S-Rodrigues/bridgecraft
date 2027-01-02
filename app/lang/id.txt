@@ -2742,3 +2742,15 @@ Sembunyikan panel kanan
 
 Show right panels
 Tampilkan panel kanan
+
+the font for the names can't be read
+font untuk nama tidak dapat dibaca
+
+No contact sheet was saved: {why}
+Lembar kontak tidak disimpan: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} berubah saat lembar kontak dibuat. Tidak ada yang disimpan. Coba lagi.
+
+Stopped. No contact sheet was saved
+Dihentikan. Lembar kontak tidak disimpan
