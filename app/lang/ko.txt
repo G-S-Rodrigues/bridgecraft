@@ -2791,3 +2791,24 @@ Files are being read again. Try again in a moment, or refresh if it stays so
 
 Save contact sheet
 밀착 인화지 저장
+
+The contact sheet is still being made. Try again in a moment.
+밀착 인화지를 아직 만드는 중입니다. 잠시 후 다시 시도하세요.
+
+Stop the contact sheet
+밀착 인화지 중지
+
+Contact sheet: {done} of {n} photos
+밀착 인화지: 사진 {done}/{n}장
+
+No contact sheet was saved
+밀착 인화지를 저장하지 못했습니다
+
+Saved {photos} on {pages} in “{name}”
+{photos}, {pages}를 “{name}”에 저장했습니다
+
+{n} photos can't be shown
+사진 {n}장을 표시할 수 없습니다
+
+Save without them
+해당 사진 없이 저장

@@ -2790,3 +2790,24 @@ Files are being read again. Try again in a moment, or refresh if it stays so
 
 Save contact sheet
 ບັນທຶກແຜ່ນລວມຮູບ
+
+The contact sheet is still being made. Try again in a moment.
+ຍັງກຳລັງສ້າງແຜ່ນລວມຮູບຢູ່. ລອງໃໝ່ໃນອີກຈັກໜ້ອຍ.
+
+Stop the contact sheet
+ຢຸດແຜ່ນລວມຮູບ
+
+Contact sheet: {done} of {n} photos
+ແຜ່ນລວມຮູບ: {done} ຈາກ {n} ຮູບ
+
+No contact sheet was saved
+ບໍ່ໄດ້ບັນທຶກແຜ່ນລວມຮູບ
+
+Saved {photos} on {pages} in “{name}”
+ບັນທຶກ {photos} ໃນ {pages} ໄວ້ໃນ “{name}” ແລ້ວ
+
+{n} photos can't be shown
+ບໍ່ສາມາດສະແດງ {n} ຮູບ
+
+Save without them
+ບັນທຶກໂດຍບໍ່ລວມຮູບເຫຼົ່ານັ້ນ

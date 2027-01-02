@@ -167,3 +167,193 @@ fn closed_folders_are_said() {
     let t = s.rest(&mut b);
     assert!(!t.iter().any(|t| t.text.contains("couldn't be opened")), "{:?}", all_text(&t));
 }
+
+// The job.
+
+const SAVED_10: &str = "Saved 10 photos on 2 pages in “Contact sheet.pdf”";
+const BUSY: &str = "The contact sheet is still being made. Try again in a moment.";
+const STOPPED: &str = "Stopped. No contact sheet was saved";
+
+fn listing(d: &Path) -> Vec<String> {
+    let mut all: Vec<String> = fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    all.sort();
+    all
+}
+/// The PDF is in the folder beside what was there, and has this many pages.
+fn saved(d: &Path, before: &[String], pages: usize) {
+    let mut wanted = before.to_vec();
+    wanted.push("Contact sheet.pdf".into());
+    wanted.sort();
+    assert_eq!(listing(d), wanted);
+    let pdf = fs::read(d.join("Contact sheet.pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF") && String::from_utf8_lossy(&pdf).contains(&format!("/Count {pages}\n")));
+}
+fn over(b: &mut Bridge) { until(b, "the sheet is over", |b| !b.moving.is_busy()) }
+
+/// A job that waits before each photo until the test lets it: one worker, so they come one by one.
+fn hold(b: &mut Bridge) -> std::sync::mpsc::Sender<()> {
+    let (go, gate) = std::sync::mpsc::channel();
+    let gate = std::sync::Mutex::new(gate);
+    b.patience.files = Duration::ZERO;
+    // Once the test drops its end, all go.
+    b.make_sheet_with(move |_| { let _ = gate.lock().unwrap().recv(); 0 }, 1);
+    assert!(b.moving.is_busy(), "{}", b.message);
+    go
+}
+/// Two photos that can be turned, and a folder to move them to.
+fn two() -> (Scratch, Scratch, Screen, Bridge) {
+    let (d, home) = (scratch(), scratch());
+    for (n, t) in [("a.jpg", "2025:06:14 10:00:01"), ("b.jpg", "2025:06:14 10:00:02")] { photo_of(&d.join(n), t, 24, 16) }
+    fs::create_dir(d.join("out")).unwrap();
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &d, &home);
+    settle_files(&mut b);
+    (d, home, s, b)
+}
+/// One photo that can be shown and one that can't.
+fn gap() -> (Scratch, Scratch, Screen, Bridge) {
+    let (d, home) = (scratch(), scratch());
+    picture(&d.join("good.png"));
+    fs::write(d.join("text.jpg"), "only some words").unwrap();
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let mut b = open(&s.ctx, &d, &home);
+    until(&mut b, "all read", |b| b.is_all_read() && b.tagger.pending == 0);
+    (d, home, s, b)
+}
+
+#[test]
+fn a_sheet_is_saved_beside_the_photos() {
+    let (d, _home, s, mut b) = desk();
+    let before = listing(&d);
+    b.act(Act::SelectAll);
+    let picked_before = b.files.selected.clone();
+    ask(&mut b);
+    s.click_text(&mut b, SAVE);
+    over(&mut b);
+    assert_eq!(b.message, SAVED_10);
+    assert_eq!(b.forms.dialog, Dialog::None);
+    assert_eq!(b.files.selected, picked_before);
+    saved(&d, &before, 2);
+}
+
+#[test]
+fn the_count_moves_from_the_first_photo() {
+    let (_d, _home, _s, mut b) = two();
+    let go = hold(&mut b);
+    assert_eq!(b.moving.text().as_deref(), Some("Contact sheet: 0 of 2 photos"));
+    go.send(()).unwrap();
+    until(&mut b, "one", |b| b.moving.text().as_deref() == Some("Contact sheet: 1 of 2 photos"));
+    assert!(b.status_text().contains("Contact sheet: 1 of 2 photos"), "{}", b.status_text());
+    drop(go);
+    over(&mut b);
+}
+
+#[test]
+fn those_that_cannot_be_shown_are_asked_about() {
+    for save in [true, false] {
+        let (d, _home, s, mut b) = gap();
+        let before = listing(&d);
+        b.act(Act::MakeSheet);
+        over(&mut b);
+        let t = s.rest(&mut b);
+        assert!(has(&t, "1 photo can't be shown") && has(&t, "text.jpg") && has(&t, "Save without them"), "{:?}", all_text(&t));
+        assert_eq!(listing(&d), before, "nothing before the answer");
+        s.click_text(&mut b, if save { "Save without them" } else { "Cancel" });
+        over(&mut b);
+        assert_eq!(b.forms.dialog, Dialog::None);
+        if save {
+            assert_eq!(b.message, "Saved 1 photo on 1 page in “Contact sheet.pdf”");
+            saved(&d, &before, 1);
+        } else {
+            let t = s.rest(&mut b);
+            assert!(!has(&t, "Save without them"));
+            assert_eq!(listing(&d), before);
+        }
+    }
+    // With none that can be shown there is nothing to save.
+    let (d, _home, s, mut b) = gap();
+    pick_named(&mut b, &["text.jpg"]);
+    b.act(Act::MakeSheet);
+    over(&mut b);
+    let t = s.rest(&mut b);
+    assert!(has(&t, "1 photo can't be shown") && has(&t, "Cancel") && !has(&t, "Save without them"), "{:?}", all_text(&t));
+    assert!(!d.join("Contact sheet.pdf").exists());
+}
+
+#[test]
+fn another_dialog_is_not_replaced() {
+    let (_d, _home, s, mut b) = gap();
+    let go = hold(&mut b);
+    b.act(Act::Ask(Dialog::Keys));
+    drop(go);
+    over(&mut b);
+    s.rest(&mut b);
+    assert_eq!(b.forms.dialog, Dialog::Keys);
+    b.act(Act::Ask(Dialog::None));
+    until(&mut b, "the question", |b| b.forms.dialog == Dialog::SheetGaps);
+    assert!(has(&s.rest(&mut b), "Save without them"));
+}
+
+#[test]
+fn nothing_changes_photos_meanwhile() {
+    let (d, _home, _s, mut b) = two();
+    let before = listing(&d);
+    let bytes = fs::read(d.join("a.jpg")).unwrap();
+    b.act(Act::SelectAll);
+    let go = hold(&mut b);
+    for act in [Act::Tag(Edit::Rating(3)), Act::Turn(true), Act::Reject, Act::Bin, Act::MoveFiles(d.join("out"), false)] {
+        b.message.clear();
+        b.act(act);
+        assert_eq!(b.message, BUSY);
+    }
+    b.message.clear();
+    b.run_rename(vec![bridgecraft_core::rename::Step { from: d.join("a.jpg"), to: d.join("c.jpg") }], false);
+    assert_eq!(b.message, BUSY);
+    assert!(!Command::Sheet.enabled(&b) && !Command::MoveFiles.enabled(&b));
+    b.message.clear();
+    b.act(Act::MakeSheet);
+    assert_eq!(b.message, BUSY);
+    assert_eq!((listing(&d), fs::read(d.join("a.jpg")).unwrap()), (before, bytes));
+    drop(go);
+    over(&mut b);
+    assert!(b.message.starts_with("Saved 2 photos"), "{}", b.message);
+}
+
+#[test]
+fn stop_and_closing_leave_nothing() {
+    let (d, _home, _s, mut b) = two();
+    let before = listing(&d);
+    let go = hold(&mut b);
+    assert_eq!(b.moving.stop_words(), "Stop the contact sheet");
+    b.act(Act::StopMoving);
+    drop(go);
+    over(&mut b);
+    assert_eq!((b.message.as_str(), listing(&d)), (STOPPED, before.clone()));
+
+    let go = hold(&mut b);
+    assert!(b.moving.holds_closing(), "held once");
+    assert_eq!(b.moving.busy_words(), BUSY);
+    // Who closes again means it.
+    assert!(!b.moving.holds_closing());
+    drop(go);
+    b.leave_moving();
+    assert!(!b.moving.is_busy());
+    assert_eq!((b.message.as_str(), listing(&d)), (STOPPED, before));
+}
+
+#[test]
+fn a_press_is_asked_again() {
+    let s = Screen::new(vec2(1360.0, 860.0));
+    let (_empty, files, _home, mut b) = handed(&s.ctx, (0..3).map(|i| format!("{i}.jpg")));
+    b.act(Act::MakeSheet);
+    assert_eq!(b.message, "3 files are still to be read. Try again in a moment, or refresh if it stays so");
+    assert!(!b.moving.is_busy() && !files.join("Contact sheet.pdf").exists());
+
+    let (d, _home, _s, mut b) = two();
+    let before = listing(&d);
+    b.open.stopped = true;
+    b.act(Act::MakeSheet);
+    assert_eq!(b.message, "Not all folders were read. Refresh reads them");
+    assert!(!b.moving.is_busy());
+    assert_eq!(listing(&d), before);
+}

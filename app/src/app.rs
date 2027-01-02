@@ -39,7 +39,7 @@ pub use bridgecraft_core::library::View;
 
 /// The small window that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, Rejects, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates, Sheet }
+pub enum Dialog { None, Rename, PutBack, NewFolder, Bin, Rejects, BinFolder, MoveFiles, Taken, Sharing, Colors, AddApp, Run, Download, Streets, Together, LeaveRoom, Keys, About, Duplicates, Sheet, SheetGaps }
 
 /// What the app is told when it starts. Tests use folders of their own.
 pub struct Setup { pub start: Option<PathBuf>, pub home: PathBuf, pub config: PathBuf, /** Where thumbnails are kept, if they are. */ pub thumbnails: Option<PathBuf>, pub web: Web, pub drives: Arc<dyn drives::Source>, pub updates: Source }
@@ -348,6 +348,7 @@ impl Bridge {
         self.take_put_back(Duration::ZERO);
         self.take_duplicates(Duration::ZERO);
         self.take_moved(Duration::ZERO);
+        self.ask_about_gaps();
         self.take_shared(Duration::ZERO);
         self.take_apps(Duration::ZERO);
         self.take_colors(Duration::ZERO);

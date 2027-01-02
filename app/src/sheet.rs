@@ -1,17 +1,22 @@
 //! Tools > Contact sheet: the photos that are selected, or all that are shown, nine to a page of a
 //! PDF with their names, saved beside them.
 use crate::act::Act;
+use crate::ahead;
 use crate::app::{Bridge, Dialog};
+use crate::moving::{Answer, Doing};
+use crate::thumbs;
 use crate::dialogs::cancel;
 use crate::lang::{t, tn_spaced};
 use crate::text::file_name;
 use crate::theme::color;
 use crate::tr;
+use crate::widgets::first_few;
 use bridgecraft_core::entry::{Entry, Kind};
-use bridgecraft_core::sheet::Letters;
-use bridgecraft_core::{files, fsutil};
-use eframe::egui::Ui;
+use bridgecraft_core::sheet::{make, save, Letters, Made, Wanted, SIDE};
+use bridgecraft_core::{background, files, fsutil, memory};
+use eframe::egui::{RichText, Ui};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 /// The name it is saved under, if that one is free.
 const NAME: &str = "Contact sheet.pdf";
@@ -23,6 +28,20 @@ pub struct Sheets {
     /// The photos whose names were last gone through, and how many have letters the font lacks.
     counted: Vec<PathBuf>,
     lacking: usize,
+    /// A sheet that waits to hear about the photos it couldn't show, and the folder for it.
+    asks: Option<(Made, PathBuf)>,
+}
+
+/// How the job ended, if it did not fail.
+pub enum Sheet { Saved { path: PathBuf, photos: usize }, /** Some photos can't be shown: without them? */ Asks(Made) }
+
+/// Once saving has begun it is finished.
+fn save_sheet(made: Made, folder: &Path, stop: &AtomicBool) -> Result<Sheet, String> {
+    if stop.load(SeqCst) { return Err(t("Stopped. No contact sheet was saved").into()) }
+    match save(&made.pdf, folder) {
+        Ok(path) => Ok(Sheet::Saved { path, photos: made.photos }),
+        Err(why) => Err(tr!("No contact sheet was saved: {why}", why)),
+    }
 }
 
 /// Arial as Windows has it, or else our own font.
@@ -52,6 +71,74 @@ impl Bridge {
             .or_else(|| (self.files.owes_dates() || self.refilter.waiting().is_some()).then(|| t("Files are being read again. Try again in a moment, or refresh if it stays so").into()))
     }
 
+    /// Asked again on the press, in the frame that showed the count.
+    pub fn make_sheet(&mut self) { self.make_sheet_with(|p| thumbs::needs(p, SIDE), background::many()) }
+
+    /// Starts the job, in which `needs` says how much memory reading a photo takes.
+    pub(crate) fn make_sheet_with(&mut self, needs: impl Fn(&Path) -> u64 + Send + Sync + 'static, workers: usize) {
+        if self.still_saving() { return }
+        if let Some(why) = self.sheet_waits() { self.message = why; return }
+        let photos: Vec<PathBuf> = self.sheet_photos().iter().map(|e| e.path.clone()).collect();
+        let Some(folder) = photos.first().and_then(|p| self.sheet_folder(p)) else { return };
+        let letters = self.sheet.letters.take().unwrap_or_else(font);
+        let share = ahead::decoding(self.thumbs.memory);
+        self.forms.dialog = Dialog::None;
+        self.set_off(folder.clone(), photos.len(), Doing::Sheet, move |count, stop| {
+            // This comes on top of the photos kept ready and of the window's own reading.
+            let memory = memory::free().map_or(share, |free| share.min(free / 2));
+            let made = make(Wanted { photos, folder: folder.clone(), letters, workers, memory }, needs, count, stop);
+            Answer::Sheet(made.and_then(|made| if made.left_out.is_empty() { save_sheet(made, &folder, stop) } else { Ok(Sheet::Asks(made)) }))
+        });
+    }
+
+    pub fn after_sheet(&mut self, folder: PathBuf, ended: Result<Sheet, String>) {
+        match ended {
+            Ok(Sheet::Saved { path, photos }) => {
+                let (pages, name) = (photos.div_ceil(9), file_name(&path));
+                self.message = tr!("Saved {photos} on {pages} in “{name}”", photos = tn_spaced("{n} photo", "{n} photos", photos), pages = tn_spaced("{n} page", "{n} pages", pages), name);
+            }
+            Ok(Sheet::Asks(made)) => {
+                self.sheet.asks = Some((made, folder));
+                self.ask_about_gaps();
+            }
+            Err(why) => self.message = why,
+        }
+    }
+
+    /// Asks about the photos that couldn't be shown, once no other dialog is open.
+    pub fn ask_about_gaps(&mut self) {
+        if self.sheet.asks.is_some() && self.forms.dialog == Dialog::None { self.forms.dialog = Dialog::SheetGaps }
+    }
+
+    /// Closing the question drops the sheet.
+    pub fn leave_gaps(&mut self) {
+        if self.forms.dialog == Dialog::SheetGaps { self.sheet.asks = None }
+    }
+
+    pub fn sheet_without_them(&mut self) {
+        if self.still_saving() { return }
+        let Some((made, folder)) = self.sheet.asks.take() else { return };
+        self.forms.dialog = Dialog::None;
+        // Hundreds of MB aren't written in the window's thread.
+        let photos = made.photos;
+        self.set_off(folder.clone(), photos, Doing::Sheet, move |count, stop| {
+            count.store(photos, SeqCst);
+            Answer::Sheet(save_sheet(made, &folder, stop))
+        });
+    }
+
+    pub fn gaps_box(&self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        let Some((made, _)) = &self.sheet.asks else { return };
+        ui.label(tn_spaced("{n} photo can't be shown", "{n} photos can't be shown", made.left_out.len()));
+        first_few(ui, made.left_out.iter().map(|p| RichText::new(file_name(p))));
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if made.photos > 0 && ui.button(t("Save without them")).clicked() { acts.push(Act::SheetWithoutThem) }
+            cancel(ui, acts);
+        });
+        if !self.message.is_empty() { ui.colored_label(color::REJECTED, &self.message); }
+    }
+
     pub fn sheet_box(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let picked = self.files.selection().next().is_some();
         let meant = (0..self.files.shown.len()).filter_map(|i| self.files.at(i)).filter(|e| !picked || self.files.selected.contains(&e.path));
@@ -79,7 +166,7 @@ impl Bridge {
         let waits = self.sheet_waits();
         if let Some(why) = &waits { ui.colored_label(color::GOLD, why); }
         ui.horizontal(|ui| {
-            if n > 0 && waits.is_none() && ui.button(t("Save contact sheet")).clicked() {}
+            if n > 0 && waits.is_none() && ui.button(t("Save contact sheet")).clicked() { acts.push(Act::MakeSheet) }
             cancel(ui, acts);
         });
         if !self.message.is_empty() { ui.colored_label(color::REJECTED, &self.message); }

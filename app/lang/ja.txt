@@ -2791,3 +2791,24 @@ Files are being read again. Try again in a moment, or refresh if it stays so
 
 Save contact sheet
 コンタクトシートを保存
+
+The contact sheet is still being made. Try again in a moment.
+コンタクトシートをまだ作成中です。少し待ってからもう一度お試しください。
+
+Stop the contact sheet
+コンタクトシートを停止
+
+Contact sheet: {done} of {n} photos
+コンタクトシート: 写真 {done}/{n} 枚
+
+No contact sheet was saved
+コンタクトシートは保存されませんでした
+
+Saved {photos} on {pages} in “{name}”
+{photos}、{pages}を「{name}」に保存しました
+
+{n} photos can't be shown
+{n} 枚の写真を表示できません
+
+Save without them
+それらを除いて保存

@@ -2790,3 +2790,24 @@ I file vengono riletti. Riprova tra un momento, o aggiorna se continua così
 
 Save contact sheet
 Salva provino a contatto
+
+The contact sheet is still being made. Try again in a moment.
+Il provino a contatto è ancora in preparazione. Riprova tra un momento.
+
+Stop the contact sheet
+Interrompi il provino a contatto
+
+Contact sheet: {done} of {n} photos
+Provino a contatto: {done} di {n} foto | Provino a contatto: {done} di {n} foto
+
+No contact sheet was saved
+Nessun provino a contatto salvato
+
+Saved {photos} on {pages} in “{name}”
+Salvate {photos} su {pages} in “{name}”
+
+{n} photos can't be shown
+{n} foto non si può mostrare | {n} foto non si possono mostrare
+
+Save without them
+Salva senza di esse

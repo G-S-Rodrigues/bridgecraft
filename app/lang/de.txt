@@ -2790,3 +2790,24 @@ Dateien werden erneut gelesen. Versuchen Sie es gleich noch einmal oder aktualis
 
 Save contact sheet
 Kontaktbogen speichern
+
+The contact sheet is still being made. Try again in a moment.
+Der Kontaktbogen wird noch erstellt. Versuchen Sie es gleich noch einmal.
+
+Stop the contact sheet
+Kontaktbogen abbrechen
+
+Contact sheet: {done} of {n} photos
+Kontaktbogen: {done} von {n} Foto | Kontaktbogen: {done} von {n} Fotos
+
+No contact sheet was saved
+Kein Kontaktbogen wurde gespeichert
+
+Saved {photos} on {pages} in “{name}”
+{photos} auf {pages} in „{name}“ gespeichert
+
+{n} photos can't be shown
+{n} Foto kann nicht angezeigt werden | {n} Fotos können nicht angezeigt werden
+
+Save without them
+Ohne diese speichern

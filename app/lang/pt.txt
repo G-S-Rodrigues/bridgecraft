@@ -2790,3 +2790,24 @@ Os ficheiros estão a ser lidos novamente. Tente daqui a pouco, ou atualize se c
 
 Save contact sheet
 Guardar folha de contacto
+
+The contact sheet is still being made. Try again in a moment.
+A folha de contacto ainda está a ser criada. Tente daqui a pouco.
+
+Stop the contact sheet
+Parar a folha de contacto
+
+Contact sheet: {done} of {n} photos
+Folha de contacto: {done} de {n} foto | Folha de contacto: {done} de {n} fotos
+
+No contact sheet was saved
+Não foi guardada nenhuma folha de contacto
+
+Saved {photos} on {pages} in “{name}”
+Guardadas {photos} em {pages} em “{name}”
+
+{n} photos can't be shown
+Não é possível mostrar {n} foto | Não é possível mostrar {n} fotos
+
+Save without them
+Guardar sem elas

@@ -216,7 +216,7 @@ fn needs_for(pixels: Option<u64>, kind: Kind, side: u32) -> u64 {
 }
 
 /// Reads the file's header, so never under the lock.
-fn needs(path: &Path, side: u32) -> u64 { pictures::pixels(path).map_or(0, |n| needs_for(n, Kind::of(path), side)) }
+pub(crate) fn needs(path: &Path, side: u32) -> u64 { pictures::pixels(path).map_or(0, |n| needs_for(n, Kind::of(path), side)) }
 type Queue = Arc<(Mutex<Jobs>, Condvar)>;
 
 /// Takes on the small picture of a photo whose large one is about to be asked for, unless it is there or has

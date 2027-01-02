@@ -2790,3 +2790,24 @@ Pliki są ponownie odczytywane. Spróbuj za chwilę lub odśwież, jeśli to nie
 
 Save contact sheet
 Zapisz stykówkę
+
+The contact sheet is still being made. Try again in a moment.
+Stykówka jest jeszcze tworzona. Spróbuj za chwilę.
+
+Stop the contact sheet
+Zatrzymaj stykówkę
+
+Contact sheet: {done} of {n} photos
+Stykówka: {done} z {n} zdjęcia | Stykówka: {done} z {n} zdjęć | Stykówka: {done} z {n} zdjęć
+
+No contact sheet was saved
+Nie zapisano stykówki
+
+Saved {photos} on {pages} in “{name}”
+Zapisano {photos} na {pages} w „{name}”
+
+{n} photos can't be shown
+Nie można pokazać {n} zdjęcia | Nie można pokazać {n} zdjęć | Nie można pokazać {n} zdjęć
+
+Save without them
+Zapisz bez nich

@@ -2790,3 +2790,24 @@ File sedang dibaca lagi. Coba sebentar lagi, atau segarkan jika tetap begitu
 
 Save contact sheet
 Simpan lembar kontak
+
+The contact sheet is still being made. Try again in a moment.
+Lembar kontak masih dibuat. Coba sebentar lagi.
+
+Stop the contact sheet
+Hentikan lembar kontak
+
+Contact sheet: {done} of {n} photos
+Lembar kontak: {done} dari {n} foto
+
+No contact sheet was saved
+Lembar kontak tidak disimpan
+
+Saved {photos} on {pages} in “{name}”
+{photos} pada {pages} disimpan di “{name}”
+
+{n} photos can't be shown
+{n} foto tidak dapat ditampilkan
+
+Save without them
+Simpan tanpa foto tersebut

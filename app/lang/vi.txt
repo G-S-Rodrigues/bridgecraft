@@ -2790,3 +2790,24 @@ Files are being read again. Try again in a moment, or refresh if it stays so
 
 Save contact sheet
 Lưu tờ ảnh thu nhỏ
+
+The contact sheet is still being made. Try again in a moment.
+Vẫn đang tạo tờ ảnh thu nhỏ. Hãy thử lại sau giây lát.
+
+Stop the contact sheet
+Dừng tạo tờ ảnh thu nhỏ
+
+Contact sheet: {done} of {n} photos
+Tờ ảnh thu nhỏ: {done} trên {n} ảnh
+
+No contact sheet was saved
+Không lưu được tờ ảnh thu nhỏ
+
+Saved {photos} on {pages} in “{name}”
+Đã lưu {photos} trên {pages} vào “{name}”
+
+{n} photos can't be shown
+Không thể hiển thị {n} ảnh
+
+Save without them
+Lưu mà không có những ảnh đó

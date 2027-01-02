@@ -2790,3 +2790,24 @@ Dosyalar yeniden okunuyor. Biraz sonra tekrar deneyin veya böyle kalırsa yenil
 
 Save contact sheet
 Kontak baskıyı kaydet
+
+The contact sheet is still being made. Try again in a moment.
+Kontak baskı hâlâ hazırlanıyor. Biraz sonra tekrar deneyin.
+
+Stop the contact sheet
+Kontak baskıyı durdur
+
+Contact sheet: {done} of {n} photos
+Kontak baskı: {done}/{n} fotoğraf | Kontak baskı: {done}/{n} fotoğraf
+
+No contact sheet was saved
+Kontak baskı kaydedilmedi
+
+Saved {photos} on {pages} in “{name}”
+{pages} içinde {photos} “{name}” olarak kaydedildi
+
+{n} photos can't be shown
+{n} fotoğraf gösterilemiyor | {n} fotoğraf gösterilemiyor
+
+Save without them
+Onlar olmadan kaydet

@@ -2790,3 +2790,24 @@ Files are being read again. Try again in a moment, or refresh if it stays so
 
 Save contact sheet
 บันทึกแผ่นรวมภาพ
+
+The contact sheet is still being made. Try again in a moment.
+ยังสร้างแผ่นรวมภาพอยู่ ลองใหม่ในอีกสักครู่
+
+Stop the contact sheet
+หยุดแผ่นรวมภาพ
+
+Contact sheet: {done} of {n} photos
+แผ่นรวมภาพ: {done} จาก {n} ภาพ
+
+No contact sheet was saved
+ไม่ได้บันทึกแผ่นรวมภาพ
+
+Saved {photos} on {pages} in “{name}”
+บันทึก {photos} บน {pages} ไว้ใน “{name}” แล้ว
+
+{n} photos can't be shown
+แสดงภาพถ่าย {n} ภาพไม่ได้
+
+Save without them
+บันทึกโดยไม่รวมภาพเหล่านั้น

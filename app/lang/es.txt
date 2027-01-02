@@ -2790,3 +2790,24 @@ Los archivos se están leyendo de nuevo. Inténtelo dentro de un momento, o actu
 
 Save contact sheet
 Guardar hoja de contactos
+
+The contact sheet is still being made. Try again in a moment.
+La hoja de contactos aún se está creando. Inténtelo dentro de un momento.
+
+Stop the contact sheet
+Detener la hoja de contactos
+
+Contact sheet: {done} of {n} photos
+Hoja de contactos: {done} de {n} foto | Hoja de contactos: {done} de {n} fotos
+
+No contact sheet was saved
+No se guardó ninguna hoja de contactos
+
+Saved {photos} on {pages} in “{name}”
+Se guardaron {photos} en {pages} en «{name}»
+
+{n} photos can't be shown
+No se puede mostrar {n} foto | No se pueden mostrar {n} fotos
+
+Save without them
+Guardar sin ellas

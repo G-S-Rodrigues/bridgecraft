@@ -2790,3 +2790,24 @@ Bestanden worden opnieuw gelezen. Probeer het zo opnieuw, of vernieuw als het zo
 
 Save contact sheet
 Contactvel opslaan
+
+The contact sheet is still being made. Try again in a moment.
+Het contactvel wordt nog gemaakt. Probeer het zo opnieuw.
+
+Stop the contact sheet
+Contactvel stoppen
+
+Contact sheet: {done} of {n} photos
+Contactvel: {done} van {n} foto | Contactvel: {done} van {n} foto's
+
+No contact sheet was saved
+Er is geen contactvel opgeslagen
+
+Saved {photos} on {pages} in “{name}”
+{photos} op {pages} opgeslagen in ‘{name}’
+
+{n} photos can't be shown
+{n} foto kan niet worden getoond | {n} foto's kunnen niet worden getoond
+
+Save without them
+Opslaan zonder deze

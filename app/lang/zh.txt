@@ -2791,3 +2791,24 @@ Files are being read again. Try again in a moment, or refresh if it stays so
 
 Save contact sheet
 保存联系表
+
+The contact sheet is still being made. Try again in a moment.
+仍在制作联系表。请稍后再试。
+
+Stop the contact sheet
+停止制作联系表
+
+Contact sheet: {done} of {n} photos
+联系表：{done}/{n} 张照片
+
+No contact sheet was saved
+未保存联系表
+
+Saved {photos} on {pages} in “{name}”
+已将 {photos}（共 {pages}）保存到“{name}”
+
+{n} photos can't be shown
+有 {n} 张照片无法显示
+
+Save without them
+不含这些照片保存

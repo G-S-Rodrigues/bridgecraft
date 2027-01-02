@@ -2790,3 +2790,24 @@ Les fichiers sont en cours de relecture. Réessayez dans un instant, ou actualis
 
 Save contact sheet
 Enregistrer la planche contact
+
+The contact sheet is still being made. Try again in a moment.
+La planche contact est encore en cours de création. Réessayez dans un instant.
+
+Stop the contact sheet
+Arrêter la planche contact
+
+Contact sheet: {done} of {n} photos
+Planche contact : {done} sur {n} photo | Planche contact : {done} sur {n} photos
+
+No contact sheet was saved
+Aucune planche contact n'a été enregistrée
+
+Saved {photos} on {pages} in “{name}”
+{photos} sur {pages} enregistrées dans « {name} »
+
+{n} photos can't be shown
+Impossible d'afficher {n} photo | Impossible d'afficher {n} photos
+
+Save without them
+Enregistrer sans elles
