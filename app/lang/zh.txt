@@ -2899,3 +2899,15 @@ Leave those where they are
 
 Left {n} files where they were
 有 {n} 个文件留在原处
+
+the copy is not the same
+副本不一样
+
+it is still there
+它还在那里
+
+its folder isn't there any more
+它的文件夹已经不在了
+
+{name}: it was copied, and also stays where it was: {why}
+{name}：已拷贝，原来的位置也还留着：{why}

@@ -93,10 +93,11 @@ impl Bridge {
     /// Moves or copies these to `to`, and asks first about names that are taken.
     pub(crate) fn send(&mut self, files: Vec<PathBuf>, to: PathBuf, doing: Doing) {
         self.forms.dialog = Dialog::None;
+        let to_bin = self.to_bin;
         self.set_off(to.clone(), files.len(), doing, move |count, stop| {
             if !disk::is_dir(&to) { return Answer::Did(Done { problems: vec![tr!("{name}: that folder isn't there", name = name_of(&to))], ..Default::default() }) }
             let plan = moving::plan(&files, &to);
-            if plan.taken().is_empty() { Answer::Did(moving::carry_out(plan, doing.copies(), false, count, stop)) } else { Answer::Asks(plan) }
+            if plan.taken().is_empty() { Answer::Did(carry(plan, doing, false, to_bin, count, stop)) } else { Answer::Asks(plan) }
         });
     }
 
@@ -104,14 +105,16 @@ impl Bridge {
         let Some((plan, to, doing)) = self.moving.asked.take() else { return };
         self.forms.dialog = Dialog::None;
         if self.still_saving() { return }
-        self.set_off(to, plan.files(), doing, move |count, stop| Answer::Did(moving::carry_out(plan, doing.copies(), skip, count, stop)));
+        let to_bin = self.to_bin;
+        self.set_off(to, plan.files(), doing, move |count, stop| Answer::Did(carry(plan, doing, skip, to_bin, count, stop)));
     }
 
     pub fn move_back(&mut self) {
         if self.still_saving() { return }
         let steps = self.taking_back.undo.clone();
         let to = steps.first().and_then(|s| s.to.parent()).map(Path::to_path_buf).unwrap_or_default();
-        self.set_off(to, steps.len(), Doing::Back, move |count, stop| Answer::Did(moving::carry_out(moving::plan_back(&steps), false, false, count, stop)));
+        let to_bin = self.to_bin;
+        self.set_off(to, steps.len(), Doing::Back, move |count, stop| Answer::Did(carry(moving::plan_back(&steps), Doing::Back, false, to_bin, count, stop)));
     }
 
     pub(crate) fn set_off(&mut self, to: PathBuf, total: usize, doing: Doing, work: impl FnOnce(&AtomicUsize, &AtomicBool) -> Answer + Send + 'static) {
@@ -272,6 +275,13 @@ impl Bridge {
             cancel(ui, acts);
         });
     }
+}
+
+/// A cut that is pasted, and one that is taken back, also move between disks: what was copied goes to
+/// the Recycle Bin. Everything else is as `carry_out` has it.
+fn carry(plan: Plan, doing: Doing, skip_taken: bool, to_bin: fn(&[PathBuf]) -> Result<(), String>, count: &AtomicUsize, stop: &AtomicBool) -> Done {
+    if matches!(doing, Doing::PasteCut | Doing::Back) { moving::cut_out(plan, skip_taken, to_bin, count, stop) }
+    else { moving::carry_out(plan, doing.copies(), skip_taken, count, stop) }
 }
 
 /// A whole path, or one from the home folder.

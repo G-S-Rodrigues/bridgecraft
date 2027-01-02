@@ -4,7 +4,7 @@ What changes for people who use BridgeCraft, newest first.
 
 ## Unreleased
 
-- Ctrl+C, Ctrl+X and Ctrl+V (Command on a Mac) copy, cut and paste photos from one folder to another, with their `.xmp` files. Cut photos stay where they are until you paste them, and nothing is replaced
+- Ctrl+C, Ctrl+X and Ctrl+V (Command on a Mac) copy, cut and paste photos from one folder to another, with their `.xmp` files. Cut photos stay where they are until you paste them, and nothing is replaced. Cut to another drive, each original goes to the Trash or Recycle Bin once its copy was compared with it; where there is none, it stays
 
 ## 0.2.0
 

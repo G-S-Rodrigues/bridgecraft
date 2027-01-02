@@ -2898,3 +2898,15 @@ Lascia quelli dove sono
 
 Left {n} files where they were
 {n} file lasciato dov’era | {n} file lasciati dov’erano
+
+the copy is not the same
+la copia non è uguale
+
+it is still there
+è ancora lì
+
+its folder isn't there any more
+la sua cartella non c’è più
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: è stato copiato, e resta anche dov’era: {why}

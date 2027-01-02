@@ -166,7 +166,7 @@ fn start_of(path: &Path) -> io::Result<Vec<u8>> {
     Ok(b)
 }
 
-fn is_equal(a: &Path, b: &Path, stop: &AtomicBool) -> io::Result<bool> {
+pub(crate) fn is_equal(a: &Path, b: &Path, stop: &AtomicBool) -> io::Result<bool> {
     let (mut a, mut b) = (files::open(a)?, files::open(b)?);
     let (mut x, mut y) = (Vec::with_capacity(PIECE), Vec::with_capacity(PIECE));
     loop {

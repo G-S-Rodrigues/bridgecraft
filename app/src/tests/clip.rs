@@ -950,3 +950,43 @@ fn cut_photos_stay_when_the_program_closes() {
     assert!(!pasting(&b));
     looks(&mut Window::new(s), &mut b, (0, 0), 2, "the next start");
 }
+
+/// Between two real disks, which the container's `/tmp` and `/dev/shm` are.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_cut_to_another_disk_can_be_taken_back() {
+    use std::os::unix::fs::MetadataExt;
+    let (home, mut w, mut b) = photos();
+    let keep = tempfile::tempdir_in("/dev/shm").unwrap();
+    let (dir, other) = (home.join("in"), keep.path().canonicalize().unwrap());
+    let disk = |p: &Path| fs::metadata(p).unwrap().dev();
+    assert_ne!(disk(&dir), disk(&other), "two disks");
+    let name = other.file_name().unwrap().to_str().unwrap().to_owned();
+    bin(&mut b);
+    pick(&mut b, &["b.png", "raw.cr3"]);
+    w.tap(&mut b, Key::X, CTRL);
+    go(&mut w, &mut b, &other, &[]);
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["b.png", "raw.cr3"]);
+    assert_eq!((on_disk(&dir), on_disk(&other)), (vec!["a.png".to_owned()], ["b.png", "raw.cr3", "raw.xmp"].map(String::from).into()));
+    assert_eq!(b.message, format!("Moved 2 files to {name}"));
+    w.tap(&mut b, Key::Z, CTRL);
+    listed(&mut w, &mut b, &[]);
+    assert_eq!((on_disk(&dir), on_disk(&other)), (ON_DISK.map(String::from).into(), vec![]));
+
+    // A Recycle Bin that refuses: they are in both places, and Ctrl+Z doesn't take back the rename from before.
+    go(&mut w, &mut b, &dir, &ALL);
+    b.run_rename(vec![rename::Step { from: dir.join("a.png"), to: dir.join("new.png") }], false);
+    listed(&mut w, &mut b, &["b.png", "new.png", "raw.cr3"]);
+    b.to_bin = |_| Err("no Bin here".into());
+    pick(&mut b, &["b.png"]);
+    w.tap(&mut b, Key::X, CTRL);
+    go(&mut w, &mut b, &other, &[]);
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &["b.png"]);
+    assert_eq!(b.message, format!("Copied 1 file to {name}. They also stay where they were, on the other disk. Couldn't move b.png: it was copied, and also stays where it was: no Bin here"));
+    assert!(!Command::Undo.enabled(&b));
+    w.tap(&mut b, Key::Z, CTRL);
+    done(&mut b);
+    assert_eq!((on_disk(&dir), on_disk(&other)), (["b.png", "new.png", "raw.cr3", "raw.xmp"].map(String::from).into(), vec!["b.png".to_owned()]));
+}

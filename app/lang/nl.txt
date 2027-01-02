@@ -2898,3 +2898,15 @@ Die laten waar ze zijn
 
 Left {n} files where they were
 {n} bestand gelaten waar het was | {n} bestanden gelaten waar ze waren
+
+the copy is not the same
+de kopie is niet gelijk
+
+it is still there
+het staat er nog
+
+its folder isn't there any more
+de map ervan is er niet meer
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: gekopieerd, en het blijft ook waar het was: {why}

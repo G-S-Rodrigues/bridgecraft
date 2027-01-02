@@ -2898,3 +2898,15 @@ Leave those where they are
 
 Left {n} files where they were
 ປະ {n} ໄຟລໄວ້ບ່ອນເດີມ
+
+the copy is not the same
+ສຳເນົາບໍ່ຄືກັນ
+
+it is still there
+ໄຟລຍັງຢູ່ບ່ອນເດີມ
+
+its folder isn't there any more
+ໂຟນເດີຂອງໄຟລບໍ່ຢູ່ແລ້ວ
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: ສຳເນົາແລ້ວ, ແລະ ຍັງຢູ່ບ່ອນເດີມນຳ: {why}

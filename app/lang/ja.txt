@@ -2899,3 +2899,15 @@ Leave those where they are
 
 Left {n} files where they were
 {n} 個のファイルを元の場所に残しました
+
+the copy is not the same
+コピーが同じではありません
+
+it is still there
+まだ残っています
+
+its folder isn't there any more
+そのフォルダはもうありません
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: コピーしましたが、元の場所にも残っています: {why}

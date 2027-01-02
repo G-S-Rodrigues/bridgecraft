@@ -2899,3 +2899,15 @@ Leave those where they are
 
 Left {n} files where they were
 파일 {n}개를 있던 자리에 두었어요
+
+the copy is not the same
+사본이 같지 않아요
+
+it is still there
+아직 남아 있어요
+
+its folder isn't there any more
+그 폴더가 이제 없어요
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: 복사했지만 원래 자리에도 남아 있어요: {why}

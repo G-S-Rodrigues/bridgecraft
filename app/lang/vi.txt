@@ -2898,3 +2898,15 @@ Leave those where they are
 
 Left {n} files where they were
 Đã để {n} tệp ở chỗ cũ
+
+the copy is not the same
+bản sao không giống
+
+it is still there
+tệp vẫn còn đó
+
+its folder isn't there any more
+thư mục của tệp không còn nữa
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: đã sao chép, và tệp cũng vẫn ở chỗ cũ: {why}

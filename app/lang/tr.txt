@@ -2898,3 +2898,15 @@ Bunları olduğu yerde bırak
 
 Left {n} files where they were
 {n} dosya olduğu yerde bırakıldı | {n} dosya olduğu yerde bırakıldı
+
+the copy is not the same
+kopya aynı değil
+
+it is still there
+hâlâ orada
+
+its folder isn't there any more
+klasörü artık yok
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: kopyalandı, olduğu yerde de duruyor: {why}

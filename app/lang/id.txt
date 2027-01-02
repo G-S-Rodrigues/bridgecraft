@@ -2898,3 +2898,15 @@ Biarkan berkas-berkas itu di tempatnya
 
 Left {n} files where they were
 {n} berkas dibiarkan di tempatnya
+
+the copy is not the same
+salinannya tidak sama
+
+it is still there
+berkas itu masih ada
+
+its folder isn't there any more
+foldernya sudah tidak ada
+
+{name}: it was copied, and also stays where it was: {why}
+{name}: sudah disalin, dan juga tetap di tempatnya: {why}
