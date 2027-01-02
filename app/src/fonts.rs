@@ -87,25 +87,35 @@ fn has(font: &[u8], index: u32, letter: char) -> bool {
     skrifa::FontRef::from_index(font, index).is_ok_and(|f| f.charmap().map(letter).is_some())
 }
 
-/// The fonts for a language. False if the computer has none for its letters.
-pub fn use_for(ctx: &Context, code: &str) -> bool {
+/// Our fonts, with `own` for the letters of the language `code`.
+fn install(ctx: &Context, code: &str, own: Option<FontData>) {
     let mut all = FontDefinitions::default();
     all.font_data.insert("brand".into(), Arc::new(FontData::from_static(include_bytes!("../assets/FamiljenGrotesk.ttf"))));
     // The brand font first; egui's own fonts still cover what it lacks.
     all.families.entry(FontFamily::Proportional).or_default().insert(0, "brand".into());
+    if let Some(f) = own {
+        all.font_data.insert(code.into(), Arc::new(f));
+        for f in [FontFamily::Proportional, FontFamily::Monospace] { let l = all.families.entry(f).or_default(); l.insert(1.min(l.len()), code.into()) }
+    }
+    ctx.set_fonts(all);
+}
+
+/// The fonts for a language. False if the computer has none for its letters.
+pub fn use_for(ctx: &Context, code: &str) -> bool {
     let wanted = script(code);
     #[cfg(not(target_arch = "wasm32"))]
     let own = wanted.as_ref().and_then(load);
     #[cfg(target_arch = "wasm32")]
     let own = brought(code).map(FontData::from_static);
     let ok = wanted.is_none() || own.is_some();
-    if let Some(f) = own {
-        all.font_data.insert(code.into(), Arc::new(f));
-        for f in [FontFamily::Proportional, FontFamily::Monospace] { let l = all.families.entry(f).or_default(); l.insert(1.min(l.len()), code.into()) }
-    }
-    ctx.set_fonts(all);
+    install(ctx, code, own);
     ok
 }
+
+/// The fonts as the browser version has them, so that a test knows how wide words are that the
+/// computer has no font for.
+#[cfg(test)]
+pub(crate) fn use_brought(ctx: &Context, code: &str) { install(ctx, code, brought(code).map(FontData::from_static)) }
 
 #[cfg(test)]
 mod tests {

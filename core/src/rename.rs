@@ -3,6 +3,7 @@ mod back;
 mod hidden;
 mod notes;
 mod order;
+mod pieces;
 mod plan_back;
 mod seen;
 
@@ -15,6 +16,7 @@ use crate::fsutil::{is_taken, is_temporary, name_of};
 use crate::meta::{all_in, by_sidecar_of, keeps_inside, sidecar};
 pub use back::{cut_off, in_the_way, keep, put_back, CutOff};
 pub use hidden::QUIET;
+pub use pieces::{pieces, text, Naming, Piece};
 pub(crate) use notes::Look;
 use notes::{Noted, Notes, Page};
 use order::Part;
@@ -49,12 +51,16 @@ pub fn new_folder(parent: &Path, name: &str) -> Result<PathBuf, String> {
 
 /// Pattern tokens: `{name}` is the old name, `{n}` a counter, `{n:4}` a padded one.
 /// The extension is always kept.
-pub fn plan(files: &[PathBuf], pattern: &str, start: usize) -> Result<Vec<Step>, String> { plan_with(files, pattern, start, all_in) }
+pub fn plan(files: &[PathBuf], pattern: &str, start: usize) -> Result<Vec<Step>, String> { plan_named(files, &pattern.into(), start, false) }
 
 /// The plan for a rename that writes the old names first: it thinks of the `.xmp` files that
 /// this makes, which count like those that are there.
-pub fn plan_keeping_names(files: &[PathBuf], pattern: &str, start: usize) -> Result<Vec<Step>, String> {
-    let steps = named(files, pattern, start)?;
+pub fn plan_keeping_names(files: &[PathBuf], pattern: &str, start: usize) -> Result<Vec<Step>, String> { plan_named(files, &pattern.into(), start, true) }
+
+/// The plan of a pattern that may use the original names. `keeping` as in `plan_keeping_names`.
+pub fn plan_named(files: &[PathBuf], how: &Naming, start: usize, keeping: bool) -> Result<Vec<Step>, String> {
+    if !keeping { return plan_with(files, how, start, all_in) }
+    let steps = named(files, how, start)?;
     let written = steps.iter().filter(|s| s.from != s.to && Kind::of(&s.from).is_photo() && !keeps_inside(&s.from) && !fs::is_symlink(&s.from));
     let to_come: Vec<PathBuf> = written.map(|s| sidecar(&s.from)).filter(|side| !is_taken(side)).collect();
     checked(steps, |dir| {
@@ -64,16 +70,18 @@ pub fn plan_keeping_names(files: &[PathBuf], pattern: &str, start: usize) -> Res
     })
 }
 
-fn plan_with(files: &[PathBuf], pattern: &str, start: usize, read: impl FnMut(&Path) -> Vec<PathBuf>) -> Result<Vec<Step>, String> {
-    checked(named(files, pattern, start)?, read)
+fn plan_with(files: &[PathBuf], how: &Naming, start: usize, read: impl FnMut(&Path) -> Vec<PathBuf>) -> Result<Vec<Step>, String> {
+    checked(named(files, how, start)?, read)
 }
 
 /// What the pattern makes of each name.
-fn named(files: &[PathBuf], pattern: &str, start: usize) -> Result<Vec<Step>, String> {
+fn named(files: &[PathBuf], how: &Naming, start: usize) -> Result<Vec<Step>, String> {
     let mut steps = Vec::new();
     for (i, from) in files.iter().enumerate() {
         let stem = from.file_stem().and_then(|s| s.to_str()).ok_or(t("a file name is not readable text"))?;
-        let mut name = expand(pattern, stem, start + i)?;
+        // A file without a stored name keeps its own in that place.
+        let original = how.originals.as_ref().map(|o| o.get(from).map_or(stem, |stored| without_ending(stored, from)));
+        let mut name = expand(&how.pattern, stem, original, start + i)?;
         check_name(&name)?;
         if let Some(e) = from.extension() { name = format!("{name}.{}", e.to_string_lossy()) }
         steps.push(Step { from: from.clone(), to: from.with_file_name(name) });
@@ -135,23 +143,24 @@ fn check_sharing(steps: &[Step], moves: &[Move], folders: &Folders) -> Result<()
 /// For comparing names without case: most Mac and Windows disks ignore it.
 fn key(p: &Path) -> String { p.to_string_lossy().to_lowercase() }
 
-fn expand(pattern: &str, stem: &str, n: usize) -> Result<String, String> {
-    let (mut out, mut rest) = (String::new(), pattern);
-    while let Some(open) = rest.find('{') {
-        out += &rest[..open];
-        let close = rest[open..].find('}').ok_or(t("an opening brace has no closing one"))? + open;
-        match &rest[open + 1..close] {
-            "name" => out += stem,
-            "n" => out += &n.to_string(),
-            token => {
-                let width = token.strip_prefix("n:").and_then(|w| w.parse::<usize>().ok()).filter(|w| *w <= 12);
-                let width = width.ok_or_else(|| tr!("unknown token {token}", token = format_args!("{{{token}}}")))?;
-                out += &format!("{n:0width$}");
-            }
-        }
-        rest = &rest[close + 1..];
+/// A stored name without its ending, which the file keeps as it is now. What stands after the
+/// last dot is an ending if it is the file's own, or that of a kind of file we know.
+fn without_ending<'a>(stored: &'a str, file: &Path) -> &'a str {
+    match stored.rsplit_once('.') {
+        Some((stem, end)) if file.extension().is_some_and(|e| e.eq_ignore_ascii_case(end)) || Kind::of(Path::new(stored)) != Kind::Other => stem,
+        _ => stored,
     }
-    Ok(out + rest)
+}
+
+/// `original` is None where nobody looked for the stored names.
+fn expand(pattern: &str, stem: &str, original: Option<&str>, n: usize) -> Result<String, String> {
+    pieces(pattern)?.into_iter().map(|p| Ok(match p {
+        Piece::Text(s) => s,
+        Piece::Name => stem.into(),
+        Piece::Original => original.ok_or_else(|| tr!("unknown token {token}", token = "{original}"))?.into(),
+        Piece::Number(None) => n.to_string(),
+        Piece::Number(Some(width)) => format!("{n:0width$}"),
+    })).collect()
 }
 
 pub fn undo(steps: &[Step]) -> Vec<Step> { steps.iter().map(|s| Step { from: s.to.clone(), to: s.from.clone() }).collect() }
@@ -283,7 +292,7 @@ mod plans {
         let p = Place::new(&names.iter().map(|n| &**n).collect::<Vec<_>>());
         let files: Vec<PathBuf> = (0..40).map(|n| p.dir().join(format!("{n}.cr3"))).collect();
         let mut read = vec![];
-        let steps = plan_with(&files, "new {n}", 1, |d| { read.push(d.to_path_buf()); all_in(d) }).unwrap();
+        let steps = plan_with(&files, &"new {n}".into(), 1, |d| { read.push(d.to_path_buf()); all_in(d) }).unwrap();
         assert_eq!((steps.len(), read), (40, vec![p.dir()]));
     }
 

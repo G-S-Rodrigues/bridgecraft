@@ -1203,12 +1203,6 @@ Koleksi baru
 Starts with the files you have selected.
 Dimulai dengan berkas yang Anda pilih.
 
-Add number
-Tambahkan nomor
-
-Add current name
-Tambahkan nama saat ini
-
 Restored {n} files
 {n} berkas dipulihkan
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 Urutan Anda sendiri tidak bisa disimpan: {why}
-
-New name
-Nama baru
-
-Start at
-Mulai dari
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} adalah nama saat ini, {n} menghitung naik, {n:3} menghitung 001, 002…
 
 Select some files first.
 Pilih beberapa berkas dulu.
@@ -2811,3 +2796,63 @@ Saved {photos} on {pages} in “{name}”
 
 Save without them
 Simpan tanpa foto tersebut
+
+New names
+Nama baru
+
+Text
+Teks
+
+Sequence number
+Nomor urut
+
+Current name
+Nama saat ini
+
+{n} digits
+{n} digit
+
+Options
+Opsi
+
+Text to add
+Teks tambahan
+
+Add a row
+Tambah baris
+
+Remove this row
+Hapus baris ini
+
+Presets
+Preset
+
+No preset
+Tanpa preset
+
+{name} (changed)
+{name} (diubah)
+
+Save…
+Simpan…
+
+Name of the preset
+Nama preset
+
+Save
+Simpan
+
+Replace
+Ganti
+
+Delete…
+Hapus…
+
+Delete {name}
+Hapus {name}
+
+No original name was found for {n} files. Their current name is used
+Nama asli tidak ditemukan untuk {n} file. Nama saat ini yang dipakai
+
+These files have this name already
+File ini sudah memakai nama ini

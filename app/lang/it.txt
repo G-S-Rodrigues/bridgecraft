@@ -1203,12 +1203,6 @@ Nuova raccolta
 Starts with the files you have selected.
 Parte dai file che hai selezionato.
 
-Add number
-Aggiungi numero
-
-Add current name
-Aggiungi nome attuale
-
 Restored {n} files
 {n} file ripristinato | {n} file ripristinati
 
@@ -1217,15 +1211,6 @@ Renamed {n} files
 
 Your own order couldn't be saved: {why}
 Impossibile salvare il tuo ordine: {why}
-
-New name
-Nuovo nome
-
-Start at
-Inizia da
-
-{name} is the current name, {n} counts up, {n:3} counts 001, 002…
-{name} è il nome attuale, {n} conta in avanti, {n:3} conta 001, 002…
 
 Select some files first.
 Prima seleziona dei file.
@@ -2811,3 +2796,63 @@ Salvate {photos} su {pages} in “{name}”
 
 Save without them
 Salva senza di esse
+
+New names
+Nuovi nomi
+
+Text
+Testo
+
+Sequence number
+Numero progressivo
+
+Current name
+Nome attuale
+
+{n} digits
+{n} cifra | {n} cifre
+
+Options
+Opzioni
+
+Text to add
+Testo da aggiungere
+
+Add a row
+Aggiungi una riga
+
+Remove this row
+Rimuovi questa riga
+
+Presets
+Predefiniti
+
+No preset
+Nessun predefinito
+
+{name} (changed)
+{name} (modificato)
+
+Save…
+Salva…
+
+Name of the preset
+Nome del predefinito
+
+Save
+Salva
+
+Replace
+Sostituisci
+
+Delete…
+Elimina…
+
+Delete {name}
+Elimina {name}
+
+No original name was found for {n} files. Their current name is used
+Nessun nome originale trovato per {n} file. Viene usato il nome attuale | Nessun nome originale trovato per {n} file. Viene usato il nome attuale
+
+These files have this name already
+Questi file hanno già questo nome

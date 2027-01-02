@@ -192,6 +192,7 @@ impl Bridge {
         let start = Start::choose(ctx, setup.start.take(), library.recent.first(), &setup.home);
         let mut b = Bridge::assemble(ctx, setup, start.folder, drives, library, message);
         if !start.keep_last { b.remember() }
+        b.take_number();
         b.load();
         b.compare_colors();
         if let Some(file) = start.file { b.pick_file(&file) }
@@ -393,8 +394,6 @@ impl Bridge {
         // The question about the rejects was about the place that is left.
         if self.forms.dialog == Dialog::Rejects { self.forms.dialog = Dialog::None }
         self.forms.rejects.clear();
-        // Numbers go on only where they were counted.
-        self.forms.rename.start = 1;
         // There is nothing to put on a map or a timeline there.
         if self.at_computer() && matches!(self.look.view, View::Map | View::Timeline) { self.set_view(View::Thumbnails) }
         self.remember();
@@ -489,7 +488,7 @@ impl eframe::App for Bridge {
         self.report_start();
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) { self.frame(ui) }
-    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) { self.say_goodbye(); self.leave_moving(); bridgecraft_core::pictures::stop_converting() }
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) { self.keep_number(); self.say_goodbye(); self.leave_moving(); bridgecraft_core::pictures::stop_converting() }
     fn save(&mut self, to: &mut dyn eframe::Storage) { 
         to.set_string(CELL, self.look.cell.round().to_string());
         to.set_string(BAR, if self.look.photo_bar { "on" } else { "off" }.into());
