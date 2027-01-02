@@ -28,6 +28,9 @@ impl Clip {
     /// After a rename or a move, so that the same photos are pasted, also when two swapped names.
     pub fn follow(&mut self, steps: &[Step]) {
         let to: HashMap<&Path, &Path> = steps.iter().map(|s| (s.from.as_path(), s.to.as_path())).collect();
+        // A photo that gets the name of one that was deleted meanwhile is another one.
+        let taken: HashSet<&Path> = steps.iter().map(|s| s.to.as_path()).collect();
+        self.files.retain(|f| to.contains_key(f.as_path()) || !taken.contains(f.as_path()));
         for f in &mut self.files { if let Some(new) = to.get(f.as_path()) { *f = new.to_path_buf() } }
         *self = Clip::of(std::mem::take(&mut self.files), self.holds_cut());
     }
@@ -134,7 +137,7 @@ mod keys {
                 let Some(means) = means(key, modifiers, windows) else { raw.events.push(e); continue };
                 // Right after Ctrl+F they are meant for the search field, which gets the keyboard a frame or two later.
                 // The large view has no search box, so there `find` only waits for it to be left.
-                if self.forms.find && !self.review || finding { continue }
+                if self.forms.find && !self.review && !field || finding { continue }
                 // Shift+Delete does nothing outside text, as ever. The others become the three keys.
                 let as_key = |wanted: Key| (key != Key::Delete).then(|| if key == wanted { e.clone() } else { press(wanted, Modifiers::COMMAND) });
                 match means {

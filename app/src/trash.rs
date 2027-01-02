@@ -163,6 +163,7 @@ impl Bridge {
         let done = (self.to_bin)(std::slice::from_ref(&going));
         let name = fsutil::name_of(&going);
         if done.is_ok() {
+            self.clip.forget(std::slice::from_ref(&going));
             if let Some(k) = &self.thumbs.kept { k.forget(&photos) }
             self.sidebar.tree.retain(|p, _| !p.starts_with(&going));
             let is_gone = |p: &Place| matches!(p, Place::Folder(f) if f.starts_with(&going));

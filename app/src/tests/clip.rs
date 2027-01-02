@@ -1027,3 +1027,52 @@ fn a_paste_leaves_what_was_chosen_while_it_ran() {
     settle_files(&mut b);
     assert_eq!(["a.png", "c.png"].map(|n| b.files.tags_of(&two.join(n)).rating), [0, 5]);
 }
+
+#[test]
+fn a_cut_in_a_folder_that_went_to_the_bin_is_forgotten() {
+    let (home, mut w, mut b) = photos();
+    let (two, three) = (home.join("two"), home.join("three"));
+    picture(&two.join("c.png"));
+    go(&mut w, &mut b, &two, &["c.png"]);
+    pick(&mut b, &["c.png"]);
+    w.tap(&mut b, Key::X, CTRL);
+    b.to_bin = |all| all.iter().try_for_each(|p| fs::remove_dir_all(p).map_err(|e| e.to_string()));
+    b.act(Act::AskBinFolder(two.clone()));
+    b.act(Act::BinFolder);
+    assert!(!two.exists(), "{}", b.message);
+    // Another folder gets the name, with another photo in it.
+    fs::create_dir(&two).unwrap();
+    picture(&two.join("c.png"));
+    go(&mut w, &mut b, &three, &[]);
+    assert!(!pasting(&b));
+    w.tap(&mut b, Key::V, CTRL);
+    listed(&mut w, &mut b, &[]);
+    assert_eq!(on_disk(&two), ["c.png"]);
+}
+
+#[test]
+fn a_photo_that_takes_the_name_of_a_cut_one_stays() {
+    let (home, mut w, mut b) = photos();
+    let dir = home.join("in");
+    pick(&mut b, &["b.png", "raw.cr3"]);
+    w.tap(&mut b, Key::X, CTRL);
+    // Another program deletes one, and its name goes to another photo.
+    fs::remove_file(dir.join("b.png")).unwrap();
+    let other = fs::read(dir.join("a.png")).unwrap();
+    b.run_rename(vec![rename::Step { from: dir.join("a.png"), to: dir.join("b.png") }], false);
+    go(&mut w, &mut b, &home.join("three"), &[]);
+    w.tap(&mut b, Key::V, CTRL);
+    until(&mut b, "the paste", |b| !b.moving.is_busy() && names(b).contains(&"raw.cr3"));
+    assert_eq!(fs::read(dir.join("b.png")).ok(), Some(other), "it stays");
+}
+
+#[test]
+fn a_focused_field_keeps_the_keys_while_a_search_is_asked_for() {
+    let (_d, _home, mut w, mut b) = desk();
+    b.act(Act::Ask(Dialog::Rename));
+    b.forms.rename.pattern = "abc{n}".into();
+    w.s.click_text(&mut b, "abc");
+    assert!(w.s.ctx.memory(|m| m.focused().is_some()));
+    b.forms.find = true;
+    assert!(w.handed(&mut b, tapped(Key::C, CTRL)).contains(&Event::Copy));
+}
