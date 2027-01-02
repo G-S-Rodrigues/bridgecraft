@@ -238,15 +238,16 @@ impl Cut<'_> {
     }
 }
 
-/// Returns once the file is on the disk. Opened for writing, or Windows refuses, so a file that may
-/// only be read is unlocked for as long as that takes.
+/// Returns once the file is on the disk. Opened for writing, or Windows refuses.
 #[cfg(not(target_arch = "wasm32"))]
-fn write_out(p: &Path) -> io::Result<()> {
-    let open = || fs::OpenOptions::new().write(true).open(p)?.sync_all();
+fn write_out(p: &Path) -> io::Result<()> { unlocked_for(p, || fs::OpenOptions::new().write(true).open(p)?.sync_all()) }
+/// Does something that needs a file to be writable, also with one that may only be read.
+#[cfg(not(target_arch = "wasm32"))]
+fn unlocked_for(p: &Path, what: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
     let was = fs::metadata(p)?.permissions();
-    if !was.readonly() { return open() }
+    if !was.readonly() { return what() }
     fs::set_permissions(p, unlocked(was.clone()))?;
-    let done = open();
+    let done = what();
     done.and(fs::set_permissions(p, was))
 }
 /// For the owner only, where a disk tells owners from others.
@@ -257,6 +258,8 @@ fn unlocked(mut may: fs::Permissions) -> fs::Permissions {
     may
 }
 #[cfg(not(any(unix, target_arch = "wasm32")))]
+// The lint is about other systems: here this takes off the one mark and nothing else.
+#[allow(clippy::permissions_set_readonly_false)]
 fn unlocked(mut may: fs::Permissions) -> fs::Permissions {
     may.set_readonly(false);
     may
@@ -264,6 +267,9 @@ fn unlocked(mut may: fs::Permissions) -> fs::Permissions {
 /// A page has no disk, and to open a file of its own for writing would empty it.
 #[cfg(target_arch = "wasm32")]
 fn write_out(_: &Path) -> io::Result<()> { Ok(()) }
+/// Nothing is locked in a page.
+#[cfg(target_arch = "wasm32")]
+fn unlocked_for(_: &Path, what: impl FnOnce() -> io::Result<()>) -> io::Result<()> { what() }
 
 /// What files that stay need. The plan can be minutes old and moving can take as long, and a camera
 /// may still be copying: a photo that needs the same tags can come at any time.
@@ -336,8 +342,7 @@ fn copy_new(s: &Step) -> io::Result<()> {
         let n = files::copy(&s.from, &tmp)?;
         if n != was.len() || fs::metadata(&s.from)?.len() != n { return Err(io::Error::other(t("it changed while it was copied"))) }
         // Not every system keeps it, and it sorts the files.
-        // A copy that may only be read can't be opened for writing, and its owner can set the date anyway.
-        if let (Ok(t), Ok(f)) = (was.modified(), fs::OpenOptions::new().append(true).open(&tmp).or_else(|_| fs::File::open(&tmp))) { let _ = f.set_modified(t); }
+        if let Ok(t) = was.modified() { let _ = unlocked_for(&tmp, || fs::OpenOptions::new().append(true).open(&tmp)?.set_modified(t)); }
         fsutil::rename_new(&tmp, &s.to)
     })();
     if done.is_err() { let _ = fs::remove_file(&tmp); }
