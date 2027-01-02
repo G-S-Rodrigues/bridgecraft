@@ -28,7 +28,8 @@ pub struct Library {
     /// Where the color settings are that several computers share.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color_folder: Option<PathBuf>,
-    /// Favorites that are there from the start and that the person took off the list.
+    /// Favorites that are there from the start and that the person took off the list. It can also
+    /// hold the other usual folders, for versions that listed them from the start.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub taken_out: Vec<Place>,
     /// What another version of BridgeCraft saved and this one doesn't know. Written back as it is.
