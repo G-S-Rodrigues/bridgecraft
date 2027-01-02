@@ -3,6 +3,7 @@ mod back;
 mod hidden;
 mod notes;
 mod order;
+mod pieces;
 mod plan_back;
 mod seen;
 
@@ -15,6 +16,7 @@ use crate::fsutil::{is_taken, is_temporary, name_of};
 use crate::meta::{all_in, by_sidecar_of, keeps_inside, sidecar};
 pub use back::{cut_off, in_the_way, keep, put_back, CutOff};
 pub use hidden::QUIET;
+pub use pieces::{pieces, text, Piece};
 pub(crate) use notes::Look;
 use notes::{Noted, Notes, Page};
 use order::Part;
@@ -136,22 +138,12 @@ fn check_sharing(steps: &[Step], moves: &[Move], folders: &Folders) -> Result<()
 fn key(p: &Path) -> String { p.to_string_lossy().to_lowercase() }
 
 fn expand(pattern: &str, stem: &str, n: usize) -> Result<String, String> {
-    let (mut out, mut rest) = (String::new(), pattern);
-    while let Some(open) = rest.find('{') {
-        out += &rest[..open];
-        let close = rest[open..].find('}').ok_or(t("an opening brace has no closing one"))? + open;
-        match &rest[open + 1..close] {
-            "name" => out += stem,
-            "n" => out += &n.to_string(),
-            token => {
-                let width = token.strip_prefix("n:").and_then(|w| w.parse::<usize>().ok()).filter(|w| *w <= 12);
-                let width = width.ok_or_else(|| tr!("unknown token {token}", token = format_args!("{{{token}}}")))?;
-                out += &format!("{n:0width$}");
-            }
-        }
-        rest = &rest[close + 1..];
-    }
-    Ok(out + rest)
+    Ok(pieces(pattern)?.into_iter().map(|p| match p {
+        Piece::Text(s) => s,
+        Piece::Name => stem.into(),
+        Piece::Number(None) => n.to_string(),
+        Piece::Number(Some(width)) => format!("{n:0width$}"),
+    }).collect())
 }
 
 pub fn undo(steps: &[Step]) -> Vec<Step> { steps.iter().map(|s| Step { from: s.to.clone(), to: s.from.clone() }).collect() }
