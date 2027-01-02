@@ -77,7 +77,7 @@ fn row(ui: &mut Ui, row: &mut Piece, start: &mut usize) {
                 for d in 1..=6 { if ui.selectable_label(*width == Some(d), tn("{n} digit", "{n} digits", d)).clicked() { *width = Some(d) } }
             });
         }
-        Piece::Name => {}
+        Piece::Name | Piece::Original => {}
     }
 }
 
