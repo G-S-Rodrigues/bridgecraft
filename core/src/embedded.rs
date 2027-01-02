@@ -66,7 +66,9 @@ pub fn of_jpg(path: &Path, side: u32) -> Option<Opened> {
     // One that reaches past the end was cut off: our decoder would fill it with gray.
     let whole = list.into_iter().filter(|(at, len)| at.checked_add(*len).is_some_and(|end| end as u64 <= in_file));
     let found = whole.filter_map(|(at, len)| looked_at(&mut r, at, len));
-    let best = found.filter(|f| f.size[0].max(f.size[1]) >= side && same_shape(f.size, size)).min_by_key(|f| f.size[0] as u64 * f.size[1] as u64)?;
+    // No camera puts a larger one behind its photo, and the memory bound counts the photo alone.
+    let fits = |f: &[u32; 2]| f[0] <= size[0] && f[1] <= size[1];
+    let best = found.filter(|f| f.size[0].max(f.size[1]) >= side && fits(&f.size) && same_shape(f.size, size)).min_by_key(|f| f.size[0] as u64 * f.size[1] as u64)?;
     let picture = contents(&mut r, &best)?;
     // A length that stops short of the end would leave the bottom gray.
     if !ends_as_a_jpeg(&picture) { return None }
@@ -314,6 +316,13 @@ mod tests {
         let (shown, whole) = (shown.get_pixel(100, 100).0, whole.get_pixel(100, 100).0);
         assert!(!near(&whole[..3], RED, 6), "the colours aren't changed at all: {whole:?}");
         assert!(near(&shown[..3], [whole[0], whole[1], whole[2]], 6), "{shown:?} for {whole:?}");
+    }
+
+    /// A camera's picture is never larger than its photo, and decoding one could take any amount of memory.
+    #[test]
+    fn a_larger_picture_than_the_photo_means_the_whole_photo() {
+        let (b, _) = with_inside(&plain(600, 400, GREEN), &[(LARGE, &plain(900, 600, RED))]);
+        assert_eq!(sized(&b, 500), None);
     }
 
     #[test]
