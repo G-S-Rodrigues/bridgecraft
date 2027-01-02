@@ -647,7 +647,6 @@ impl Thumbs {
     pub fn decoded(&self) -> Vec<(PathBuf, u32)> { self.queue.0.lock().unwrap().decoded.clone() }
 
     /// Lets go of the sheet's pictures of all photos but these, ready or waiting.
-    #[cfg_attr(not(test), allow(dead_code))] // the preview's window calls it
     pub fn keep_sheet(&mut self, keep: &[PathBuf]) {
         let gone = |key: &Key| key.1 == Want::Picture(SIDE) && !keep.contains(&key.0);
         let mut queue = self.queue.0.lock().unwrap();
@@ -657,9 +656,20 @@ impl Thumbs {
         self.slots.retain(|key, _| !gone(key));
     }
 
+    /// The photos whose sheet picture is ready or asked for, and those of them that still wait in line.
+    #[cfg(test)]
+    pub fn of_sheet(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let of = |key: &Key| (key.1 == Want::Picture(SIDE)).then(|| key.0.clone());
+        (self.slots.keys().filter_map(of).collect(), self.queue.0.lock().unwrap().new.iter().filter_map(|j| of(&j.key)).collect())
+    }
+
+    /// Whether this photo's sheet picture has arrived, or can't be made.
+    pub fn sheet_made(&self, path: &Path) -> bool {
+        self.slots.get(&(path.to_path_buf(), Want::Picture(SIDE))).is_some_and(|s| !matches!(s.pic, Pic::Loading))
+    }
+
     /// The small or large picture of this photo that is a texture already. Asks for nothing, makes none
     /// and doesn't count as use.
-    #[cfg_attr(not(test), allow(dead_code))] // the preview's window calls it
     pub fn ready(&self, path: &Path) -> Option<&TextureHandle> {
         let (_, key) = self.first_ready(path, [SHARP, THUMB, PREVIEW])?;
         if let Pic::Ready(t) = &self.slots.get(&key)?.pic { Some(t) } else { None }

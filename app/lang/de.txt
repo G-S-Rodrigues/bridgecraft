@@ -2856,3 +2856,15 @@ Für {n} Datei wurde kein ursprünglicher Name gefunden. Ihr jetziger Name wird 
 
 These files have this name already
 Diese Dateien haben diesen Namen schon
+
+Page {n} of {all}
+Seite {n} von {all}
+
+Previous page
+Vorherige Seite
+
+Next page
+Nächste Seite
+
+Can't be shown. Photos after it move up
+Kann nicht angezeigt werden. Die Fotos danach rücken auf

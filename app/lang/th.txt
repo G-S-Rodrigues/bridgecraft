@@ -2856,3 +2856,15 @@ No original name was found for {n} files. Their current name is used
 
 These files have this name already
 ไฟล์เหล่านี้มีชื่อนี้อยู่แล้ว
+
+Page {n} of {all}
+หน้า {n} จาก {all}
+
+Previous page
+หน้าก่อนหน้า
+
+Next page
+หน้าถัดไป
+
+Can't be shown. Photos after it move up
+แสดงไม่ได้ ภาพถ่ายถัดไปจะเลื่อนขึ้นมาแทน

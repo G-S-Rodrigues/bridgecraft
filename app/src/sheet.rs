@@ -1,26 +1,33 @@
 //! Tools > Contact sheet: the photos that are selected, or all that are shown, nine to a page of a
-//! PDF with their names, saved beside them.
+//! PDF with their names, saved beside them. Before that, the window shows the pages.
 use crate::act::Act;
 use crate::ahead;
 use crate::app::{Bridge, Dialog};
 use crate::cut_off;
 use crate::moving::{Answer, Doing};
-use crate::thumbs;
+use crate::thumbs::{self, Pic};
 use crate::dialogs::cancel;
 use crate::lang::{t, tn_spaced};
 use crate::text::file_name;
 use crate::theme::color;
 use crate::tr;
-use crate::widgets::first_few;
+use crate::widgets::{block, first_few};
 use bridgecraft_core::entry::{Entry, Kind};
-use bridgecraft_core::sheet::{for_decoding, make, save, unchanged, Letters, Made, Wanted, SIDE};
+use bridgecraft_core::sheet::{fitted, for_decoding, make, places, save, unchanged, Letters, Made, Wanted, PAGE, PER_PAGE, SIDE, SIZE};
 use bridgecraft_core::{background, files, fsutil, memory};
-use eframe::egui::{RichText, Ui};
+use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+use eframe::egui::{self, pos2, vec2, Align, Button, Color32, FontData, FontDefinitions, FontFamily, FontId, Key, Label, Margin, Rect, RichText, TextureHandle, TextureId, Ui};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 /// The name it is saved under, if that one is free.
 const NAME: &str = "Contact sheet.pdf";
+/// How wide the column beside the page is.
+const COLUMN: f32 = 280.0;
+/// How far a touchpad goes for one page, in points.
+const A_PAGE: f32 = 40.0;
+/// What egui calls the font of the names, and the family that it is alone in.
+const FONT: &str = "sheet";
 
 #[derive(Default)]
 pub struct Sheets {
@@ -31,10 +38,54 @@ pub struct Sheets {
     lacking: usize,
     /// A sheet that waits to hear about the photos it couldn't show, and the folder for it.
     asks: Option<(Made, PathBuf)>,
+    /// The pages have been drawn, so there is something to let go of once they are left.
+    pub open: bool,
+    /// The page in sight, from 0.
+    page: usize,
+    /// How far a touchpad has gone towards the next page.
+    wheel: f32,
+    /// The photos of the page in sight, and each name as the PDF has it, with where it starts.
+    lines: (Vec<PathBuf>, Vec<(String, [f32; 2])>),
+    /// The photos whose pictures are held on to.
+    kept: Vec<PathBuf>,
+}
+
+impl Sheets {
+    /// Whether it holds anything that only the preview needs.
+    #[cfg(test)]
+    pub fn holds_something(&self) -> bool { self.letters.is_some() || !self.counted.is_empty() || !self.lines.0.is_empty() || !self.kept.is_empty() }
 }
 
 /// How the job ended, if it did not fail.
 pub enum Sheet { Saved { path: PathBuf, photos: usize }, /** Some photos can't be shown: without them? */ Asks(Made) }
+
+/// The keys and the wheel that turn the pages.
+fn turn(sheet: &mut Sheets, ctx: &egui::Context, pages: usize) {
+    let last = pages - 1;
+    let mut page = sheet.page.min(last);
+    ctx.input(|i| for e in &i.events {
+        match e {
+            egui::Event::Key { key, pressed: true, modifiers, .. } if modifiers.is_none() => page = match key {
+                Key::ArrowRight | Key::ArrowDown | Key::PageDown => (page + 1).min(last),
+                Key::ArrowLeft | Key::ArrowUp | Key::PageUp => page.saturating_sub(1),
+                Key::Home => 0,
+                Key::End => last,
+                _ => page,
+            },
+            // With Ctrl the wheel makes things larger, which is not asked for here.
+            egui::Event::MouseWheel { unit, delta, modifiers, .. } if !modifiers.ctrl && !modifiers.command => {
+                // A notch of a mouse is one page. A touchpad sends points, many for one move.
+                let (gone, most) = if *unit == egui::MouseWheelUnit::Point { (delta.y, 1.0) } else { (delta.y * A_PAGE, f32::INFINITY) };
+                sheet.wheel += gone;
+                let pages = (sheet.wheel / A_PAGE).trunc().clamp(-most, most);
+                if pages != 0.0 { sheet.wheel = if most == 1.0 { 0.0 } else { sheet.wheel - pages * A_PAGE } }
+                page = page.saturating_add_signed(-pages as isize).min(last);
+            }
+            _ => {}
+        }
+    });
+    sheet.page = page;
+}
 
 /// Once saving has begun it is finished.
 fn save_sheet(made: Made, folder: &Path, stop: &AtomicBool) -> Result<Sheet, String> {
@@ -143,6 +194,127 @@ impl Bridge {
         if !self.message.is_empty() { ui.colored_label(color::REJECTED, &self.message); }
     }
 
+    /// The whole window while the sheet is looked at: one page, and beside it what is said about it.
+    pub fn sheet_screen(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        self.sheet.open = true;
+        let column = egui::Panel::right("sheet_column").frame(block(Margin::same(8))).exact_size(COLUMN).resizable(false).show_separator_line(false);
+        column.show(ui, |ui| self.sheet_box(ui, acts));
+        egui::CentralPanel::default().frame(block(Margin::same(8))).show(ui, |ui| self.sheet_pages(ui));
+    }
+
+    /// Lets go of what only the pages need. A sheet that waits for an answer stays.
+    pub fn leave_sheet(&mut self) {
+        self.thumbs.keep_sheet(&[]);
+        self.sheet = Sheets { asks: self.sheet.asks.take(), ..Default::default() };
+    }
+
+    fn sheet_pages(&mut self, ui: &mut Ui) {
+        // Nothing is loaded before all files are read. The column says why.
+        let photos: Vec<(PathBuf, bool)> = match self.sheet_waits() {
+            Some(_) => vec![],
+            None => self.sheet_photos().iter().map(|e| (e.path.clone(), e.online_only)).collect(),
+        };
+        let pages = photos.len().div_ceil(PER_PAGE);
+        if pages == 0 { return }
+        turn(&mut self.sheet, ui.ctx(), pages);
+        let all = ui.available_rect_before_wrap();
+        let bar = Rect::from_min_max(pos2(all.min.x, all.max.y - 28.0), all.max);
+        let middle = bar.center();
+        let button = |ui: &mut Ui, on: bool, x: f32, sign: &str, says: &str| {
+            ui.add_enabled_ui(on, |ui| ui.put(Rect::from_center_size(middle + vec2(x, 0.0), vec2(36.0, 24.0)), Button::new(sign)).on_hover_text(says).clicked()).inner
+        };
+        if button(ui, self.sheet.page > 0, -110.0, "<", t("Previous page")) { self.sheet.page -= 1 }
+        if button(ui, self.sheet.page + 1 < pages, 110.0, ">", t("Next page")) { self.sheet.page += 1 }
+        let page = self.sheet.page;
+        ui.put(Rect::from_center_size(middle, vec2(170.0, 24.0)), Label::new(tr!("Page {n} of {all}", n = page + 1, all = pages)));
+
+        let room = Rect::from_min_max(all.min, pos2(all.max.x, bar.min.y - 4.0));
+        let scale = (room.width() / PAGE[0]).min(room.height() / PAGE[1]);
+        let sheet = Rect::from_center_size(room.center(), vec2(PAGE[0], PAGE[1]) * scale);
+        ui.painter().rect_filled(sheet, 0.0, Color32::WHITE);
+        let of = |page: usize| &photos[(page * PER_PAGE).min(photos.len())..((page + 1) * PER_PAGE).min(photos.len())];
+        self.hold_pictures(page.checked_sub(1).map_or(&[], of), of(page), of(page + 1));
+        let there = self.draw_photos(ui, sheet, scale, of(page));
+        self.draw_names(ui, sheet, scale, of(page));
+        // Then the next page is on its way before it is turned to.
+        if there {
+            for (path, _) in of(page + 1).iter().filter(|p| !p.1) { self.thumbs.get(path, SIDE); }
+        }
+    }
+
+    /// Keeps the pictures of this page and of those beside it, and drops all others, also from the line.
+    fn hold_pictures(&mut self, before: &[(PathBuf, bool)], here: &[(PathBuf, bool)], next: &[(PathBuf, bool)]) {
+        let all: Vec<PathBuf> = before.iter().chain(here).chain(next).map(|p| p.0.clone()).collect();
+        if self.sheet.kept == all { return }
+        // Of the pages beside it only what is there already: the line is for the page in sight.
+        let keep: Vec<PathBuf> = all.iter().filter(|p| here.iter().any(|h| h.0 == **p) || self.thumbs.sheet_made(p)).cloned().collect();
+        self.thumbs.keep_sheet(&keep);
+        self.sheet.kept = all;
+    }
+
+    /// Whether every photo of the page has its picture, or never will.
+    fn draw_photos(&mut self, ui: &Ui, sheet: Rect, scale: f32, photos: &[(PathBuf, bool)]) -> bool {
+        let mut there = true;
+        let of = |t: &TextureHandle| (t.id(), t.resolution().map(|n| n as u32));
+        for (place, (path, online)) in places(photos.len()).iter().zip(photos) {
+            let [x, y, w, h] = place.picture;
+            let space = Rect::from_min_size(sheet.min + vec2(x, y) * scale, vec2(w, h) * scale);
+            // One that is online only is never read, so nothing is downloaded.
+            let (picture, failed): (Option<(TextureId, [u32; 2])>, bool) = if *online { (None, true) } else {
+                match self.thumbs.get(path, SIDE) {
+                    Pic::Ready(t) => (Some(of(t)), false),
+                    Pic::Failed => (None, true),
+                    // The grid's picture until the sheet's own is there.
+                    _ => { there = false; (self.thumbs.ready(path).map(of), false) }
+                }
+            };
+            if let Some((id, size)) = picture {
+                let [x, y, w, h] = fitted(size, [space.width(), space.height()]);
+                ui.painter().image(id, Rect::from_min_size(space.min + vec2(x, y), vec2(w, h)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            }
+            if failed {
+                let gray = Color32::from_gray(110);
+                let mut words = egui::text::LayoutJob::simple(t("Can't be shown. Photos after it move up").into(), FontId::proportional(12.0), gray, space.width());
+                words.halign = Align::Center;
+                let words = ui.painter().layout_job(words);
+                ui.painter().galley(pos2(space.center().x, space.center().y - words.size().y / 2.0), words, gray);
+            }
+        }
+        there
+    }
+
+    /// The names below the photos, in the PDF's own font, cut and placed as it has them.
+    fn draw_names(&mut self, ui: &Ui, sheet: Rect, scale: f32, photos: &[(PathBuf, bool)]) {
+        let Some(letters) = &self.sheet.letters else { return };
+        let family = FontFamily::Name(FONT.into());
+        // It is there from the frame after it was given.
+        if !ui.ctx().fonts(|f| f.definitions().families.contains_key(&family)) {
+            let into = || vec![InsertFontFamily { family: family.clone(), priority: FontPriority::Highest }];
+            ui.ctx().add_font(FontInsert::new(FONT, FontData::from_owned(letters.font().to_vec()), into()));
+            // The box that stands for a letter the font lacks, from egui's own fonts.
+            if letters.lacks("□") {
+                let lowest = vec![InsertFontFamily { family: family.clone(), priority: FontPriority::Lowest }];
+                if let Some(data) = FontDefinitions::default().font_data.get("Hack") { ui.ctx().add_font(FontInsert::new("sheet-box", (**data).clone(), lowest)) }
+            }
+            ui.ctx().request_repaint();
+            return;
+        }
+        if !self.sheet.lines.0.iter().eq(photos.iter().map(|p| &p.0)) {
+            let line = |(n, (path, _)): (usize, &(PathBuf, bool))| {
+                let (name, start) = letters.line(n, &path.file_stem().unwrap_or_default().to_string_lossy());
+                // egui would show letters that the PDF doesn't have.
+                (name.chars().map(|c| if letters.lacks(c.encode_utf8(&mut [0; 4])) { '□' } else { c }).collect(), start)
+            };
+            self.sheet.lines = (photos.iter().map(|p| p.0.clone()).collect(), photos.iter().enumerate().map(line).collect());
+        }
+        for (name, [x, y]) in &self.sheet.lines.1 {
+            let words = ui.painter().layout_no_wrap(name.clone(), FontId::new(SIZE * scale, family.clone()), Color32::BLACK);
+            // The line it stands on is where the PDF has it.
+            let baseline = words.rows.first().and_then(|r| r.row.glyphs.first().map(|g| r.pos.y + g.pos.y)).unwrap_or(0.0);
+            ui.painter().galley(sheet.min + vec2(*x, *y) * scale - vec2(0.0, baseline), words, Color32::BLACK);
+        }
+    }
+
     pub fn sheet_box(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let picked = self.files.selection().next().is_some();
         let meant = (0..self.files.shown.len()).filter_map(|i| self.files.at(i)).filter(|e| !picked || self.files.selected.contains(&e.path));
@@ -171,7 +343,7 @@ impl Bridge {
         if let Some(why) = &waits { ui.colored_label(color::GOLD, why); }
         ui.horizontal(|ui| {
             if n > 0 && waits.is_none() && ui.button(t("Save contact sheet")).clicked() { acts.push(Act::MakeSheet) }
-            cancel(ui, acts);
+            if ui.button(t("Back")).clicked() { acts.push(Act::Ask(Dialog::None)) }
         });
         if !self.message.is_empty() { ui.colored_label(color::REJECTED, &self.message); }
     }

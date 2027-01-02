@@ -391,8 +391,8 @@ impl Bridge {
         self.look.reveal = true;
         self.review = false;
         self.message.clear();
-        // The question about the rejects was about the place that is left.
-        if self.forms.dialog == Dialog::Rejects { self.forms.dialog = Dialog::None }
+        // The question about the rejects was about the place that is left, and so was the contact sheet.
+        if matches!(self.forms.dialog, Dialog::Rejects | Dialog::Sheet) { self.forms.dialog = Dialog::None }
         self.forms.rejects.clear();
         // There is nothing to put on a map or a timeline there.
         if self.at_computer() && matches!(self.look.view, View::Map | View::Timeline) { self.set_view(View::Thumbnails) }
@@ -528,7 +528,7 @@ impl Bridge {
         let mut acts = Vec::new();
         if self.in_room() { self.room_keys(&ctx, &mut acts) } else { self.keys(&ctx, &mut acts) }
         if !self.is_close_up() || self.in_room() { self.leave_closeup() }
-        if self.in_room() { self.room_screen(ui, &mut acts) } else if self.review { self.review_screen(ui, &mut acts) } else { self.panels(ui, &mut acts) }
+        if self.in_room() { self.room_screen(ui, &mut acts) } else if self.forms.dialog == Dialog::Sheet { self.sheet_screen(ui, &mut acts) } else if self.review { self.review_screen(ui, &mut acts) } else { self.panels(ui, &mut acts) }
         // A room stays with the photos it was opened with.
         if !self.in_room() { self.drops(&ctx, &mut acts) }
         self.dialogs(&ctx, &mut acts);
@@ -536,6 +536,8 @@ impl Bridge {
         let on_screen = std::mem::take(&mut self.look.on_screen);
         if !self.is_all_read() { self.tagger.read_first(on_screen) }
         for a in acts { self.act(a) }
+        // However the pages were left.
+        if self.sheet.open && (self.forms.dialog != Dialog::Sheet || self.in_room()) { self.leave_sheet() }
         self.fill_screen(&ctx);
     }
 }

@@ -19,7 +19,8 @@ impl Bridge {
         // A number typed in the rename window is saved once the window is gone.
         if self.forms.dialog != Dialog::Rename { self.keep_number() }
         let title = match self.forms.dialog {
-            Dialog::None => return,
+            // The contact sheet has the whole window, which `frame` draws.
+            Dialog::None | Dialog::Sheet => return,
             Dialog::Rename => t("Rename files").into(),
             Dialog::PutBack => cut_off::title(self.cut_off_here()).into(),
             Dialog::NewFolder => t("New folder").into(),
@@ -37,7 +38,7 @@ impl Bridge {
             Dialog::Duplicates => t("Find duplicates").into(),
             Dialog::Sharing => t("Check before sharing").into(),
             Dialog::Colors => t("Shared color settings").into(),
-            Dialog::Sheet | Dialog::SheetGaps => t("Contact sheet").into(),
+            Dialog::SheetGaps => t("Contact sheet").into(),
             Dialog::AddApp => t("Add an app to \"Open in\"").into(),
         };
         let mut open = true;
@@ -66,7 +67,6 @@ impl Bridge {
                 Dialog::Duplicates => self.duplicates_box(ui, acts),
                 Dialog::Sharing => self.sharing_box(ui, acts),
                 Dialog::Colors => self.colors_box(ui, acts),
-                Dialog::Sheet => self.sheet_box(ui, acts),
                 Dialog::SheetGaps => self.gaps_box(ui, acts),
                 Dialog::AddApp => self.app_box(ui, acts),
                 _ => keys_box(ui),

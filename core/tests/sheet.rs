@@ -188,6 +188,33 @@ fn names_stand_below_their_photos() {
     assert_eq!(read, wanted);
 }
 
+/// The window writes the names where `line` says, so the PDF has to have them there.
+#[test]
+fn a_name_is_placed_once() {
+    let long: String = ('a'..='z').cycle().take(80).collect();
+    let names = ["a", "IMG_0412", "b c", "São João", &long, "d", "e", "f", "g"];
+    let pdf = sheet(&names);
+    let all = objects(&pdf);
+    let table = text_table(&all);
+    let content = all.values().find(|o| find(o, " Do\n").is_some()).expect("the page's content");
+    let (mut written, mut words) = (vec![], Vec::<String>::new());
+    let mut at = [0.0_f32; 2];
+    for token in tokens(parts(content).1) {
+        match token {
+            Token::Text(t) => written.push((t.chunks(2).map(|g| table[&u16::from_be_bytes([g[0], g[1]])]).collect::<String>(), at)),
+            Token::Word(w) if w == "Td" => at = std::array::from_fn(|i| words[words.len() - 2 + i].parse().unwrap()),
+            Token::Word(w) => words.push(w),
+        }
+    }
+    assert_eq!(written.len(), names.len());
+    let letters = letters();
+    for (n, (name, (text, [x, y]))) in names.iter().zip(written).enumerate() {
+        let (line, start) = letters.line(n, name);
+        assert_eq!(line, text);
+        assert!((start[0] - x).abs() < 0.01 && (PAGE[1] - start[1] - y).abs() < 0.01, "{n}: {start:?} for {x} {y}");
+    }
+}
+
 /// The photos and the names on the page, against the places measured on the owner's own contact
 /// sheet, which count from the page's bottom. A 3:2 photo keeps its true proportions.
 #[test]
