@@ -2743,3 +2743,72 @@ Hide right panels
 
 Show right panels
 右のパネルを表示
+
+the font for the names can't be read
+名前に使うフォントを読み込めません
+
+No contact sheet was saved: {why}
+コンタクトシートは保存されませんでした: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+コンタクトシートの作成中に {name} が変更されました。何も保存されていません。もう一度お試しください。
+
+Stopped. No contact sheet was saved
+停止しました。コンタクトシートは保存されていません
+
+Contact sheet…
+コンタクトシート…
+
+Contact sheet
+コンタクトシート
+
+{n} pages
+{n} ページ
+
+{photos} on {pages}
+{photos}、{pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+この場所には写真が {n} 枚あります。ほかの写真は選択されていないか、表示されていません。
+
+{n} names have letters that will be shown as boxes
+{n} 件の名前に、四角で表示される文字があります
+
+{n} files that aren't photos are left out
+写真ではないファイル {n} 件は含まれません
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} 個のフォルダーを開けなかったため、その中の写真は含まれません
+
+It is saved in “{folder}” as “{name}”
+「{folder}」に「{name}」として保存されます
+
+Not all folders were read. Refresh reads them
+一部のフォルダーはまだ読み込まれていません。「更新」で読み込みます
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+ファイルを読み込み直しています。少し待ってからもう一度お試しください。変わらない場合は更新してください
+
+Save contact sheet
+コンタクトシートを保存
+
+The contact sheet is still being made. Try again in a moment.
+コンタクトシートをまだ作成中です。少し待ってからもう一度お試しください。
+
+Stop the contact sheet
+コンタクトシートを停止
+
+Contact sheet: {done} of {n} photos
+コンタクトシート: 写真 {done}/{n} 枚
+
+No contact sheet was saved
+コンタクトシートは保存されませんでした
+
+Saved {photos} on {pages} in “{name}”
+{photos}、{pages}を「{name}」に保存しました
+
+{n} photos can't be shown
+{n} 枚の写真を表示できません
+
+Save without them
+それらを除いて保存

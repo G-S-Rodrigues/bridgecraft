@@ -2742,3 +2742,72 @@ Sağ panelleri gizle
 
 Show right panels
 Sağ panelleri göster
+
+the font for the names can't be read
+adların yazı tipi okunamıyor
+
+No contact sheet was saved: {why}
+Kontak baskı kaydedilmedi: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+Kontak baskı hazırlanırken {name} değişti. Hiçbir şey kaydedilmedi. Yeniden deneyin.
+
+Stopped. No contact sheet was saved
+Durduruldu. Kontak baskı kaydedilmedi
+
+Contact sheet…
+Kontak baskı…
+
+Contact sheet
+Kontak baskı
+
+{n} pages
+{n} sayfa | {n} sayfa
+
+{photos} on {pages}
+{pages} içinde {photos}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Burada {n} fotoğraf var. Diğerleri seçili değil veya gösterilmiyor. | Burada {n} fotoğraf var. Diğerleri seçili değil veya gösterilmiyor.
+
+{n} names have letters that will be shown as boxes
+{n} adda kutu olarak görünecek harfler var | {n} adda kutu olarak görünecek harfler var
+
+{n} files that aren't photos are left out
+Fotoğraf olmayan {n} dosya dışarıda bırakıldı | Fotoğraf olmayan {n} dosya dışarıda bırakıldı
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} klasör açılamadı, bu yüzden içindeki fotoğraflar yok | {n} klasör açılamadı, bu yüzden içlerindeki fotoğraflar yok
+
+It is saved in “{folder}” as “{name}”
+“{folder}” içine “{name}” olarak kaydedilir
+
+Not all folders were read. Refresh reads them
+Tüm klasörler okunmadı. Yenile onları okur
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Dosyalar yeniden okunuyor. Biraz sonra tekrar deneyin veya böyle kalırsa yenileyin
+
+Save contact sheet
+Kontak baskıyı kaydet
+
+The contact sheet is still being made. Try again in a moment.
+Kontak baskı hâlâ hazırlanıyor. Biraz sonra tekrar deneyin.
+
+Stop the contact sheet
+Kontak baskıyı durdur
+
+Contact sheet: {done} of {n} photos
+Kontak baskı: {done}/{n} fotoğraf | Kontak baskı: {done}/{n} fotoğraf
+
+No contact sheet was saved
+Kontak baskı kaydedilmedi
+
+Saved {photos} on {pages} in “{name}”
+{pages} içinde {photos} “{name}” olarak kaydedildi
+
+{n} photos can't be shown
+{n} fotoğraf gösterilemiyor | {n} fotoğraf gösterilemiyor
+
+Save without them
+Onlar olmadan kaydet

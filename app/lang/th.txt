@@ -2742,3 +2742,72 @@ Hide right panels
 
 Show right panels
 แสดงแผงด้านขวา
+
+the font for the names can't be read
+อ่านแบบอักษรสำหรับชื่อไม่ได้
+
+No contact sheet was saved: {why}
+ไม่ได้บันทึกแผ่นรวมภาพ: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} เปลี่ยนไประหว่างสร้างแผ่นรวมภาพ ไม่ได้บันทึกสิ่งใด ลองอีกครั้ง
+
+Stopped. No contact sheet was saved
+หยุดแล้ว ไม่ได้บันทึกแผ่นรวมภาพ
+
+Contact sheet…
+แผ่นรวมภาพ…
+
+Contact sheet
+แผ่นรวมภาพ
+
+{n} pages
+{n} หน้า
+
+{photos} on {pages}
+{photos} บน {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+ที่นี่มีภาพถ่าย {n} ภาพ ภาพอื่นไม่ได้เลือกหรือไม่ได้แสดงอยู่
+
+{n} names have letters that will be shown as boxes
+มี {n} ชื่อที่มีตัวอักษรซึ่งจะแสดงเป็นกล่องสี่เหลี่ยม
+
+{n} files that aren't photos are left out
+ไม่รวมไฟล์ {n} ไฟล์ที่ไม่ใช่ภาพถ่าย
+
+{n} folders couldn't be opened, so their photos aren't in it
+เปิด {n} โฟลเดอร์ไม่ได้ ภาพในโฟลเดอร์เหล่านั้นจึงไม่ได้รวมอยู่
+
+It is saved in “{folder}” as “{name}”
+จะบันทึกใน “{folder}” ในชื่อ “{name}”
+
+Not all folders were read. Refresh reads them
+ยังอ่านโฟลเดอร์ไม่ครบ รีเฟรชเพื่ออ่าน
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+กำลังอ่านไฟล์อีกครั้ง ลองใหม่ในอีกสักครู่ หรือรีเฟรชหากยังเป็นเช่นนี้
+
+Save contact sheet
+บันทึกแผ่นรวมภาพ
+
+The contact sheet is still being made. Try again in a moment.
+ยังสร้างแผ่นรวมภาพอยู่ ลองใหม่ในอีกสักครู่
+
+Stop the contact sheet
+หยุดแผ่นรวมภาพ
+
+Contact sheet: {done} of {n} photos
+แผ่นรวมภาพ: {done} จาก {n} ภาพ
+
+No contact sheet was saved
+ไม่ได้บันทึกแผ่นรวมภาพ
+
+Saved {photos} on {pages} in “{name}”
+บันทึก {photos} บน {pages} ไว้ใน “{name}” แล้ว
+
+{n} photos can't be shown
+แสดงภาพถ่าย {n} ภาพไม่ได้
+
+Save without them
+บันทึกโดยไม่รวมภาพเหล่านั้น

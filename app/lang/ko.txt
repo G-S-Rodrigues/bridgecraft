@@ -2743,3 +2743,72 @@ Hide right panels
 
 Show right panels
 오른쪽 패널 보기
+
+the font for the names can't be read
+이름에 쓸 글꼴을 읽을 수 없습니다
+
+No contact sheet was saved: {why}
+밀착 인화지를 저장하지 못했습니다: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+밀착 인화지를 만드는 동안 {name}이(가) 변경되었습니다. 아무것도 저장되지 않았습니다. 다시 시도해 주세요.
+
+Stopped. No contact sheet was saved
+중지했습니다. 밀착 인화지는 저장되지 않았습니다
+
+Contact sheet…
+밀착 인화지…
+
+Contact sheet
+밀착 인화지
+
+{n} pages
+{n}페이지
+
+{photos} on {pages}
+{photos}, {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+이 위치에는 사진이 {n}장 있습니다. 나머지는 선택되지 않았거나 표시되지 않았습니다.
+
+{n} names have letters that will be shown as boxes
+이름 {n}개에 네모로 표시될 글자가 있습니다
+
+{n} files that aren't photos are left out
+사진이 아닌 파일 {n}개는 제외됩니다
+
+{n} folders couldn't be opened, so their photos aren't in it
+폴더 {n}개를 열 수 없어 그 안의 사진은 포함되지 않습니다
+
+It is saved in “{folder}” as “{name}”
+“{folder}”에 “{name}”(으)로 저장됩니다
+
+Not all folders were read. Refresh reads them
+모든 폴더를 읽지는 않았습니다. 새로 고침하면 읽습니다
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+파일을 다시 읽는 중입니다. 잠시 후 다시 시도하거나, 계속 그러면 새로 고침하세요
+
+Save contact sheet
+밀착 인화지 저장
+
+The contact sheet is still being made. Try again in a moment.
+밀착 인화지를 아직 만드는 중입니다. 잠시 후 다시 시도하세요.
+
+Stop the contact sheet
+밀착 인화지 중지
+
+Contact sheet: {done} of {n} photos
+밀착 인화지: 사진 {done}/{n}장
+
+No contact sheet was saved
+밀착 인화지를 저장하지 못했습니다
+
+Saved {photos} on {pages} in “{name}”
+{photos}, {pages}를 “{name}”에 저장했습니다
+
+{n} photos can't be shown
+사진 {n}장을 표시할 수 없습니다
+
+Save without them
+해당 사진 없이 저장

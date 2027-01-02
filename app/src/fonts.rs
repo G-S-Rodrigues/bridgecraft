@@ -34,7 +34,7 @@ fn script(code: &str) -> Option<Script> {
 }
 
 /// Where this system keeps its fonts. Linux has them in folders by maker.
-fn folders() -> Vec<PathBuf> {
+pub(crate) fn folders() -> Vec<PathBuf> {
     if cfg!(windows) { return vec![std::env::var_os("WINDIR").map_or_else(|| r"C:\Windows".into(), PathBuf::from).join("Fonts")] }
     if cfg!(target_os = "linux") { return vec!["/usr/share/fonts".into(), "/run/host/fonts".into(), "/usr/local/share/fonts".into()] }
     vec![]

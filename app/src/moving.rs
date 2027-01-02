@@ -5,6 +5,7 @@ use crate::app::{Bridge, Dialog};
 use crate::dialogs::cancel;
 use crate::lang::{fill, t, tn};
 use crate::renaming::{Named, Problem};
+use crate::sheet::Sheet;
 use crate::tr;
 use crate::opening::away;
 use crate::trash::Cleared;
@@ -21,10 +22,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// What the thread came back with.
-pub(crate) enum Answer { /** Names are taken: what now? */ Asks(Plan), Did(Done), /** The rejects of a folder are in the trash. */ Cleared(Cleared), /** Original names are written, or not all of them. */ Named(Named) }
+pub(crate) enum Answer { /** Names are taken: what now? */ Asks(Plan), Did(Done), /** The rejects of a folder are in the trash. */ Cleared(Cleared), /** Original names are written, or not all of them. */ Named(Named), /** How the contact sheet ended. */ Sheet(Result<Sheet, String>) }
 /// What the thread is at, for the words about it.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Doing { Move, Back, Copy, /** Writing the original names, before a rename. */ Names }
+pub(crate) enum Doing { Move, Back, Copy, /** Writing the original names, before a rename. */ Names, /** A contact sheet, which moves nothing but reads every photo. */ Sheet }
 struct Going { to: PathBuf, total: usize, doing: Doing, count: Arc<AtomicUsize>, stop: Arc<AtomicBool>, answer: Receiver<Answer>, /** Someone tried to close the window since it began. */ was_closing: bool }
 
 #[derive(Default)]
@@ -38,10 +39,19 @@ impl Moving {
     pub fn is_busy(&self) -> bool { self.going.is_some() }
     /// Whether the original names are being written.
     pub fn writes_names(&self) -> bool { self.going.as_ref().is_some_and(|g| g.doing == Doing::Names) }
+    fn doing(&self) -> Option<Doing> { self.going.as_ref().map(|g| g.doing) }
     /// Why something else can't be done now.
-    pub fn busy_words(&self) -> &'static str { if self.writes_names() { t("Original names are still being written. Try again in a moment.") } else { t("Files are still being moved. Try again in a moment.") } }
+    pub fn busy_words(&self) -> &'static str {
+        match self.doing() {
+            Some(Doing::Names) => t("Original names are still being written. Try again in a moment."),
+            Some(Doing::Sheet) => t("The contact sheet is still being made. Try again in a moment."),
+            _ => t("Files are still being moved. Try again in a moment."),
+        }
+    }
     /// What the button that stops it says.
-    pub fn stop_words(&self) -> &'static str { if self.writes_names() { t("Stop writing original names") } else { t("Stop moving files") } }
+    pub fn stop_words(&self) -> &'static str {
+        match self.doing() { Some(Doing::Names) => t("Stop writing original names"), Some(Doing::Sheet) => t("Stop the contact sheet"), _ => t("Stop moving files") }
+    }
     /// Whether closing the window has to wait. Only once for each move: who closes it again means it,
     /// and from then on it stops.
     pub fn holds_closing(&mut self) -> bool {
@@ -54,11 +64,13 @@ impl Moving {
     pub fn text(&self) -> Option<String> {
         let g = self.going.as_ref()?;
         if g.stop.load(SeqCst) { return Some(t("Stopping after this file…").into()) }
+        // The sheet counts what is done, the others the file they are at.
+        if g.doing == Doing::Sheet { return Some(fill(&tn("Contact sheet: {done} of {n} photo", "Contact sheet: {done} of {n} photos", g.total), &[("done", &g.count.load(SeqCst).to_string())])) }
         let (done, all) = ((g.count.load(SeqCst) + 1).min(g.total), g.total);
         Some(match g.doing {
             Doing::Copy => tr!("Copying {done} of {all}…", done, all),
             Doing::Names => tr!("Writing original names, {done} of {all}…", done, all),
-            Doing::Move | Doing::Back => tr!("Moving {done} of {all}…", done, all),
+            Doing::Move | Doing::Back | Doing::Sheet => tr!("Moving {done} of {all}…", done, all),
         })
     }
 }
@@ -117,6 +129,7 @@ impl Bridge {
         let answer = match background::wait(&g.answer, wait) {
             Err(RecvTimeoutError::Timeout) => return self.ctx.request_repaint_after(AGAIN),
             Err(RecvTimeoutError::Disconnected) if g.doing == Doing::Names => Answer::Named(Named { problem: Some(Problem::Lost), ..Default::default() }),
+            Err(RecvTimeoutError::Disconnected) if g.doing == Doing::Sheet => Answer::Sheet(Err(t("No contact sheet was saved").into())),
             Err(RecvTimeoutError::Disconnected) => Answer::Did(Done { problems: vec![t("BridgeCraft stopped halfway. Look in both folders to see what is where").into()], ..Default::default() }),
             Ok(a) => a,
         };
@@ -126,6 +139,7 @@ impl Bridge {
             Answer::Did(done) => self.after_moving(&g, done),
             Answer::Cleared(done) => self.after_clearing_rejects(done),
             Answer::Named(named) => self.after_names(named, g.stop.load(SeqCst)),
+            Answer::Sheet(ended) => self.after_sheet(g.to, ended),
         }
     }
 

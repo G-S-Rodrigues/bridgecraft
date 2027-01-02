@@ -2742,3 +2742,72 @@ Sembunyikan panel kanan
 
 Show right panels
 Tampilkan panel kanan
+
+the font for the names can't be read
+font untuk nama tidak dapat dibaca
+
+No contact sheet was saved: {why}
+Lembar kontak tidak disimpan: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} berubah saat lembar kontak dibuat. Tidak ada yang disimpan. Coba lagi.
+
+Stopped. No contact sheet was saved
+Dihentikan. Lembar kontak tidak disimpan
+
+Contact sheet…
+Lembar kontak…
+
+Contact sheet
+Lembar kontak
+
+{n} pages
+{n} halaman
+
+{photos} on {pages}
+{photos} pada {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Tempat ini berisi {n} foto. Yang lain tidak dipilih atau tidak ditampilkan.
+
+{n} names have letters that will be shown as boxes
+{n} nama memiliki huruf yang akan tampil sebagai kotak
+
+{n} files that aren't photos are left out
+{n} file yang bukan foto tidak disertakan
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} folder tidak dapat dibuka, jadi fotonya tidak disertakan
+
+It is saved in “{folder}” as “{name}”
+Disimpan di “{folder}” sebagai “{name}”
+
+Not all folders were read. Refresh reads them
+Belum semua folder dibaca. Segarkan untuk membacanya
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+File sedang dibaca lagi. Coba sebentar lagi, atau segarkan jika tetap begitu
+
+Save contact sheet
+Simpan lembar kontak
+
+The contact sheet is still being made. Try again in a moment.
+Lembar kontak masih dibuat. Coba sebentar lagi.
+
+Stop the contact sheet
+Hentikan lembar kontak
+
+Contact sheet: {done} of {n} photos
+Lembar kontak: {done} dari {n} foto
+
+No contact sheet was saved
+Lembar kontak tidak disimpan
+
+Saved {photos} on {pages} in “{name}”
+{photos} pada {pages} disimpan di “{name}”
+
+{n} photos can't be shown
+{n} foto tidak dapat ditampilkan
+
+Save without them
+Simpan tanpa foto tersebut

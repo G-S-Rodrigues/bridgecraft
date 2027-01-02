@@ -2743,3 +2743,72 @@ Hide right panels
 
 Show right panels
 显示右侧面板
+
+the font for the names can't be read
+无法读取名称所用的字体
+
+No contact sheet was saved: {why}
+未保存联系表：{why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+制作联系表期间 {name} 发生了变化。未保存任何内容。请重试。
+
+Stopped. No contact sheet was saved
+已停止。未保存联系表
+
+Contact sheet…
+联系表…
+
+Contact sheet
+联系表
+
+{n} pages
+{n} 页
+
+{photos} on {pages}
+{photos}，共 {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+此处有 {n} 张照片。其余照片未被选中或未显示。
+
+{n} names have letters that will be shown as boxes
+{n} 个名称中有些字符将显示为方框
+
+{n} files that aren't photos are left out
+有 {n} 个非照片文件未包含在内
+
+{n} folders couldn't be opened, so their photos aren't in it
+有 {n} 个文件夹无法打开，因此其中的照片未包含在内
+
+It is saved in “{folder}” as “{name}”
+将在“{folder}”中保存为“{name}”
+
+Not all folders were read. Refresh reads them
+并非所有文件夹都已读取。刷新可读取它们
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+正在重新读取文件。请稍后再试，如果一直如此，请刷新
+
+Save contact sheet
+保存联系表
+
+The contact sheet is still being made. Try again in a moment.
+仍在制作联系表。请稍后再试。
+
+Stop the contact sheet
+停止制作联系表
+
+Contact sheet: {done} of {n} photos
+联系表：{done}/{n} 张照片
+
+No contact sheet was saved
+未保存联系表
+
+Saved {photos} on {pages} in “{name}”
+已将 {photos}（共 {pages}）保存到“{name}”
+
+{n} photos can't be shown
+有 {n} 张照片无法显示
+
+Save without them
+不含这些照片保存

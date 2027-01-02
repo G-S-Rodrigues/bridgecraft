@@ -104,19 +104,24 @@ pub fn pixels(path: &Path) -> io::Result<Option<u64>> {
 
 /// A JPEG of at most `most` bytes: smaller if need be. See-through parts become white.
 pub fn jpeg(mut img: RgbaImage, most: usize) -> Result<Vec<u8>, String> {
-    const QUALITY: u8 = 85;
     loop {
-        let flat = image::RgbImage::from_fn(img.width(), img.height(), |x, y| {
-            let [r, g, b, a] = img.get_pixel(x, y).0.map(u32::from);
-            image::Rgb([r, g, b].map(|c| ((c * a + 255 * (255 - a)) / 255) as u8))
-        });
-        let mut out = vec![];
-        flat.write_with_encoder(JpegEncoder::new_with_quality(&mut out, QUALITY)).map_err(|e| e.to_string())?;
+        let out = flat_jpeg(&img, 85)?;
         if out.len() <= most { return Ok(out) }
         let side = img.width().max(img.height()) * 3 / 4;
         if side == 0 { return Err(t("the picture can't be made small enough").into()) }
         img = DynamicImage::from(img).thumbnail(side, side).to_rgba8();
     }
+}
+
+/// A JPEG of this quality, with see-through parts white.
+pub fn flat_jpeg(img: &RgbaImage, quality: u8) -> Result<Vec<u8>, String> {
+    let flat = image::RgbImage::from_fn(img.width(), img.height(), |x, y| {
+        let [r, g, b, a] = img.get_pixel(x, y).0.map(u32::from);
+        image::Rgb([r, g, b].map(|c| ((c * a + 255 * (255 - a)) / 255) as u8))
+    });
+    let mut out = vec![];
+    flat.write_with_encoder(JpegEncoder::new_with_quality(&mut out, quality)).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 /// A small file can claim to be a huge picture. Past either of these, we don't try.

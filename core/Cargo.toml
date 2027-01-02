@@ -15,9 +15,12 @@ jiff = "1"
 kamadak-exif = "0.6"
 # What `image` uses for colours as well.
 moxcms = "0.8"
+# The contact sheet: a PDF, with only the letters of its font that are used.
+pdf-writer = "0.16"
 roxmltree = "0.21.3"
 # The letters of a font. egui draws with it too.
 skrifa = "0.49"
+subsetter = { version = "0.2.6", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 web-time = "1.1" # the standard library, except in a browser

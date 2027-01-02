@@ -2742,3 +2742,72 @@ Hide right panels
 
 Show right panels
 ສະແດງແຜງດ້ານຂວາ
+
+the font for the names can't be read
+ອ່ານຕົວອັກສອນສຳລັບຊື່ບໍ່ໄດ້
+
+No contact sheet was saved: {why}
+ບໍ່ໄດ້ບັນທຶກແຜ່ນລວມຮູບ: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} ມີການປ່ຽນແປງໃນຂະນະທີ່ສ້າງແຜ່ນລວມຮູບ. ບໍ່ໄດ້ບັນທຶກຫຍັງ. ລອງໃໝ່.
+
+Stopped. No contact sheet was saved
+ຢຸດແລ້ວ. ບໍ່ໄດ້ບັນທຶກແຜ່ນລວມຮູບ
+
+Contact sheet…
+ແຜ່ນລວມຮູບ…
+
+Contact sheet
+ແຜ່ນລວມຮູບ
+
+{n} pages
+{n} ໜ້າ
+
+{photos} on {pages}
+{photos} ໃນ {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+ບ່ອນນີ້ມີ {n} ຮູບ. ຮູບອື່ນບໍ່ໄດ້ຖືກເລືອກ ຫຼື ບໍ່ໄດ້ສະແດງ.
+
+{n} names have letters that will be shown as boxes
+{n} ຊື່ມີຕົວອັກສອນທີ່ຈະສະແດງເປັນກ່ອງ
+
+{n} files that aren't photos are left out
+{n} ໄຟລ໌ທີ່ບໍ່ແມ່ນຮູບຈະຖືກເວັ້ນໄວ້
+
+{n} folders couldn't be opened, so their photos aren't in it
+ເປີດ {n} ໂຟນເດີບໍ່ໄດ້, ດັ່ງນັ້ນຮູບໃນນັ້ນຈຶ່ງບໍ່ໄດ້ລວມຢູ່
+
+It is saved in “{folder}” as “{name}”
+ຈະບັນທຶກໃນ “{folder}” ໃນຊື່ “{name}”
+
+Not all folders were read. Refresh reads them
+ຍັງອ່ານໂຟນເດີບໍ່ຄົບ. ການໂຫຼດຄືນໃໝ່ຈະອ່ານພວກມັນ
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+ກຳລັງອ່ານໄຟລ໌ຄືນໃໝ່. ລອງໃໝ່ໃນອີກຈັກໜ້ອຍ, ຫຼື ໂຫຼດຄືນໃໝ່ຖ້າຍັງເປັນແບບນີ້
+
+Save contact sheet
+ບັນທຶກແຜ່ນລວມຮູບ
+
+The contact sheet is still being made. Try again in a moment.
+ຍັງກຳລັງສ້າງແຜ່ນລວມຮູບຢູ່. ລອງໃໝ່ໃນອີກຈັກໜ້ອຍ.
+
+Stop the contact sheet
+ຢຸດແຜ່ນລວມຮູບ
+
+Contact sheet: {done} of {n} photos
+ແຜ່ນລວມຮູບ: {done} ຈາກ {n} ຮູບ
+
+No contact sheet was saved
+ບໍ່ໄດ້ບັນທຶກແຜ່ນລວມຮູບ
+
+Saved {photos} on {pages} in “{name}”
+ບັນທຶກ {photos} ໃນ {pages} ໄວ້ໃນ “{name}” ແລ້ວ
+
+{n} photos can't be shown
+ບໍ່ສາມາດສະແດງ {n} ຮູບ
+
+Save without them
+ບັນທຶກໂດຍບໍ່ລວມຮູບເຫຼົ່ານັ້ນ

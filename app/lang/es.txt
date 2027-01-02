@@ -2742,3 +2742,72 @@ Ocultar los paneles de la derecha
 
 Show right panels
 Mostrar los paneles de la derecha
+
+the font for the names can't be read
+no se puede leer la tipografía de los nombres
+
+No contact sheet was saved: {why}
+No se guardó ninguna hoja de contactos: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} cambió mientras se creaba la hoja de contactos. No se guardó nada. Inténtelo de nuevo.
+
+Stopped. No contact sheet was saved
+Detenido. No se guardó ninguna hoja de contactos
+
+Contact sheet…
+Hoja de contactos…
+
+Contact sheet
+Hoja de contactos
+
+{n} pages
+{n} página | {n} páginas
+
+{photos} on {pages}
+{photos} en {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Aquí hay {n} foto. Las demás no están seleccionadas o no se muestran. | Aquí hay {n} fotos. Las demás no están seleccionadas o no se muestran.
+
+{n} names have letters that will be shown as boxes
+{n} nombre tiene letras que se verán como recuadros | {n} nombres tienen letras que se verán como recuadros
+
+{n} files that aren't photos are left out
+Se omite {n} archivo que no es una foto | Se omiten {n} archivos que no son fotos
+
+{n} folders couldn't be opened, so their photos aren't in it
+No se pudo abrir {n} carpeta, así que sus fotos no están incluidas | No se pudieron abrir {n} carpetas, así que sus fotos no están incluidas
+
+It is saved in “{folder}” as “{name}”
+Se guarda en «{folder}» como «{name}»
+
+Not all folders were read. Refresh reads them
+No se leyeron todas las carpetas. Actualizar las lee
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Los archivos se están leyendo de nuevo. Inténtelo dentro de un momento, o actualice si sigue así
+
+Save contact sheet
+Guardar hoja de contactos
+
+The contact sheet is still being made. Try again in a moment.
+La hoja de contactos aún se está creando. Inténtelo dentro de un momento.
+
+Stop the contact sheet
+Detener la hoja de contactos
+
+Contact sheet: {done} of {n} photos
+Hoja de contactos: {done} de {n} foto | Hoja de contactos: {done} de {n} fotos
+
+No contact sheet was saved
+No se guardó ninguna hoja de contactos
+
+Saved {photos} on {pages} in “{name}”
+Se guardaron {photos} en {pages} en «{name}»
+
+{n} photos can't be shown
+No se puede mostrar {n} foto | No se pueden mostrar {n} fotos
+
+Save without them
+Guardar sin ellas

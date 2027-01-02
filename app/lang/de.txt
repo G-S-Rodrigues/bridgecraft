@@ -2742,3 +2742,72 @@ Rechte Bedienfelder ausblenden
 
 Show right panels
 Rechte Bedienfelder einblenden
+
+the font for the names can't be read
+die Schrift für die Namen kann nicht gelesen werden
+
+No contact sheet was saved: {why}
+Kein Kontaktbogen gespeichert: {why}
+
+{name} changed while the contact sheet was made. Nothing was saved. Try again.
+{name} wurde geändert, während der Kontaktbogen erstellt wurde. Nichts wurde gespeichert. Versuchen Sie es erneut.
+
+Stopped. No contact sheet was saved
+Gestoppt. Kein Kontaktbogen wurde gespeichert
+
+Contact sheet…
+Kontaktbogen…
+
+Contact sheet
+Kontaktbogen
+
+{n} pages
+{n} Seite | {n} Seiten
+
+{photos} on {pages}
+{photos} auf {pages}
+
+This place has {n} photos. The others aren't selected or aren't shown.
+Hier gibt es {n} Foto. Die anderen sind nicht ausgewählt oder werden nicht angezeigt. | Hier gibt es {n} Fotos. Die anderen sind nicht ausgewählt oder werden nicht angezeigt.
+
+{n} names have letters that will be shown as boxes
+{n} Name hat Zeichen, die als Kästchen erscheinen | {n} Namen haben Zeichen, die als Kästchen erscheinen
+
+{n} files that aren't photos are left out
+{n} Datei, die kein Foto ist, wird ausgelassen | {n} Dateien, die keine Fotos sind, werden ausgelassen
+
+{n} folders couldn't be opened, so their photos aren't in it
+{n} Ordner konnte nicht geöffnet werden, daher fehlen seine Fotos | {n} Ordner konnten nicht geöffnet werden, daher fehlen ihre Fotos
+
+It is saved in “{folder}” as “{name}”
+Er wird in „{folder}“ als „{name}“ gespeichert
+
+Not all folders were read. Refresh reads them
+Nicht alle Ordner wurden gelesen. „Aktualisieren“ liest sie
+
+Files are being read again. Try again in a moment, or refresh if it stays so
+Dateien werden erneut gelesen. Versuchen Sie es gleich noch einmal oder aktualisieren Sie, falls es so bleibt
+
+Save contact sheet
+Kontaktbogen speichern
+
+The contact sheet is still being made. Try again in a moment.
+Der Kontaktbogen wird noch erstellt. Versuchen Sie es gleich noch einmal.
+
+Stop the contact sheet
+Kontaktbogen abbrechen
+
+Contact sheet: {done} of {n} photos
+Kontaktbogen: {done} von {n} Foto | Kontaktbogen: {done} von {n} Fotos
+
+No contact sheet was saved
+Kein Kontaktbogen wurde gespeichert
+
+Saved {photos} on {pages} in “{name}”
+{photos} auf {pages} in „{name}“ gespeichert
+
+{n} photos can't be shown
+{n} Foto kann nicht angezeigt werden | {n} Fotos können nicht angezeigt werden
+
+Save without them
+Ohne diese speichern

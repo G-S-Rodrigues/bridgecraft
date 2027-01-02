@@ -26,7 +26,7 @@ pub enum Act {
     /// The selected files to this folder, as copies if asked for.
     MoveFiles(PathBuf, bool),
     /// Some names are taken there: whether to leave those files, or else give them a number.
-    MoveOn(bool), StopMoving,
+    MoveOn(bool), StopMoving, MakeSheet, SheetWithoutThem,
     /// Copies of the photos that were checked, without what they tell.
     SaveClean,
     /// The open folder is where color settings are shared, or no folder is.
@@ -81,6 +81,7 @@ impl Bridge {
             Act::SwitchApp(p) => self.switch_app_at(p),
             Act::Ask(Dialog::Sharing) => self.ask_sharing(),
             Act::Ask(Dialog::Colors) => self.ask_colors(),
+            Act::Ask(Dialog::Sheet) => self.ask_sheet(),
             Act::ColorFolder(on) => self.use_color_folder(on),
             Act::BringColors => self.bring_colors(),
             Act::PutColorsBack => self.put_colors_back(),
@@ -120,6 +121,8 @@ impl Bridge {
             Act::MoveFiles(to, copy) => self.move_files(to, copy),
             Act::MoveOn(skip) => self.move_on(skip),
             Act::StopMoving => self.moving.stop(),
+            Act::MakeSheet => self.make_sheet(),
+            Act::SheetWithoutThem => self.sheet_without_them(),
             Act::Open => self.open(),
             Act::OpenAnyway => self.open_anyway(),
             Act::OpenIn(i) => self.open_in(i),
@@ -181,6 +184,7 @@ impl Bridge {
     fn open_dialog(&mut self, d: Dialog) {
         self.leave_duplicates();
         self.leave_sharing();
+        self.leave_gaps();
         self.forms.dialog = d;
         if d == Dialog::NewFolder { self.forms.new_folder.clear() }
     }

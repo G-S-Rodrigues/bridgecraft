@@ -20,6 +20,9 @@ pub type PuttingBack = Receiver<Result<String, String>>;
 /// What the window and the button that opens it are called.
 pub fn title(c: Option<&CutOff>) -> &'static str { if c.is_none_or(|c| c.is_known) { t("Put the old names back") } else { t("Show hidden files again") } }
 
+/// What is said of it, above the files and to what waits for it.
+pub fn words(c: &CutOff) -> &'static str { if c.is_known { t("A rename in this folder was cut off before it was done.") } else { t("Some files here are hidden, since a rename was cut off.") } }
+
 fn change_text((now, then): &(String, Option<String>)) -> String {
     match then {
         None => tr!("{name}  (a copy of tags, goes away)", name = shown(now)),
@@ -37,7 +40,7 @@ impl Bridge {
         let Some(c) = self.cut_off_here() else { return };
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(if c.is_known { t("A rename in this folder was cut off before it was done.") } else { t("Some files here are hidden, since a rename was cut off.") });
+            ui.label(words(c));
             if ui.button(format!("{}…", title(Some(c)))).clicked() { acts.push(Act::Ask(Dialog::PutBack)) }
         });
     }
